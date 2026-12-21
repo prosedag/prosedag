@@ -4,7 +4,7 @@
 
 Each file here is the unannotated counterpart of a file in `samples/annotated/`:
 same document, same prose, but with all ProseDAG syntax removed — no `**Type (Topic):**`
-headers, no `[-> @target (rel)]` citations, no Form 2.6 blockquotes.
+headers, no `[-> @target (rel)]` citations, no F6 cross-boundary-edge blockquotes.
 
 **Purpose:** Paired learning corpus. An AI given `unannotated/<doc>.md` alongside the
 ProseDAG spec and config should be able to reconstruct `annotated/<doc>.md`.

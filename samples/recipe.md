@@ -83,12 +83,13 @@ signature ruffled feet. Skipping the rest produces cracked surfaces instead.
 # Structural audit: is this recipe graph sound?
 prosedag samples/recipe.md --config samples/recipe_config.json check
 # === Audit (13 nodes, 12 edges) ===
-# Cycles:  [PASS] 0
-# Orphans: [PASS] 0
+# Cycles:        [PASS] 0
+# Orphans:       [PASS] 0
+# Citations:     [INFO] 9 sites, 9 resolved (refs --json lists each)
 
 # If the resting window is skipped, what is affected downstream?
 prosedag samples/recipe.md --config samples/recipe_config.json descendants @constraint:resting-window
-# Descendants: ['@step:bake-shells', '@outcome:macaron-shells']
+# Descendants of @constraint:resting-window: ['@outcome:macaron-shells', '@risk:cracked-tops', '@step:bake-shells']
 
 # Full dependency chain to the final outcome
 prosedag samples/recipe.md --config samples/recipe_config.json ancestors @outcome:macaron-shells
