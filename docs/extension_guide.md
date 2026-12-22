@@ -37,7 +37,7 @@ An alias may not equal another node's canonical ID, and a node whose alias is th
 
 `source_file` should be the `doc_path` the parser received, unchanged: the CLI maps that path to the file's path from the workspace root (for a single document, its file name) and matches file parts against it (EC6 [file-qualified-citation]); any other value is matched as recorded, so its findings can depend on how the path was typed.
 
-`extra` holds parser-specific data and stays free-form. `metadata` holds the F7 [metadata-line] values of the node, key to value as written (S18 [metadata-grammar]); the default Markdown parser fills it, and a third-party parser may fill it too. The engine does not read it. The JSON export writes it for every node, with sorted keys.
+`extra` holds parser-specific data and stays free-form, except that its dict keys must be str. The JSON export writes a value JSON cannot hold as a string: a set as its items' `repr` forms, sorted, in braces, and any other value, such as a date, as the string `str` makes of it. `metadata` holds the F7 [metadata-line] values of the node, key to value as written (S18 [metadata-grammar]); the default Markdown parser fills it, and a third-party parser may fill it too. The engine does not read it. The JSON export writes it for every node, with sorted keys.
 
 `cross_edges` lists the edges that were written as cross-boundary blocks (`> [edge: rel] -> target`). It is a subset of `edges`, so every such edge also appears in `edges`. A parser that leaves it empty still works, but `check` then reports every orphan edge as a typed edge rather than as a cross-boundary edge (EC1 [root-level-citation]).
 
@@ -107,7 +107,16 @@ Pass it at runtime — no registration or base class required:
 prosedag doc.adoc --parser myproject.parsers.asciidoc_parser check
 ```
 
-The module must be importable from the working directory. The engine and CLI are entirely unchanged; only the parser is swapped. Every graph command takes `--parser`. `lint` checks the default Markdown grammar only: it accepts `--parser` only when it names the default parser (`prosedag.parsers.markdown_parser`), and `lint` with any other `--parser` is an error (exit 1).
+The module must be importable: installed, or on `PYTHONPATH`. `prosedag` and `standalone/prosedag_cli.py` do not search the current directory; `python -m prosedag` does. For an `asciidoc_parser.py` in the current directory:
+
+```bash
+PYTHONPATH=. prosedag doc.adoc --parser asciidoc_parser check
+python -m prosedag doc.adoc --parser asciidoc_parser check
+```
+
+`parse()` may return any object with the `GraphIR` fields above; its class does not matter. `nodes` must be a set of str, and `edges` a list of `(source, target, relation)` tuples with str endpoints and a hashable relation. `attrs`, `refs` and `relation_classes`, when set, are dicts; `cross_edges` is a list of edges. If one of these is wrong, the CLI prints `Error: --parser '<module>' did not return a GraphIR: <reason>` and exits 1. The values inside `attrs` and `refs` are not checked. Exceptions raised inside `parse()` propagate, except the package's `ConfigError` and `DuplicateNodeError`: the CLI prints their message and exits 1.
+
+The engine and CLI are entirely unchanged; only the parser is swapped. Every graph command takes `--parser`. `lint` checks the default Markdown grammar only: it accepts `--parser` only when it names the default parser (`prosedag.parsers.markdown_parser`), and `lint` with any other `--parser` is an error (exit 1).
 
 ---
 

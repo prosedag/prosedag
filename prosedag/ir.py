@@ -36,6 +36,7 @@ import json
 import re
 from collections import Counter
 from collections.abc import Callable, Container, Mapping
+from collections.abc import Set as AbstractSet
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path as _Path
 from typing import Any
@@ -63,15 +64,26 @@ def _attr_json(attr: Any) -> dict[str, Any]:
     """One attr as to_json writes it: its fields, with metadata under sorted keys.
 
     An attr object that lacks the attribute (a third-party parser's, or one built
-    before the field existed) exports an empty metadata and never raises.
+    before the field existed) exports an empty metadata and never raises. A value
+    asdict cannot deep-copy, such as a generator or dict.keys() in extra, is taken
+    as it is, and to_json writes it through _json_default.
     """
     try:
         data = asdict(attr)
-    except AttributeError:  # a field of the object is unset
+    except (AttributeError, TypeError):  # a field is unset, or a value cannot be copied
         data = {f.name: getattr(attr, f.name) for f in fields(attr) if hasattr(attr, f.name)}
     meta = getattr(attr, "metadata", None)
     data["metadata"] = dict(sorted(meta.items())) if isinstance(meta, dict) else {}
     return data
+
+
+def _json_default(value: object) -> str:
+    """A value JSON cannot write, as to_json writes it: a set or frozenset as its
+    items' reprs, sorted, in braces, so the text does not depend on the hash seed
+    (P8 [output-determinism]); any other value as its str()."""
+    if isinstance(value, (set, frozenset)):
+        return "{" + ", ".join(sorted(repr(v) for v in value)) + "}"
+    return str(value)
 
 
 @dataclass
@@ -88,6 +100,8 @@ class GraphIR:
     relation_classes: dict[str, str] = field(default_factory=dict)  # relation → causal | flow
 
     def to_json(self) -> str:
+        # A value JSON cannot write, such as a set or a date in a NodeAttr's
+        # free-form extra, is written as text (R6 [error-handling]).
         return json.dumps(
             {
                 "nodes": sorted(self.nodes),
@@ -98,6 +112,7 @@ class GraphIR:
                 "relation_classes": dict(sorted(self.relation_classes.items())),
             },
             indent=2,
+            default=_json_default,
         )
 
     @classmethod
@@ -118,6 +133,57 @@ class GraphIR:
             cross_edges=[tuple(e) for e in d.get("cross_edges", [])],
             relation_classes=dict(d.get("relation_classes", {})),
         )
+
+
+def _edges_shape_error(name: str, edges: object) -> str | None:
+    """Why *edges* is not a list of (source, target, relation) edges, or None. An
+    edge is a tuple or a list of three items: a str source and target and a
+    hashable relation of any type."""
+    if not isinstance(edges, (list, tuple)):
+        return f"'{name}' is not a list"
+    for i, e in enumerate(edges):
+        if not (isinstance(e, (tuple, list)) and len(e) == 3):
+            return f"'{name}[{i}]' is not a (source, target, relation) tuple"
+        if not (isinstance(e[0], str) and isinstance(e[1], str)):
+            return f"'{name}[{i}]' has a source or target that is not a str"
+        try:
+            hash(e[2])
+        except TypeError:
+            return f"'{name}[{i}]' has a relation that is not hashable"
+    return None
+
+
+def _ir_shape_error(ir: object) -> str | None:
+    """Why *ir*, a third-party parser's result, lacks the GraphIR shape the CLI
+    reads, or None (R7 [boundary-validation]). The shape is checked, not the class,
+    so any object with these fields will do, the standalone script's GraphIR and
+    the package's alike: nodes is a set of str and edges a list of edges; attrs,
+    refs and relation_classes, when set, are mappings, and cross_edges a list of
+    edges. An unset or empty optional field is read as empty, as the IR code reads
+    it. The values inside attrs and refs are not checked."""
+    if ir is None:
+        return "parse() returned None"
+    if not hasattr(ir, "nodes"):
+        return "it has no 'nodes'"
+    if not isinstance(ir.nodes, AbstractSet):
+        return "'nodes' is not a set"
+    if not all(isinstance(n, str) for n in ir.nodes):
+        return "'nodes' holds a node ID that is not a str"
+    if not hasattr(ir, "edges"):
+        return "it has no 'edges'"
+    reason = _edges_shape_error("edges", ir.edges)
+    if reason is not None:
+        return reason
+    cross_edges = getattr(ir, "cross_edges", None)
+    if cross_edges:
+        reason = _edges_shape_error("cross_edges", cross_edges)
+        if reason is not None:
+            return reason
+    for name in ("attrs", "refs", "relation_classes"):
+        value = getattr(ir, name, None)
+        if value and not isinstance(value, Mapping):
+            return f"'{name}' is not a dict"
+    return None
 
 
 # A character str.splitlines() breaks a line at.

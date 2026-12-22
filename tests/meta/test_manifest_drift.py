@@ -275,6 +275,7 @@ def test_manifest_lint_and_export_wording() -> None:
         "a file that is not UTF-8 text",
         "missing or invalid --config",
         "parser import failure",
+        "a --parser result that is not a GraphIR",
         "lint with a --parser other than the default",
         "unknown or unloadable export format",
         "a third-party formatter that raises",
