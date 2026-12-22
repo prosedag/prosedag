@@ -1,7 +1,8 @@
-"""Reference sample validations and quoted CLI output guards."""
+"""Reference sample validations and quoted CLI and export output guards."""
 
 from __future__ import annotations
 
+import json
 import re
 import shlex
 import subprocess
@@ -24,6 +25,7 @@ from _cli_helpers import (
 )
 from harness import compile_docs
 from markdown_it import MarkdownIt
+from markdown_it.token import Token
 
 from prosedag.cli.query import main
 from prosedag.parsers.markdown_parser import parse
@@ -214,23 +216,27 @@ def test_sample_lints_clean_under_strict_lint(
 _FILE_MARKER = re.compile(r"<!-- file: (\S+) -->")
 
 
-def _quoted_cli_outputs() -> Iterator[tuple[str, list[str], list[str], dict[str, str]]]:
-    """A `<!-- file: NAME -->` line above a fence marks a file that the doc's later
-    commands read; each quote carries the marked files its command names, each as an
-    argument of its own. It goes above an `<!-- example: ... -->` line, which must stay
-    nearest to the fence (tests/meta/test_doc_examples.py)."""
-    parser = MarkdownIt()
-    docs = [ROOT / "README.md", *sorted((ROOT / "docs").glob("*.md")), *sorted(SAMPLES_DIR.rglob("*.md"))]
-    for doc in docs:
-        files: dict[str, str] = {}
-        name = None
-        for block in parser.parse(doc.read_text(encoding="utf-8")):
-            if block.type == "html_block" and (marker := _FILE_MARKER.match(block.content)):
-                name = marker[1]
-            if block.type != "fence":
-                continue
+def _fences(doc: Path) -> Iterator[tuple[Token, dict[str, str]]]:
+    """Each fence of `doc`, with the files marked so far. A `<!-- file: NAME -->` line
+    above a fence marks its content as a file. It goes above an `<!-- example: ... -->`
+    line, which must stay nearest to the fence (tests/meta/test_doc_examples.py)."""
+    files: dict[str, str] = {}
+    name = None
+    for block in MarkdownIt().parse(doc.read_text(encoding="utf-8")):
+        if block.type == "html_block" and (marker := _FILE_MARKER.match(block.content)):
+            name = marker[1]
+        if block.type == "fence":
             if name:
                 files[name], name = block.content, None
+            yield block, files
+
+
+def _quoted_cli_outputs() -> Iterator[tuple[str, list[str], list[str], dict[str, str]]]:
+    """Each quote carries the marked files (`_fences`) that its command names, each as
+    an argument of its own."""
+    docs = [ROOT / "README.md", *sorted((ROOT / "docs").glob("*.md")), *sorted(SAMPLES_DIR.rglob("*.md"))]
+    for doc in docs:
+        for block, files in _fences(doc):
             if block.info.strip() not in {"", "bash", "sh", "shell"}:
                 continue
             lines = re.sub(r"\\\n[ \t]*", " ", block.content).splitlines()
@@ -280,6 +286,42 @@ def test_quoted_cli_output_matches_real_output(
     proc = run(*argv, cwd=tmp_path if files else ROOT)
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert quoted == proc.stdout.splitlines()
+
+
+@pytest.mark.parametrize("run", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
+def test_extension_guide_export_excerpt_matches_real_export(
+    run: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
+) -> None:
+    """The extension guide's JSON export, "trimmed to one node", is an excerpt of the
+    export of the syntax guide's `architecture.md`: every listed value is the real one.
+    """
+    guide = (ROOT / "docs" / "extension_guide.md").read_text(encoding="utf-8")
+    tokens = MarkdownIt().parse(guide)
+    fences = [
+        fence
+        for text, fence in zip(tokens, tokens[2:], strict=False)
+        if "trimmed to one node" in text.content and fence.type == "fence"
+    ]
+    assert len(fences) == 1, "expected one fence right after the 'trimmed to one node' paragraph"
+    excerpt = json.loads(fences[0].content)
+    assert all(excerpt[key] for key in ("nodes", "edges", "attrs", "refs"))
+
+    *_, (_, files) = _fences(ROOT / "docs" / "syntax_guide.md")
+    for name in ("architecture.md", "graph_config.json"):
+        (tmp_path / name).write_text(files[name], encoding="utf-8")
+    proc = run(
+        "architecture.md", "--config", "graph_config.json", "export", "--format", "json", cwd=tmp_path
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    real = json.loads(proc.stdout)
+
+    assert excerpt.keys() == real.keys()
+    for key in ("nodes", "edges"):
+        assert [item for item in excerpt[key] if item not in real[key]] == [], key
+    for key in ("attrs", "refs"):
+        assert excerpt[key] == {node: real[key][node] for node in excerpt[key]}, key
+    for key in ("cross_edges", "relation_classes"):
+        assert excerpt[key] == real[key], key
 
 
 def test_db_migration_parses_cleanly() -> None:
