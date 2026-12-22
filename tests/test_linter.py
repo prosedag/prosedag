@@ -1379,6 +1379,46 @@ def test_header_warning_quotes_the_source_text(header: str) -> None:
     assert f"'{header}'" in warnings[0].message, warnings[0].message
 
 
+@pytest.mark.parametrize(
+    ("header", "tag"),
+    [
+        ("**Claim (A) [@a `` b ``]:**", "[@a `` b ``]"),
+        ("**Claim (A) [@ok] [@a *b*] [@c d]:**", "[@a *b*]"),
+        ("**Claim (A) \\[@a b\\]:**", "\\[@a b\\]"),
+        ("**Claim (A) &#91;@a b&#93;:**", "&#91;@a b&#93;"),
+        ("**Claim (A) [@a ![b](u)]:**", "[@a ![b](u)]"),
+        ("**Claim (A) *[@a b]*:**", "[@a b]"),
+        ("**Claim ([t][r]) [@a `b`]**:", "[@a `b`]"),
+        ("**Claim ([t][a*]) [@a `b`]**:", "[@a `b`]"),
+        ("**Claim (A) ![i][a*] [@a *b*]**:", "[@a *b*]"),
+        ("**Claim (A) [@a <i>b]:**", "[@a <i>b]"),
+        ("**Claim (A) [@a\nb]:**", "[@a b]"),
+        ("**Claim (A) [@a\\\nb]:**", "[@a b]"),
+        ("**Claim (A) \\[@a \\\nb]:**", "\\[@a b]"),
+        ("**Claim ([@a  b]) [@a  b]**:", "[@a  b]"),
+        ("**Claim(A) [@a `b`]:**", "[@a `b`]"),
+        ("**Claim (A) [@a `b\\\nc`]:**", "[@a `b\\ c`]"),
+        ("**Claim (A) `[@a b]`:**", "`[@a b]`"),
+    ],
+)
+def test_malformed_alias_tag_is_quoted_from_the_source(header: str, tag: str) -> None:
+    """W_MALFORMED_HEADER quotes the broken alias tag as the source writes it, a
+    line break as one space."""
+    source = header + " b.\n\n[r]: u\n[a*]: u\n"
+    warnings = lint_text(source, load_config())
+    assert [w.code for w in warnings] == ["W_MALFORMED_HEADER"]
+    assert f"its alias tag '{tag}' must be" in warnings[0].message
+    assert tag in re.sub(r" *\\?\n", " ", source) or tag in source.replace("\n", " ")
+
+
+@pytest.mark.parametrize("line_break", ["\n", "  \n", "\\\n"])
+def test_unclosed_citation_quotes_a_line_break_as_one_space(line_break: str) -> None:
+    """The quote of an unclosed citation shows either line break as one space."""
+    warnings = _lint(f"**Claim (A):** a.\n\nb [->{line_break}@claim:a.\n")
+    assert [w.code for w in warnings] == ["W_MALFORMED_CITATION"]
+    assert warnings[0].message.startswith("'[-> @claim:a.' starts a citation")
+
+
 @pytest.mark.parametrize("entity", ["&#10;", "&#13;", "&#12;", "&#x2028;"])
 @pytest.mark.parametrize(
     ("header", "code"),
