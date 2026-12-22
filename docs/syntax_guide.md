@@ -90,6 +90,7 @@ A node that another node contains gets a containment edge from it. The relation 
 
 The same containment can be written in either form. The lead form puts the declaration paragraph above an unindented list:
 
+<!-- file: lead.md -->
 <!-- example: nodes=3 edges=2 -->
 ```markdown
 **Decision (Auth):** We will use OAuth2 tokens.
@@ -107,17 +108,19 @@ The explicit form makes the declaration a list item and indents the list under i
     - **Requirement (Token Rotation):** Rotate refresh tokens on every use.
 ```
 
-`prosedag <doc> edges` prints the same edges for both:
+With the lead form saved as `lead.md`, `edges` prints the following, and the explicit form gives the same edges:
 
-```
-Source                              Relation         Target
----------------------------------------------------------------------------
-@decision:auth                      --(threatened_by)--> @risk:token-theft
-@risk:token-theft                   --(contains)--> @requirement:token-rotation
+```bash
+prosedag lead.md edges
+# Source                              Relation         Target
+# ---------------------------------------------------------------------------
+# @decision:auth                      --(threatened_by)--> @risk:token-theft
+# @risk:token-theft                   --(contains)--> @requirement:token-rotation
 ```
 
 The reach of a declaration paragraph runs across prose, a second list and a later blockquote. Here `Decision (Auth)` contains both risks and the claim, and `Decision (Storage)` ends its reach:
 
+<!-- file: reach.md -->
 <!-- example: nodes=6 edges=4 -->
 ```markdown
 **Decision (Auth):** We will use OAuth2 tokens.
@@ -135,13 +138,16 @@ The rollout starts with the admin console.
 - **Risk (Eviction):** Redis may evict live tokens.
 ```
 
-```
-Source                              Relation         Target
----------------------------------------------------------------------------
-@decision:auth                      --(threatened_by)--> @risk:token-theft
-@decision:auth                      --(threatened_by)--> @risk:clock-skew
-@decision:auth                      --(contains)--> @claim:audit-log
-@decision:storage                   --(threatened_by)--> @risk:eviction
+With that document saved as `reach.md`:
+
+```bash
+prosedag reach.md edges
+# Source                              Relation         Target
+# ---------------------------------------------------------------------------
+# @decision:auth                      --(threatened_by)--> @risk:token-theft
+# @decision:auth                      --(threatened_by)--> @risk:clock-skew
+# @decision:auth                      --(contains)--> @claim:audit-log
+# @decision:storage                   --(threatened_by)--> @risk:eviction
 ```
 
 **Columns.** Nesting follows the column where each line starts, as in CommonMark:
@@ -188,6 +194,7 @@ An untyped heading only scopes the content below it and never appears in the nod
 
 To use your own terms, declare them in a `graph_config.json` in your project directory. It is found automatically, or pass it with `--config`:
 
+<!-- file: graph_config.json -->
 ```json
 {
   "types": ["Service", "Database", "Topic", "Invariant"],
@@ -220,6 +227,7 @@ Save the configuration from Section 3 to `graph_config.json` in the directory yo
 
 ### Step 2: Write `architecture.md`
 
+<!-- file: architecture.md -->
 <!-- example: fragment -->
 ```markdown
 # Core Order Pipeline
@@ -245,28 +253,22 @@ The typed citation in the first paragraph adds the edge `@service:order-gateway 
 
 ```bash
 prosedag architecture.md --config graph_config.json check
-```
-
-```
-=== Audit (5 nodes, 4 edges) ===
-Cycles:        [PASS] 0
-Orphans:       [PASS] 0
-Citations:     [INFO] 1 sites, 1 resolved (refs --json lists each)
+# === Audit (5 nodes, 4 edges) ===
+# Cycles:        [PASS] 0
+# Orphans:       [PASS] 0
+# Citations:     [INFO] 1 sites, 1 resolved (refs --json lists each)
 ```
 
 ### Step 4: Inspect Typed Edges
 
 ```bash
 prosedag architecture.md --config graph_config.json edges
-```
-
-```
-Source                              Relation         Target
----------------------------------------------------------------------------
-@service:order-gateway              --(enforces)--> @invariant:idempotency
-@service:order-gateway              --(writes_to)--> @database:raw-orders
-@service:order-gateway              --(publishes_to)--> @topic:order-events
-@service:billing-worker             --(constrains)--> @invariant:idempotency
+# Source                              Relation         Target
+# ---------------------------------------------------------------------------
+# @service:order-gateway              --(enforces)--> @invariant:idempotency
+# @service:order-gateway              --(writes_to)--> @database:raw-orders
+# @service:order-gateway              --(publishes_to)--> @topic:order-events
+# @service:billing-worker             --(constrains)--> @invariant:idempotency
 ```
 
 The headings ("Ingestion Layer", "Fulfillment Layer") do not appear, because they are not nodes.
@@ -275,10 +277,7 @@ The headings ("Ingestion Layer", "Fulfillment Layer") do not appear, because the
 
 ```bash
 prosedag architecture.md --config graph_config.json ancestors @invariant:idempotency
-```
-
-```
-Ancestors of @invariant:idempotency: ['@service:billing-worker', '@service:order-gateway']
+# Ancestors of @invariant:idempotency: ['@service:billing-worker', '@service:order-gateway']
 ```
 
 ---

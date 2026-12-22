@@ -73,11 +73,13 @@ Cover each syntax form you plan to use. Start small: 5–10 nodes is enough to c
 ## 4. Run `check` and `edges` to iterate
 
 ```bash
+# Expect Cycles: [PASS] 0 and Orphans: [PASS] 0. Is the node count plausible?
 prosedag mydoc.md check
-# Cycles: [PASS] 0 / Orphans: [PASS] 0 — and the node count is plausible?
 
+# Shows every edge with its relation.
 prosedag mydoc.md edges
-# Shows every edge with its relation. If a node is missing, run lint:
+
+# If a node is missing, run lint:
 prosedag mydoc.md lint
 ```
 
@@ -100,11 +102,12 @@ Use it to:
 
 Expected output:
 
-```
-=== Audit (15 nodes, 12 edges) ===
-Cycles:        [PASS] 0
-Orphans:       [PASS] 0
-Citations:     [INFO] 8 sites, 8 resolved (refs --json lists each)
+```bash
+prosedag samples/argument.md check
+# === Audit (15 nodes, 12 edges) ===
+# Cycles:        [PASS] 0
+# Orphans:       [PASS] 0
+# Citations:     [INFO] 8 sites, 8 resolved (refs --json lists each)
 ```
 
 Untyped headings are not nodes. They do not appear in `ir.nodes` or in the edge list, so the counts above are content nodes and typed or containment edges only. A heading that starts with a declaration label, such as `## **Goal (Ship):** Ship it.`, does declare a node.
