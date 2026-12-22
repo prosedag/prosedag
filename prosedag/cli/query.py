@@ -1015,7 +1015,11 @@ def _citations(ws: _Workspace) -> list[dict[str, Any]]:
                     "declared": _declared_at(attr),
                 }
             )
-    out.sort(key=lambda c: (c["file"] or "", c["line"], c["source"], c["target"]))
+    # Without './', which a root label adds to a path that starts with '@', so one
+    # file's sites sort together.
+    out.sort(
+        key=lambda c: (str(c["file"] or "").removeprefix("./"), c["line"], c["source"], c["target"])
+    )
     return out
 
 

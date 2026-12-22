@@ -1625,6 +1625,19 @@ class _DocumentWalker:
         name = _split_target(tgt)[1]
         return self.symbol_table.get(name, name)
 
+    def _current_source(self) -> str:
+        """The source of an edge or citation: the node in scope, else the root label
+        '<file>:root' (EC1 [root-level-citation], S16 [path-provenance]).
+
+        A path that starts with '@' is written './@...', so that no alias, which
+        cannot hold '/', can be spelled as the label.
+        """
+        node = self.scope.current_source_node()
+        if node:
+            return node
+        label = f"{self.doc_path}:root"
+        return f"./{label}" if label.startswith("@") else label
+
     def add_node(
         self,
         nid: str,
@@ -1666,7 +1679,7 @@ class _DocumentWalker:
         line of skip (counted from 0 in the inline's content) is not recorded: those
         are the valid F7 [metadata-line] lines, whose value is text (S18 [metadata-grammar]).
         """
-        src = self.scope.current_source_node() or f"{self.doc_path}:root"
+        src = self._current_source()
         for tgt, rel, offset in scan_citations(tok, self.md_env):
             if offset in skip:
                 continue
@@ -1827,7 +1840,7 @@ class _DocumentWalker:
         # Inline: F6 [cross-boundary-edge] cross-boundary edge + typed/untyped citation streams (S6 [citation-grammar])
         tok = self.tokens[i]
         ir = self.ir
-        src = self.scope.current_source_node() or f"{self.doc_path}:root"
+        src = self._current_source()
         # F6 [cross-boundary-edge]: edge lines count only in a blockquote paragraph (S7
         # [edge-block-grammar]), each on a line with as many '>' as its depth; elsewhere
         # the linter flags them. A line that starts inside an inline construct is
