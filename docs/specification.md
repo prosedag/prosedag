@@ -927,6 +927,7 @@ The walker calls `on_document_end()` once, after processing the final AST token.
 - If child C cites parent P with `[-> @P (threatens)]`, the candidate P → C is discarded when candidates are committed at document end (`on_document_end()`).
 - If child C contains no explicit citation to parent P, the candidate P → C is committed.
 - **Guarantee:** 2-cycles (P ↔ C) are impossible by construction.
+- **Workspace:** An explicit edge is between P and C only when its target binds to one of them across all files of the workspace. A citation of an alias that two files declare binds to neither (FR2 [id-collision]), so it discards no candidate. The walker decides for one file and keeps the candidates it discards (`superseded`, S15 [data-model]); the merge of the files commits each one that no explicit edge joins.
 
 > **Scope boundary:** The Explicit Supersession Rule is a local, single-hop check only — it prevents a direct 2-cycle between an adjacent parent and child pair. Multi-hop cycles (e.g., P → A → B → P across three or more nodes) are not prevented here; they are detected by `prosedag check` (Tarjan SCC on causal edges).
 
@@ -1345,11 +1346,14 @@ type Edge = [
 // planned: Edge gains provenance { file, line }
 
 cross_edges?: Edge[];       // GraphIR: the subset of `edges` written as F6 blocks, as written
+superseded?: Edge[];        // GraphIR, one file: discarded containment candidates [parent, child, relation]
 
 refs: Record<string, [line: number, source: string][]>;  // citation index: target -> sites
 ```
 
 `cross_edges` is optional. It is used only to word the EC1 [`root-level-citation`] message: an orphan edge listed there is reported as `Cross-boundary edge`, any other as `Typed edge`. A parser that leaves it empty gets `Typed edge` for every orphan edge.
+
+`superseded` is optional. It holds the containment candidates that an explicit edge of the same file discarded (S9 [supersession]). The workspace merge reads it and leaves it empty in its result, and no export of a graph holds it. The JSON form of a one-file IR has the key only when the list is not empty. A parser that leaves it empty gets no candidate back.
 
 **Edges are a set.** After alias and file-qualifier binding, `edges` holds each `(source, target, relation)` triple once, in single-file and in workspace mode, so an alias citation and a canonical citation of the same target give one edge. An orphan edge (EC1 [root-level-citation]) has no source node; it is in `edges` and counts as an edge of its target.
 
@@ -2174,5 +2178,6 @@ This appendix is not normative. It maps each decision that changed the text abov
 | `declaration-header-lines` | 2026-12-23 | S7 [edge-block-grammar] (the header lines of the declaration that opens a blockquote paragraph are not lines beside a valid F6 [cross-boundary-edge] line), S18 [metadata-grammar] *Advisory* (nor beside a valid F7 [metadata-line] line), S5 [compiler-linter-split] (`W_MALFORMED_EDGE`) |
 | `near-miss-headers` | 2026-12-23 | S5 [compiler-linter-split] (`W_MISSING_COLON` for one punctuation mark in the colon's place; `W_MALFORMED_HEADER` and `W_SUSPECTED_TYPO` for a missing space before the topic) |
 | `lint-message-accuracy` | 2026-12-23 | S7 [edge-block-grammar] (normative path constraint: when an `[edge:` line has a file path; `W_UNQUOTED_PATH_WITH_SPACES` is for any whitespace in it), S8 [scope-stack] *Advisory (lint)* (`W_SETEXT_DECLARATION` advice under a `=` underline) |
+| `workspace-supersession` | 2026-12-23 | S9 [supersession] (in a workspace, a citation of an alias that two files declare discards no containment candidate), S15 [data-model] (`superseded` optional) |
 
 The pass-1 fixes H14e (§4.3 step 3, the relation is resolved after the pop) and H14f (§4.2, candidates are committed only at document end) changed the illustrative code and walkthrough.

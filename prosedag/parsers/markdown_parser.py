@@ -711,19 +711,23 @@ class _ScopeStack:
         ):
             self.stack.pop()
 
-    def on_document_end(self) -> list[tuple[str, str, str]]:
-        """Commit the containment candidates (S9 [supersession]).
+    def on_document_end(
+        self,
+    ) -> tuple[list[tuple[str, str, str]], list[tuple[str, str, str]]]:
+        """Commit the containment candidates (S9 [supersession]); return the
+        committed edges and the superseded candidates.
 
         Nothing is committed earlier: a citation later in the document can still
         supersede a candidate, so the check runs once every citation is known.
+        This reads one file's aliases; merge() checks the superseded ones again.
         """
-        emitted = [
-            (c.parent_id, c.child_id, c.relation)
-            for c in self.pending
-            if (c.parent_id, c.child_id) not in self.explicit_pairs
-        ]
+        emitted: list[tuple[str, str, str]] = []
+        superseded: list[tuple[str, str, str]] = []
+        for c in self.pending:
+            explicit = (c.parent_id, c.child_id) in self.explicit_pairs
+            (superseded if explicit else emitted).append((c.parent_id, c.child_id, c.relation))
         self.pending = []
-        return emitted
+        return emitted, superseded
 
 
 # ---------------------------------------------------------------------------
@@ -1971,7 +1975,8 @@ class _DocumentWalker:
         check_alias_collisions(self.declared)
 
         # Flush remaining candidates at EOF (S8 [scope-stack])
-        ir.edges.extend(scope.on_document_end())
+        committed, ir.superseded = scope.on_document_end()
+        ir.edges.extend(committed)
 
         # Populate structural index on NodeAttr (S15 [data-model])
         children_map: dict[str, list[str]] = {}

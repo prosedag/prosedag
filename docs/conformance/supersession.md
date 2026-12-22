@@ -176,3 +176,33 @@ A file-qualified citation of the parent by its canonical ID supersedes the conta
   }
 }
 ```
+
+In a workspace, an alias that two files declare binds to neither node (FR2 [id-collision]), so a citation of it is no explicit edge between a parent and its child, and the containment edge is committed (S9 [supersession], *Workspace*). The citation keeps its edge and ref with the alias as written.
+
+````markdown file=a.md
+**Decision (D) [@X]:** d.
+
+- **Risk (R):** r [-> @X (threatens)].
+````
+
+````markdown file=b.md
+**Claim (Other) [@X]:** o.
+````
+
+```json expected
+{
+  "nodes": {
+    "@decision:d": {"type": "Decision", "topic": "D", "aliases": ["@X"], "line": 1},
+    "@risk:r": {"type": "Risk", "topic": "R", "parent": "@decision:d", "line": 3},
+    "@claim:other": {"type": "Claim", "topic": "Other", "aliases": ["@X"], "line": 1}
+  },
+  "edges": [
+    ["@risk:r", "@X", "threatens"],
+    ["@decision:d", "@risk:r", "threatened_by"]
+  ],
+  "refs": {
+    "@X": [[3, "@risk:r"]]
+  },
+  "check": ["E_AMBIGUOUS_TARGET", "E_ORPHAN_NODE"]
+}
+```

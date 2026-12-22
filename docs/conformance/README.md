@@ -33,7 +33,7 @@ Each entry counts the examples in the file, besides the one in the spec.
 - [S7 [`edge-block-grammar`] - Cross-Boundary Edge Grammar (F6 [cross-boundary-edge])](edge-block-grammar.md) (43 more examples)
 - [S18 [`metadata-grammar`] - Node Metadata Grammar (F7 [metadata-line])](metadata-grammar.md) (23 more examples)
 - [S8 [`scope-stack`] - Architecture](scope-stack.md) (57 more examples)
-- [S9 [`supersession`] - The Explicit Supersession Rule](supersession.md) (7 more examples)
+- [S9 [`supersession`] - The Explicit Supersession Rule](supersession.md) (8 more examples)
 - [S10 [`hierarchy-dag-separation`] - Structural Hierarchy vs. Causal DAG Separation](hierarchy-dag-separation.md) (4 more examples)
 - [S20 [`indentation-guards`] - Indentation Guards (lint)](indentation-guards.md) (53 more examples)
 - [S11 [`config-contract`] - Configuration Contract](config-contract.md) (9 more examples)

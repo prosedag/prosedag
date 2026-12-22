@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import copy
 import dataclasses
+import itertools
 import json
 import os
 import pickle  # noqa: S403
@@ -2276,3 +2277,107 @@ def test_heading_closures_record_what_each_untyped_heading_ends() -> None:
         18: HeadingClosure(18, (), True),
         21: HeadingClosure(21, (("@goal:f", 1),), False),
     }
+
+
+# ---------------------------------------------------------------------------
+# Supersession across a workspace (S9 [supersession], FR2 [id-collision])
+# ---------------------------------------------------------------------------
+
+_CONTAINMENT = ("@decision:d", "@risk:r", "threatened_by")
+_OTHER_X = "**Claim (Other) [@X]:** o.\n"
+
+
+def _parsed(tmp_path: Path, **files: str) -> list[GraphIR]:
+    """parse() of each <name>.md, written with its text, in the order given."""
+    irs = []
+    for name, text in files.items():
+        path = tmp_path / f"{name}.md"
+        path.write_text(text, encoding="utf-8")
+        irs.append(parse(str(path), _TEST_CONFIG))
+    return irs
+
+
+def _decision_with(child_body: str) -> str:
+    return f"**Decision (D) [@X]:** d.\n\n- **Risk (R):** r {child_body}\n"
+
+
+@pytest.mark.parametrize(
+    "child_body",
+    [
+        "[-> @X (threatens)].",
+        "[-> a.md#@X (threatens)].",
+        "r.\n\n  > [edge: threatens] -> @X",
+    ],
+    ids=["alias", "file-qualified", "cross-boundary"],
+)
+def test_merge_commits_candidate_that_only_an_ambiguous_alias_superseded(
+    tmp_path: Path, child_body: str
+) -> None:
+    """An alias a second file declares binds to neither node, so it is no explicit edge
+    between the parent and the child; alone, the file's own reading stands."""
+    other = _OTHER_X + "\n**Claim (S):** s [-> @claim:other (supports)].\n"
+    a, b = _parsed(tmp_path, a=_decision_with(child_body), b=other)
+    assert a.superseded == [_CONTAINMENT]
+    assert _CONTAINMENT not in a.edges
+    assert b.edges
+
+    both = merge([a, b])
+    assert both.edges == [*a.edges, _CONTAINMENT, *b.edges]  # after its own file's edges
+    assert both.superseded == []
+    assert merge([b, a]).edges == [*b.edges, *a.edges, _CONTAINMENT]
+    assert merge([a]).edges == a.edges
+
+
+@pytest.mark.parametrize(
+    "child_body",
+    [
+        "[-> @X (threatens)] and [-> @decision:d (supports)].",
+        "[-> @X (threatens)].\n\n  > [edge: supports] -> @decision:d",
+    ],
+    ids=["typed", "cross-boundary"],
+)
+def test_merge_keeps_supersession_when_another_explicit_edge_joins_the_pair(
+    tmp_path: Path, child_body: str
+) -> None:
+    a, b = _parsed(tmp_path, a=_decision_with(child_body), b=_OTHER_X)
+    assert _CONTAINMENT not in merge([a, b]).edges
+
+
+def test_merge_supersession_does_not_depend_on_file_order(tmp_path: Path) -> None:
+    """Three files: the second declaration of the alias may come before or after."""
+    a, b, c = _parsed(
+        tmp_path,
+        a=_decision_with("[-> @X (threatens)]."),
+        b="**Claim (B):** b [-> @risk:r (supports)].\n",
+        c=_OTHER_X,
+    )
+    for order in itertools.permutations([a, b, c]):
+        assert set(merge(list(order)).edges) == {
+            ("@risk:r", "@X", "threatens"),
+            ("@claim:b", "@risk:r", "supports"),
+            _CONTAINMENT,
+        }
+
+
+def test_merge_never_restores_both_directions_of_a_pair() -> None:
+    """A --parser IR may list a candidate each way; restoring both would be a 2-cycle."""
+    ir = GraphIR(nodes={"p", "c"}, superseded=[("p", "c", "x"), ("c", "p", "y")])
+    assert merge([ir]).edges == [("p", "c", "x")]
+
+
+def test_merge_accepts_an_ir_without_superseded(tmp_path: Path) -> None:
+    from types import SimpleNamespace
+
+    (a,) = _parsed(tmp_path, a=_decision_with("[-> @X (threatens)]."))
+    plain: Any = SimpleNamespace(nodes={"@claim:p"}, edges=[], attrs={}, refs={})
+    assert merge([plain, a]).edges == a.edges
+
+
+def test_superseded_survives_json_and_is_dropped_by_binding(tmp_path: Path) -> None:
+    (a,) = _parsed(tmp_path, a=_decision_with("[-> @X (threatens)]."))
+    assert GraphIR.from_json(a.to_json()).superseded == [_CONTAINMENT]
+    bound = bind_targets(a)
+    assert bound.superseded == []
+    assert "superseded" not in json.loads(bound.to_json())
+    with pytest.raises(ValueError, match=r"'superseded\[0\]' is not a list of three strings"):
+        GraphIR.from_json('{"nodes": [], "edges": [], "superseded": ["abc"]}')
