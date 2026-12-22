@@ -561,7 +561,7 @@ def _written_targets(result: ValidationResult) -> list[list[str]]:
 def _codes_of(targets: list[str], names: Collection[str]) -> list[tuple[str, str]]:
     """(code, first written target with that code): one finding per distinct code of
     one dangling edge, so no code hides another and the order of the copies does
-    not matter (section 7)."""
+    not matter (S22 [finding-units])."""
     seen: dict[str, str] = {}
     for v in targets:
         seen.setdefault(_target_not_found(v, names), v)
@@ -570,7 +570,7 @@ def _codes_of(targets: list[str], names: Collection[str]) -> list[tuple[str, str
 
 def _dangling_edge_findings(ws: _Workspace) -> list[tuple[str, str, str, str, int | None]]:
     """(source, relation, code, target, line) for each dangling edge and distinct
-    code: one finding each (section 7), in check's text and --json alike. The
+    code: one finding each (S22 [finding-units]), in check's text and --json alike. The
     source and target are in their written form, not bound.
 
     line is the first one, in edge_sites, of the finding: a copy of the edge,
@@ -702,7 +702,7 @@ def _check_findings(
         for u, rel, code, v, line in _dangling_edge_findings(ws)
     ]
     # Untyped citations only: a typed one is the dangling_edges finding above, or,
-    # with no source node, the E_ORPHAN_EDGE one (section 7, EC1 [root-level-citation]).
+    # with no source node, the E_ORPHAN_EDGE one (S21 [diagnostic-reporting], EC1 [root-level-citation]).
     if len(ws.files) > 1:
         findings += [
             _finding(
@@ -886,7 +886,7 @@ def _print_check_text(
             print(f"  {_one_line(u)} →({_rel_text(rel)})→ {_one_line(v)}{where}")
     if n_files > 1:
         # Untyped citations only, as check --json counts them: a typed one is a
-        # dangling or orphan edge above (section 7, what one finding is).
+        # dangling or orphan edge above (S21 [diagnostic-reporting]).
         dc = result.untyped_dangling_cites
         print(f"Dangling refs: {'[PASS] 0' if not dc else f'[FAIL] {len(dc)}'}")
         for tgt, sites in sorted(dc.items()):

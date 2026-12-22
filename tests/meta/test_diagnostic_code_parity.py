@@ -9,7 +9,7 @@ Three sets, asserted equal (RESERVED excepted):
 - emitted: every string literal in prosedag/ that starts with a diagnostic code
   (`"E_..."`, `"W_..."`). Literals count, not `code="..."` keywords, so codes
   picked by a helper (`code=_target_not_found(v)`) are found too;
-- spec: the diagnostics table in docs/specification.md (section 7.1), with each
+- spec: the diagnostics table in docs/specification.md (S21 [diagnostic-reporting]), with each
   row marked `emitted` or `reserved`, and no other status (a row with another
   status would escape every check below);
 - manifest: every code named in prosedag.cli._manifest (commands, global flags, notes).
@@ -247,7 +247,7 @@ def test_canary_spec_row_is_parsed() -> None:
 
 
 def test_canary_hint_code_is_read_by_every_extractor() -> None:
-    """RK-5: the H_ row of section 7.1 is read as the W_ and E_ rows are, so the parity
+    """RK-5: the H_ row of the S21 [diagnostic-reporting] table is read as the W_ and E_ rows are, so the parity
     claim holds for it: the table row, the emitting literal and the manifest."""
     row = "| `H_FAKE_HINT` | emitted | S6 [`citation-grammar`] |"
     assert _spec_rows(row) == {"H_FAKE_HINT": "emitted"}

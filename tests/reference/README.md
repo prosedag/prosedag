@@ -13,17 +13,17 @@ A second, independent reading of `docs/specification.md`, used in tests only. It
 
 ## Findings
 
-Where the spec is silent, unclear or self-contradictory. No example contradicts the rule text: every example passes (442/442), and none needed a bend the text does not support.
+Where the spec is silent, unclear or self-contradictory. No example contradicts the rule text: every example passes (442/442, the count of that session), and none needed a bend the text does not support.
 
 1. **S6 / FR3 [cross-file-resolution]: findings of an untyped citation in a single document.**
    Text: "Missing files → `E_FILE_NOT_FOUND`"; "for an untyped citation only in workspace mode (more than one file)" (said of `E_TARGET_NOT_FOUND`).
    Question: do the file checks (`E_FILE_NOT_FOUND`, `E_TARGET_NOT_FOUND_IN_FILE`) of an untyped file-qualified citation also wait for workspace mode?
    Readings: (a) only the target check is gated; (b) every check of an untyped citation is gated. `citation-grammar-49` (`[-> @claim:a, file.md#@x, @claim:b]` in one document) expects no `E_FILE_NOT_FOUND`, so (b). The text only gates `E_TARGET_NOT_FOUND`, so the example goes beyond it. Chosen: (b). Typed citations and F6 edges are always checked (FR3 example, one file). `E_AMBIGUOUS_TARGET` is never gated (FR2 says "in one file or across files").
 
-2. **EC1 / section 7: an orphan edge whose target is also unbound.**
+2. **EC1 / S22 [finding-units]: an orphan edge whose target is also unbound.**
    Text: the orphan edge "is reported under `E_ORPHAN_EDGE`, not as a dangling edge". Question: does it also give `E_TARGET_NOT_FOUND`? Chosen: no (`citation-grammar-67`, `-83` agree). Silent: whether `E_FILE_NOT_FOUND` / `E_PROVENANCE_MISMATCH` still apply to an orphan file-qualified edge. Chosen: yes, they stay; only the two "target not found" codes are dropped.
 
-3. **Section 7: how many findings per citation.**
+3. **S22 [finding-units]: how many findings per citation.**
    Text: "A code appears once per finding", "one `E_ORPHAN_EDGE`..." but not what a finding is for a typed citation written twice, or as both `[-> @x (r)]` and `> [edge: r] -> @x`. `data-model-14` / `-15` (typed citation plus F6 edge, same triple, one `E_ORPHAN_EDGE`) show a finding is per distinct edge, since "edges are a set" (S15). Chosen: typed and F6 findings (orphan, not-found, file, provenance) are deduplicated per (code, edge triple, file part); untyped findings are one per citation target occurrence (refs "are not a set"); `E_AMBIGUOUS_TARGET` of an untyped citation likewise. Other multiplicities are a guess; no example separates them (`file-qualified-citation-7` has five distinct triples).
 
 4. **S6: the EBNF does not admit what the prose says is dropped.**
@@ -45,7 +45,7 @@ Where the spec is silent, unclear or self-contradictory. No example contradicts 
 
 12. **S1: `slugify(Type)`.** The formula uses `slugify` for the type and `slugify-capped(.., 64)` for the topic; only the second is defined. Chosen: the same algorithm without the cap (types come from config and are short).
 
-13. **S8 sketch vs rules.** The section 4.2 code does not model the EC2 cut (it says so) and its list-depth handling differs in detail from list-item rules 1–3; the parser follows the prose: a `CUT` frame pushed by an untyped heading in an item hides every frame below it except top-level typed headings, until the item's list depth closes. Also, the sketch's `on_heading` pops `SECTION_LEAD`/`LIST_ITEM` frames of any depth, which only matters outside lists (inside lists headings never reach it).
+13. **S8 sketch vs rules.** The illustrative code under S8 [scope-stack] does not model the EC2 cut (it says so) and its list-depth handling differs in detail from list-item rules 1–3; the parser follows the prose: a `CUT` frame pushed by an untyped heading in an item hides every frame below it except top-level typed headings, until the item's list depth closes. Also, the sketch's `on_heading` pops `SECTION_LEAD`/`LIST_ITEM` frames of any depth, which only matters outside lists (inside lists headings never reach it).
 
 14. **S14: frontmatter.** "YAML frontmatter is skipped": opening `---` on line 1 and the next line that is `---` or `...`. Silent on an unclosed frontmatter (chosen: not frontmatter, the document is read as is) and on trailing spaces after the fence (chosen: allowed).
 
@@ -62,11 +62,11 @@ The file above this section, and `refparser.py` as first copied, are the blind s
 
 - **Style** (no change of reading): ruff fixes (`Optional[x]` to `x | None`, one statement per line, an unused import); `noqa: C901` on `walk_file` and `parse`.
 - **Fixes where the spec text decides** (step 8, `triage.md` section "Steps 7 and 8", R1 to R4), each marked `[step 8 fix Rn]` in the code:
-  - R1: an untyped citation whose target binds is checked against its file part in every mode; only an undeclared target waits for workspace mode (section 7, EC6 / T-18). Finding 1 above read the gate too widely.
+  - R1: an untyped citation whose target binds is checked against its file part in every mode; only an undeclared target waits for workspace mode (S22 [finding-units], EC6 / T-18). Finding 1 above read the gate too widely.
   - R2: one `E_ORPHAN_EDGE` per distinct orphan edge, not per edge and file part (edges are a set; `data-model-14`, `-15`).
   - R3: an ambiguous file-qualified citation binds to no node, so its ref keeps the target as written, file included (S6 *Unbound targets*, T-12).
   - R4: an orphan edge whose target binds to no node gets none of the not-found codes, `E_FILE_NOT_FOUND` included (EC1: "not as a dangling edge").
-- **Decided questions** (`conformance-triage-5`, D-1 to D-7): the `OPEN` switches that held the open questions during step 8 are gone; the code follows the decided readings, each marked `[D-n]` or `[conformance-triage-5, D-n]`: whitespace before the colon (D-1), decoded whitespace before the span (D-2), a decoded colon (D-3), frontmatter (D-4), the finding units of section 7 (`_add_findings`, D-5), file parts matched by path suffix (`named_files`, D-6), and the header payload without HTML tags (D-7). The blind readings these replace are in the findings above (6, 10, 14) and in `triage.md`.
+- **Decided questions** (`conformance-triage-5`, D-1 to D-7): the `OPEN` switches that held the open questions during step 8 are gone; the code follows the decided readings, each marked `[D-n]` or `[conformance-triage-5, D-n]`: whitespace before the colon (D-1), decoded whitespace before the span (D-2), a decoded colon (D-3), frontmatter (D-4), the finding units of S22 [finding-units] (`_add_findings`, D-5), file parts matched by path suffix (`named_files`, D-6), and the header payload without HTML tags (D-7). The blind readings these replace are in the findings above (6, 10, 14) and in `triage.md`.
 - **S-1** (`conformance-triage-6`): any whitespace before the header colon, judged on the decoded text, marked `[D-1, S-1]`.
 - **Moved to `tests/reference/`** (`conformance-reference-home`, 2026-11-21), from `local_docs/conformance/reference/`. Two `assert ... map is not None` lines in `refparser.py` and one annotation in the harness, for mypy; no change of reading.
 - **Relation classes** (decisions `rc-spec-placement`, `rc-mixed-cycle`, `rc-default-causal`, `local_docs/relation_classes/decisions.md`; relation-classes plan step 2, 2026-11-21): `E_CYCLE` counts the cycles of the causal subgraph only, an edge leaving it only when `relation_classes` classes its relation `flow` (S17 [causal-acyclicity]). Written blind from the amended spec by a headless Sonnet session with a sandboxed shell ($0.23, 7 turns, audit clean; log `.git/relation-classes-logs/reference-20261121-121304.jsonl`), marked `[relation classes]`. Its two findings, a class value other than `causal` / `flow` and a `relation_classes` that is not an object, are config errors, which are tool behaviour (`rc-config-validation`) and outside the reference's scope.

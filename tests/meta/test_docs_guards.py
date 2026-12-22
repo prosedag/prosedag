@@ -6,7 +6,7 @@ this file holds the guards that are tests. The forms its bullets name as read or
 not read are examples, not an exhaustive list.
 
 - docs/agent_annotation_guide.md and the files of skills/ name only diagnostic
-  codes with a row in the spec's section 7.1 table (annotation-guide-trim; their
+  codes with a row in the code table of S21 [diagnostic-reporting] (annotation-guide-trim; their
   `ID [slug]` citations are checked by test_spec_slug_consistency.py, which scans
   docs/ and skills/). The guide's production prompt lists exactly the node types,
   qualifiers per type, relations and containment rows (in order) of the packaged
@@ -168,7 +168,7 @@ _LINE_REFERENCE = re.compile(r"(?::\d+(?:-\d+)?|#L\d+(?:-L?\d+)?)$")
 _CALL = re.compile(r"^([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\(.*\)")
 # Called names that are not proseDAG's: Python builtins/stdlib helpers, pytest
 # helpers (including those cited in docs/code_audit_criteria.md), and the
-# illustrative state machine's frames in spec section 4.
+# frames of the illustrative code under S8 [scope-stack].
 _FOREIGN_CALLS = frozenset(
     {
         "len",
@@ -222,7 +222,7 @@ def _codes(text: str) -> set[str]:
 
 
 def _table_codes(spec: str) -> set[str]:
-    """The codes of the rows of the diagnostics table, in *spec*'s section 7.1."""
+    """The codes of the rows of the diagnostics table, in *spec*'s S21 [diagnostic-reporting] table."""
     return set(_CODE_ROW.findall(_section(spec, "### 7.1 Diagnostic Codes")))
 
 
@@ -1031,7 +1031,7 @@ def test_canary_unknown_code_fires() -> None:
 
 
 def test_canary_hint_code_is_checked_like_other_codes() -> None:
-    """An H_ hint code is checked against the spec 7.1 table, as E_ and W_ codes are."""
+    """An H_ hint code is checked against the S21 [diagnostic-reporting] table, as E_ and W_ codes are."""
     assert "H_UNTYPED_ARROW" in _table_codes(_SPEC_TEXT)
     assert _unknown_codes("`H_UNTYPED_ARROW`", _SPEC_TEXT) == []
     assert _unknown_codes("`H_NO_SUCH_HINT`", _SPEC_TEXT) == ["H_NO_SUCH_HINT"]

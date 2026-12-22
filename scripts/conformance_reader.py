@@ -415,7 +415,7 @@ def rule_slugs(spec_text: str) -> list[str]:
 
 def rule_definitions(spec_text: str) -> list[str]:
     """The rule slugs in the order the spec defines them: each slug's first rule
-    heading (`#... <label><num> [`slug`]`) or table row (`| **F1 [`slug`]** |`)."""
+    heading (`#... <label><num> [`slug`]`) or table row (`| **F<n> [`slug`]** |`)."""
     seen: dict[str, None] = {}
     for line in spec_text.replace("\r\n", "\n").split("\n"):
         m = _DEFINITION.match(line)
@@ -437,7 +437,7 @@ _CODE_SECTION = re.compile(r"^#{1,6}[ \t]+7\.1\b")
 
 
 def diagnostic_codes(spec_text: str) -> dict[str, str]:
-    """The diagnostic code table of spec section 7.1 (`| `CODE` | status | ... |`):
+    """The diagnostic code table of S21 [diagnostic-reporting] (`| `CODE` | status | ... |`):
     code to status (`emitted`, `reserved (FR4)`), in table order. The table is
     the rows between the 7.1 heading and the next heading."""
     codes: dict[str, str] = {}

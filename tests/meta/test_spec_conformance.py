@@ -1056,10 +1056,10 @@ _UNNAMED_CODES = {
 
 def test_every_emitted_code_is_named_by_an_example() -> None:
     table = diagnostic_codes(_SPEC.read_text(encoding="utf-8"))
-    assert len(table) >= 21, "the section 7.1 code table no longer reads: the gate would pass vacuously"
+    assert len(table) >= 21, "the S21 [diagnostic-reporting] code table no longer reads: the gate would pass vacuously"
     named = codes_named(_examples())
     stale = sorted(set(_UNNAMED_CODES) - set(table))
-    assert not stale, f"exemption(s) {stale} name no code of the spec section 7.1 table: remove them"
+    assert not stale, f"exemption(s) {stale} name no code of the S21 [diagnostic-reporting] table: remove them"
     landed = sorted(c for c in _UNNAMED_CODES if c in named)
     assert not landed, (
         f"code(s) {landed} are exempt but now named by an example: remove them from _UNNAMED_CODES"

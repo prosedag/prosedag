@@ -100,7 +100,7 @@ _RETIRED: list[RetiredTerm] = [
     RetiredTerm(
         "legacy-config-keys",
         r"\b(?:qualified_)?node_types\b|\bcontainment_mapping\b",
-        "spec section 5 keys: types / qualifiers / containment_defaults",
+        "S11 [config-contract] keys: types / qualifiers / containment_defaults",
         "C",
     ),
     RetiredTerm(

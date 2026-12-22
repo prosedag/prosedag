@@ -50,6 +50,8 @@ Each entry counts the examples in the file, besides the one in the spec.
 - [FR4 [`invisible-breakage`] - Invisible breakage](invisible-breakage.md) (3 more examples)
 - [FR5 [`markdown-pattern-collision`] - Markdown pattern collision](markdown-pattern-collision.md) (2 more examples)
 - [FR6 [`code-fence-isolation`] - Code fence contamination](code-fence-isolation.md) (24 more examples)
+- [S21 [`diagnostic-reporting`] - Diagnostic reporting](diagnostic-reporting.md) (1 more example)
+- [S22 [`finding-units`] - What one finding is](finding-units.md) (1 more example)
 - [EC1 [`root-level-citation`] - Root-Level Citations](root-level-citation.md) (10 more examples)
 - [EC2 [`nested-typed-citation`] - Nested Typed Citations](nested-typed-citation.md) (17 more examples)
 - [EC3 [`multi-target-citation`] - Multi-Target and Mixed-Relation Citations](multi-target-citation.md) (5 more examples)
