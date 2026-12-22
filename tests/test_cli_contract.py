@@ -1922,20 +1922,42 @@ def test_check_text_lists_orphan_ids(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("run", [_run_package_inproc, _run_amalgam_inproc])
-@pytest.mark.parametrize("json_flag", [[], ["--json"]])
-def test_check_warns_without_failing_on_zero_nodes(
-    tmp_path: Path, run: Callable[..., subprocess.CompletedProcess[str]], json_flag: list[str]
+@pytest.mark.parametrize("command", [["check"], ["check", "--json"], ["cycles"]])
+def test_gates_warn_without_failing_on_zero_nodes(
+    tmp_path: Path, run: Callable[..., subprocess.CompletedProcess[str]], command: list[str]
 ) -> None:
-    """Regression (H5): a document with no nodes used to pass check silently."""
+    """A document with no nodes must not pass a gate silently (P2 [verdict-integrity])."""
     path = tmp_path / "t.md"
     path.write_text("# Doc\n\n*Decision (auth):* in emphasis.\n", encoding="utf-8")
-    proc = run(str(path), "check", *json_flag)
+    proc = run(str(path), *command)
     assert proc.returncode == 0
     assert "Warning: no nodes found." in proc.stderr
-    if json_flag:
+    if command == ["cycles"]:
+        assert proc.stdout == "DAG: yes (0 cycles)\n"
+    elif "--json" in command:
         assert json.loads(proc.stdout)["nodes"] == 0
     else:
         assert proc.stdout.startswith("=== Audit (0 nodes, 0 edges) ===")
+
+
+@pytest.mark.parametrize("run", [_run_package_inproc, _run_amalgam_inproc])
+@pytest.mark.parametrize(
+    ("command", "returncode", "stdout_start"),
+    [("check", 1, "=== Workspace Audit (2 files, 1 nodes, 0 edges) ==="), ("cycles", 0, "DAG: yes (0 cycles)")],
+)
+def test_gates_count_zero_nodes_over_the_whole_workspace(
+    tmp_path: Path,
+    run: Callable[..., subprocess.CompletedProcess[str]],
+    command: str,
+    returncode: int,
+    stdout_start: str,
+) -> None:
+    """One file with no node, beside a file with one, draws no warning."""
+    (tmp_path / "a.md").write_text("**Claim (A):** a.\n", encoding="utf-8")
+    (tmp_path / "b.md").write_text("Plain prose.\n", encoding="utf-8")
+    proc = run(str(tmp_path), command)
+    assert (proc.returncode, proc.stderr) == (returncode, "")
+    assert proc.stdout.startswith(stdout_start)
 
 
 def test_check_does_not_warn_when_nodes_exist() -> None:

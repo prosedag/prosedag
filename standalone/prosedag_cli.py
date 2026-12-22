@@ -4797,7 +4797,9 @@ COMMANDS: list[dict[str, Any]] = [
         "description": (
             "Acyclicity test of the causal subgraph only. Verdict line. Exit 0 if "
             "acyclic, 1 if a causal cycle exists. Flow cycles (relations the config "
-            "classes 'flow') are listed after the verdict and never fail."
+            "classes 'flow') are listed after the verdict and never fail. When no "
+            "node is declared, a warning goes to stderr and the exit code is "
+            "unchanged."
         ),
         "positional_args": [],
         "flags": {},
@@ -5919,6 +5921,17 @@ def _print_check_text(
         for w in metadata_findings:
             print(f"  {_one_line(w.file)}:{w.line} {_one_line(w.message)}")
 
+def _warn_if_no_nodes(ws: _Workspace) -> None:
+    """A run with no nodes gives a gate nothing to check; say so on stderr. The exit
+    code is the caller's."""
+    if not ws.ir.nodes:
+        print(
+            "Warning: no nodes found. A node is a bold label with a colon, "
+            "'**Type (Topic):**', with Type in the config 'types'. "
+            "Run 'lint' to see near misses.",
+            file=sys.stderr,
+        )
+
 def _cmd_check(args: argparse.Namespace, ws: _Workspace) -> int:
     cycles = ws.dag.cyclic_components()
     flow_cycles = ws.dag.flow_cycles()  # information only: never sets the exit code
@@ -5948,14 +5961,7 @@ def _cmd_check(args: argparse.Namespace, ws: _Workspace) -> int:
         _print_check_text(
             ws, cycles, orphans, unknown_qualifiers, flow_cycles, unknown_keys, invalid_values
         )
-    if not ws.ir.nodes:
-        # An empty graph passes every category; say so, without failing.
-        print(
-            "Warning: no nodes found. A node is a bold label with a colon, "
-            "'**Type (Topic):**', with Type in the config 'types'. "
-            "Run 'lint' to see near misses.",
-            file=sys.stderr,
-        )
+    _warn_if_no_nodes(ws)
     return 1 if failed else 0
 
 def _cmd_cycles(args: argparse.Namespace, ws: _Workspace) -> int:
@@ -5975,6 +5981,7 @@ def _cmd_cycles(args: argparse.Namespace, ws: _Workspace) -> int:
         print(f"Flow cycles (allowed): {len(flow_cycles)}")
         for witness in flow_cycles:
             print(f"  {_witness_text(witness)}")
+    _warn_if_no_nodes(ws)
     return 1 if cycles else 0
 
 def _cmd_chain(args: argparse.Namespace, ws: _Workspace) -> int:

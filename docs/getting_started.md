@@ -83,7 +83,7 @@ prosedag mydoc.md edges
 prosedag mydoc.md lint
 ```
 
-`edges` shows exactly what was found and where each node attached. `lint` explains what was skipped. When a document declares no node at all, `check` prints a warning on stderr but still exits 0.
+`edges` shows exactly what was found and where each node attached. `lint` explains what was skipped. When a document declares no node at all, `check` and `cycles` print a warning on stderr but still exit 0.
 
 ## 5. (Optional) Write a custom parser
 
