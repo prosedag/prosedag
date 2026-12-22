@@ -4504,7 +4504,13 @@ def get_formatter(name: str) -> Callable[..., str]:
     if ":" in name:
         mod_name, func_name = name.split(":", 1)
         try:
-            mod = importlib.import_module(mod_name)
+            if mod_name in ('prosedag.formatters.mermaid', 'prosedag.formatters'):  # bundled (build_amalgam.py)
+                import types
+
+                mod = types.ModuleType(mod_name)
+                mod.__dict__.update(globals(), __name__=mod_name)
+            else:
+                mod = importlib.import_module(mod_name)
             func: Callable[..., str] = getattr(mod, func_name)
         except Exception as e:
             raise FormatterError(

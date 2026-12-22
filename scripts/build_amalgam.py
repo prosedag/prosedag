@@ -9,7 +9,11 @@ Add --verify to CI to catch drift between the package and the standalone script.
 
 The modules are flattened into one namespace, so the build (and --verify) fails
 when two of them define the same module-level name, or when one of them imports
-a name another defines (two imports of one name are allowed).
+a name another defines (two imports of one name are allowed). Only
+`from prosedag... import` lines are stripped, so the build also fails on any other
+import of prosedag (`import prosedag.x`, a relative import, `import_module` /
+`__import__` of a constant 'prosedag...' name, or `import_module` of a constant
+relative name).
 """
 
 from __future__ import annotations
@@ -91,6 +95,32 @@ def _transform_cli(src: str) -> str:
     )
 
 
+def _transform_formatters(src: str) -> str:
+    # A module path into a bundled formatter module (for example
+    # 'prosedag.formatters.mermaid:format_mermaid') resolves to the bundled code,
+    # not to an installed package that need not be there. The stand-in module
+    # holds the whole amalgam namespace: a name the package module lacks fails as
+    # in the package, except a name from another bundled module, which resolves.
+    names = tuple(
+        ".".join(path.relative_to(PKG.parent).with_suffix("").parts).removesuffix(
+            ".__init__"
+        )
+        for _label, path in SECTIONS
+        if path.parent == PKG / "formatters"
+    )
+    return _replace_once(
+        src,
+        "            mod = importlib.import_module(mod_name)\n",
+        f"            if mod_name in {names!r}:  # bundled (build_amalgam.py)\n"
+        "                import types\n\n"
+        "                mod = types.ModuleType(mod_name)\n"
+        "                mod.__dict__.update(globals(), __name__=mod_name)\n"
+        "            else:\n"
+        "                mod = importlib.import_module(mod_name)\n",
+        "formatter-module transform (formatters/__init__.py)",
+    )
+
+
 def _replace_once(src: str, old: str, new: str, what: str) -> str:
     """Replace the single occurrence of *old*; fail the build if it is not unique."""
     count = src.count(old)
@@ -164,6 +194,8 @@ def _section(label: str, path: Path) -> str:
     src = re.sub(r"\n{3,}", "\n\n", src)
     if label.endswith(" Parser"):
         src = _transform_parser(src)
+    if label.endswith(" Formatter registry"):
+        src = _transform_formatters(src)
     if label.endswith(" CLI"):
         src = _transform_cli(src)
     width = 74 - len(label)
@@ -224,13 +256,15 @@ def _defined_names(body: list[ast.stmt]) -> set[str]:
     return names
 
 
+def _is_package_name(name: str) -> bool:
+    return name == "prosedag" or name.startswith("prosedag.")
+
+
 def _is_stripped_import(stmt: ast.ImportFrom) -> bool:
     """Whether the build removes *stmt* from the amalgam: a from-import of
     prosedag or prosedag.<anything>, or of __future__ (see _STRIP)."""
     module = stmt.module or ""
-    return stmt.level == 0 and (
-        module in ("prosedag", "__future__") or module.startswith("prosedag.")
-    )
+    return stmt.level == 0 and (module == "__future__" or _is_package_name(module))
 
 
 def _imported_names(body: list[ast.stmt]) -> set[str]:
@@ -245,6 +279,52 @@ def _imported_names(body: list[ast.stmt]) -> set[str]:
             names.update(alias.asname or alias.name for alias in stmt.names)
     names.discard("*")  # a star import binds no name the guard can know
     return names
+
+
+def _imports_package(node: ast.AST) -> bool:
+    """Whether *node* imports prosedag (or a relative module) in a form the build
+    cannot flatten: `import prosedag...`, a from-import of prosedag... the strip
+    left in place, a relative from-import, `import_module` / `__import__` called
+    with a constant 'prosedag...' name, or `import_module` called with a constant
+    relative ('.'-prefixed) name."""
+    if isinstance(node, ast.Import):
+        return any(_is_package_name(alias.name) for alias in node.names)
+    if isinstance(node, ast.ImportFrom):
+        return node.level > 0 or _is_package_name(node.module or "")
+    if not isinstance(node, ast.Call):
+        return False
+    func = node.func
+    called = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", None)
+    if called not in ("import_module", "__import__"):
+        return False
+    name = node.args[0] if node.args else None
+    for keyword in node.keywords:
+        if keyword.arg == "name":
+            name = keyword.value
+    if not (isinstance(name, ast.Constant) and isinstance(name.value, str)):
+        return False
+    relative = called == "import_module" and name.value.startswith(".")
+    return relative or _is_package_name(name.value)
+
+
+def _check_flattenable_imports() -> None:
+    """Fail the build when a flattened module imports prosedag in a form the build
+    does not strip: the amalgam would then import the installed package (or fail
+    without it) instead of running its bundled copy."""
+    for _label, path in SECTIONS:
+        module = path.relative_to(ROOT).as_posix()
+        # Strip as _section does, keeping each stripped line as an empty one so
+        # the reported line is the source line.
+        src = _STRIP.sub(
+            lambda m: "\n" * m.group().count("\n"), path.read_text(encoding="utf-8")
+        )
+        for node in ast.walk(ast.parse(src, filename=module)):
+            if _imports_package(node):
+                sys.exit(
+                    f"ERROR: {module}:{getattr(node, 'lineno', 0)}: cannot flatten "
+                    f"'{ast.unparse(node)}' (only 'from prosedag... import' lines "
+                    "are stripped)"
+                )
 
 
 def _check_duplicate_names() -> None:
@@ -278,8 +358,9 @@ def _check_duplicate_names() -> None:
 
 def build() -> str:
     """The amalgam's text. Exits with an ERROR line, writing nothing, when the
-    result does not compile, two modules define the same module-level name, or
-    one module imports a name another defines."""
+    result does not compile, a module imports prosedag in a form the build does
+    not strip, two modules define the same module-level name, or one module
+    imports a name another defines."""
     result = HEADER + "".join(_section(label, path) for label, path in SECTIONS)
     # The regex transforms (_STRIP) can leave code that does not compile; fail
     # the build rather than write it.
@@ -287,6 +368,7 @@ def build() -> str:
         compile(result, str(OUT), "exec")
     except SyntaxError as e:
         sys.exit(f"ERROR: the amalgam does not compile: {e}")
+    _check_flattenable_imports()
     _check_duplicate_names()
     return result
 
