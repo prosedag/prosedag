@@ -1181,7 +1181,7 @@
         "example.md": "**Claim (Latency & Throughput Targets):** a.\n\n[[Claim (Other)]]: b.\n"
       },
       "id": "immutable-syntax-1",
-      "line": 1237,
+      "line": 1239,
       "rule": "S14 immutable-syntax",
       "source": "docs/specification.md"
     },
@@ -1256,7 +1256,7 @@
         "example.md": "**Decision (D):** d.\n\n> [meta: status] accepted\n> [meta: owner] storage-team\n\n**Decision (E):** e.\n\n> [meta: status] maybe\n> [meta: priority] high\n\n**Claim (C):** c.\n\n> [meta: team] core\n"
       },
       "id": "metadata-policy-1",
-      "line": 1278,
+      "line": 1280,
       "rule": "S19 metadata-policy",
       "source": "docs/specification.md"
     },
@@ -1287,7 +1287,7 @@
         "example.md": "Some prose.\n\n**Sub-question [Formal] (Log Model) [@OQ-1]:** Body.\n"
       },
       "id": "data-model-1",
-      "line": 1375,
+      "line": 1377,
       "rule": "S15 data-model",
       "source": "docs/specification.md"
     },
@@ -1332,7 +1332,7 @@
         "specs/governance.md": "**Requirement (Audit Trail) [@AUD-01]:** Append-only log.\n"
       },
       "id": "path-provenance-1",
-      "line": 1398,
+      "line": 1400,
       "rule": "S16 path-provenance",
       "source": "docs/specification.md"
     },
@@ -1396,7 +1396,7 @@
         "example.md": "**Decision (Draft):** d [-> @decision:review (next_state)].\n\n**Decision (Review):** r [-> @decision:draft (next_state)].\n"
       },
       "id": "causal-acyclicity-1",
-      "line": 1431,
+      "line": 1433,
       "rule": "S17 causal-acyclicity",
       "source": "docs/specification.md"
     },
@@ -1413,7 +1413,7 @@
         "example.md": "Note that **Claim (A):** is only bold prose here.\n"
       },
       "id": "false-positive-parse-1",
-      "line": 1493,
+      "line": 1495,
       "rule": "FR1 false-positive-parse",
       "source": "docs/specification.md"
     },
@@ -1426,7 +1426,7 @@
         "example.md": "**Claim (Latency SLA):** One.\n\n**Claim (latency-sla!):** Two.\n"
       },
       "id": "id-collision-1",
-      "line": 1507,
+      "line": 1509,
       "rule": "FR2 id-collision",
       "source": "docs/specification.md"
     },
@@ -1468,7 +1468,7 @@
         "b.md": "**Decision (D):** Pick [-> missing.md#@claim:a (supports)].\n"
       },
       "id": "cross-file-resolution-1",
-      "line": 1523,
+      "line": 1525,
       "rule": "FR3 cross-file-resolution",
       "source": "docs/specification.md"
     },
@@ -1520,7 +1520,7 @@
         "example.md": "**Claim (Latency SLO):** Peak p99 is low.\n\n**Decision (Store):** Pick LMDB [-> @claim:latency-sla (supports)].\n"
       },
       "id": "invisible-breakage-1",
-      "line": 1544,
+      "line": 1546,
       "rule": "FR4 invisible-breakage",
       "source": "docs/specification.md"
     },
@@ -1549,7 +1549,7 @@
         "example.md": "**Claim (A):** a.\n\n> See [edge] -> @claim:a for details.\n"
       },
       "id": "markdown-pattern-collision-1",
-      "line": 1570,
+      "line": 1572,
       "rule": "FR5 markdown-pattern-collision",
       "source": "docs/specification.md"
     },
@@ -1578,7 +1578,7 @@
         "example.md": "**Claim (A):** a.\n\n```\n**Claim (B):** b [-> @claim:a (supports)].\n```\n"
       },
       "id": "code-fence-isolation-1",
-      "line": 1589,
+      "line": 1591,
       "rule": "FR6 code-fence-isolation",
       "source": "docs/specification.md"
     },
@@ -1616,7 +1616,7 @@
         "example.md": "See [-> @claim:a].\n\n**Claim (A):** a.\n"
       },
       "id": "root-level-citation-1",
-      "line": 1659,
+      "line": 1662,
       "rule": "EC1 root-level-citation",
       "source": "docs/specification.md"
     },
@@ -1679,7 +1679,7 @@
         "example.md": "**Goal (G):** g.\n\n- **Decision (D):** d [-> @goal:g (satisfies)].\n  - **Risk (R):** r.\n"
       },
       "id": "nested-typed-citation-1",
-      "line": 1688,
+      "line": 1691,
       "rule": "EC2 nested-typed-citation",
       "source": "docs/specification.md"
     },
@@ -1748,7 +1748,7 @@
         "example.md": "**Claim (A):** a.\n\n**Claim (B):** b.\n\n**Decision (D):** d [-> @claim:a, @claim:b (supports)].\n"
       },
       "id": "multi-target-citation-1",
-      "line": 1718,
+      "line": 1721,
       "rule": "EC3 multi-target-citation",
       "source": "docs/specification.md"
     },
@@ -1797,7 +1797,7 @@
         "example.md": "**Claim (auth performance):** It is fast.\n\n**Decision (auth performance):** Keep it [-> @claim:auth-performance (supports)].\n"
       },
       "id": "same-slug-different-type-1",
-      "line": 1750,
+      "line": 1753,
       "rule": "EC4 same-slug-different-type",
       "source": "docs/specification.md"
     },
@@ -1848,7 +1848,7 @@
         "example.md": "**Sub-question [Empirical] (Failover) [@OQ-EC.4]:** q.\n\n**Decision (D):** d [-> @OQ-EC.4 (resolves)].\n"
       },
       "id": "alias-citation-1",
-      "line": 1779,
+      "line": 1782,
       "rule": "EC5 alias-citation",
       "source": "docs/specification.md"
     },
@@ -1898,7 +1898,7 @@
         "b.md": "**Decision (D):** d [-> a.md#@claim:q (supports)].\n"
       },
       "id": "file-qualified-citation-1",
-      "line": 1813,
+      "line": 1816,
       "rule": "EC6 file-qualified-citation",
       "source": "docs/specification.md"
     },
@@ -1927,7 +1927,7 @@
         "example.md": "**Claim (A):** a.\n\n> [!Note]\n> Remember to read this.\n"
       },
       "id": "alert-in-blockquote-1",
-      "line": 1838,
+      "line": 1841,
       "rule": "EC7 alert-in-blockquote",
       "source": "docs/specification.md"
     },
@@ -2067,7 +2067,7 @@
         "example.md": "# Storage Engine Evaluation\n\nWe are evaluating local embedded storage engines for the high-throughput ingest pipeline.\n\n**Decision (Storage Engine Choice) [@DEC-01]:** We select LMDB as the primary storage engine for local partition caching.\nThe ingest subsystem must handle sustained write traffic while supporting non-blocking concurrent reads.\n\n* **Risk (Virtual Memory Exhaustion):** LMDB requires a large virtual address allocation upfront, which may exhaust 32-bit address spaces or trigger strict OS memory overcommit alarms.\n  The host environment must run a 64-bit kernel with overcommit enabled.\n  [-> @DEC-01 (threatens)]\n\n* **Evidence (Sustained Ingest Benchmarks):** Benchmark runs over 48 hours demonstrated flat tail latency curves and zero page-fault cascades under 120,000 writes/sec.\n  Raw telemetry data can be inspected in [-> @benchmark-telemetry].\n  [-> @DEC-01 (supports)]\n\n* **Constraint (Zero Copy Requirement):** Storage engine reads must not copy buffer memory across the runtime FFI boundary.\n  LMDB directly maps disk pages to read-only pointers, fulfilling our data transfer budget.\n  [-> @DEC-01 (satisfies)]\n\n* **Risk (Disk Space Preallocation):** LMDB map size growth requires disk volume pre-allocation, which may fail on storage-constrained edge nodes.\n\n**Claim (Read Latency SLA):** Read latency under peak ingest will remain below 1.5 milliseconds at p99.\nThis claim builds upon our zero-copy guarantees and ingest benchmarks.\n[-> @constraint:zero-copy-requirement, @evidence:sustained-ingest-benchmarks (depends_on)]\n"
       },
       "id": "single-document-example-1",
-      "line": 1861,
+      "line": 1864,
       "rule": "X1 single-document-example",
       "source": "docs/specification.md"
     },
@@ -2159,7 +2159,7 @@
         "specs/governance.md": "# Architectural Governance\n\n**Requirement (Audit Trail Immutability) [@AUD-01]:** All state transitions must be committed to an append-only verifiable log prior to publishing acknowledgment packets.\n\n**Sub-question [Formal] (Log Consistency Model) [@OQ-GOV.1]:** Can we guarantee linearizable read-after-write semantics across distributed replicas during partition recovery?\nFormal mathematical proof verification is required before finalizing consensus topology.\n"
       },
       "id": "workspace-example-1",
-      "line": 2026,
+      "line": 2029,
       "rule": "X2 workspace-example",
       "source": "docs/specification.md"
     },
@@ -18126,6 +18126,48 @@
       },
       "id": "immutable-syntax-6",
       "line": 92,
+      "rule": "S14 immutable-syntax",
+      "source": "docs/conformance/immutable-syntax.md"
+    },
+    {
+      "config": null,
+      "expected": {
+        "check": [
+          "E_TARGET_NOT_FOUND"
+        ],
+        "edges": [
+          [
+            "@claim:a",
+            "@claim:ghost",
+            "supports"
+          ]
+        ],
+        "lint": [],
+        "nodes": {
+          "@claim:a": {
+            "aliases": [],
+            "line": 14,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "A",
+            "type": "Claim"
+          }
+        },
+        "refs": {
+          "@claim:ghost": [
+            [
+              14,
+              "@claim:a"
+            ]
+          ]
+        }
+      },
+      "files": {
+        "example.md": "- item\n  - item\n    - item\n      - item\n        - item\n          - item\n            - item\n              - item\n                - item\n                  - item\n                    - item\n                      - item\n\n**Claim (A):** a [-> @claim:ghost (supports)].\n"
+      },
+      "id": "immutable-syntax-7",
+      "line": 123,
       "rule": "S14 immutable-syntax",
       "source": "docs/conformance/immutable-syntax.md"
     },

@@ -18,6 +18,7 @@ import itertools
 import json
 import os
 import pickle  # noqa: S403
+import re
 import textwrap
 import time
 from collections import OrderedDict
@@ -35,10 +36,12 @@ from prosedag.ir import (
     merge,
     validate_workspace,
 )
+from prosedag.linter import lint_text
 from prosedag.parsers import markdown_parser
 from prosedag.parsers.markdown_parser import (
     _BUNDLED_DEFAULTS,
     ConfigError,
+    NestingLimitError,
     load_config,
     parse,
     slugify_capped,
@@ -2413,3 +2416,105 @@ def test_edge_sites_record_each_written_edge(tmp_path: Path) -> None:
         *[(src, "@claim:b", "supports", 3)] * 3,
         (src, "@claim:b", "refutes", 5),
     ]
+
+
+# ---------------------------------------------------------------------------
+# S14 [immutable-syntax] *Nesting limit*
+# ---------------------------------------------------------------------------
+
+_DECLARED = "**Claim (Z):** z."
+
+
+def _nested_lists(levels: int) -> str:
+    return "".join("  " * k + "- x\n" for k in range(levels))
+
+
+def test_content_after_twelve_nested_list_levels_is_read(tmp_path: Path) -> None:
+    """Regression: the commonmark preset's limit of 20 levels dropped everything
+    after 10 nested lists, from parse and lint, with no warning."""
+    text = _nested_lists(12) + "\n" + _DECLARED + "\n"
+    doc = tmp_path / "deep.md"
+    doc.write_text(text, encoding="utf-8")
+    config = load_config()
+    assert "@claim:z" in parse(str(doc), config).nodes
+    assert lint_text(text, config) == []
+
+
+# 49 nested lists, then an item with no text in a 50th. The blank line keeps the '-'
+# from being the underline of the text above it.
+_EMPTY_ITEM_AT_LIMIT = _nested_lists(49) + "\n" + "  " * 49 + "-\n"
+
+
+# (document, the first line not read, or None when every line is read)
+_NESTING_CASES = {
+    "49-lists": ("- " * 49 + _DECLARED, None),
+    "50-lists": ("- " * 50 + _DECLARED, 1),
+    "after-49-lists": (_nested_lists(49) + "\n" + _DECLARED, None),
+    "after-50-lists": (_nested_lists(50) + "\n" + _DECLARED, 50),
+    "99-quotes": (">" * 99 + " " + _DECLARED, None),
+    "100-quotes": (">" * 100 + " " + _DECLARED, 1),
+    "49-lists-1-quote": ("- " * 49 + "> " + _DECLARED, None),
+    "1-quote-49-lists": ("> " + "- " * 49 + _DECLARED, None),
+    "49-lists-2-quotes": ("- " * 49 + ">> " + _DECLARED, 1),
+    "2-quotes-49-lists": (">> " + "- " * 49 + _DECLARED, 1),
+    "98-quotes-1-list": (">" * 98 + " - " + _DECLARED, 1),
+    "empty-item-at-limit": (_EMPTY_ITEM_AT_LIMIT + "\n" + _DECLARED, None),
+    "sibling-after-empty-item": (_EMPTY_ITEM_AT_LIMIT + "  " * 48 + "- y", None),
+    "empty-quote-at-limit": (">" * 100 + "\n\n" + _DECLARED, None),
+    "text-after-empty-item": (_EMPTY_ITEM_AT_LIMIT + "text\n\n" + _DECLARED, None),
+    "blank-tail": (_EMPTY_ITEM_AT_LIMIT + "   \n\n", None),
+    "frontmatter-counts": ("---\nt: 1\n---\n\n" + ">" * 100 + " x", 5),
+    "first-of-two": (">" * 100 + " x\n\n" + ">" * 100 + " y", 1),
+    "1000-lists": (_nested_lists(1000), 50),
+    "1000-quotes": ("".join(">" * k + " x\n" for k in range(1, 1001)), 100),
+    "4000-quotes-on-one-line": (">" * 4000 + " x", 1),
+    "4000-lists-on-one-line": ("- " * 4000 + "x", 1),
+}
+
+
+@pytest.mark.parametrize(("text", "line"), _NESTING_CASES.values(), ids=_NESTING_CASES)
+def test_nesting_limit_boundary(text: str, line: int | None, tmp_path: Path) -> None:
+    """parse() rejects a document with a line past the limit, naming the first one,
+    and lint reports E_NESTING_LIMIT there, once; a document it reads gets neither."""
+    doc = tmp_path / "d.md"
+    doc.write_text(text + "\n", encoding="utf-8")
+    config = load_config()
+    found = [w.line for w in lint_text(text + "\n", config) if w.code == "E_NESTING_LIMIT"]
+    assert found == ([] if line is None else [line])
+    if line is None:
+        parse(str(doc), config)
+    else:
+        with pytest.raises(NestingLimitError) as exc:
+            parse(str(doc), config)
+        assert str(exc.value).startswith(f"{doc}: line {line} is nested 100 or more levels deep ")
+
+
+@pytest.mark.parametrize(
+    "inline",
+    [
+        "[" * 3000 + "x" + "]" * 3000,
+        "![" * 300 + "x" + "](u)" * 300,
+    ],
+    ids=["brackets", "images"],
+)
+def test_deep_inline_nesting_is_read(inline: str, tmp_path: Path) -> None:
+    """The inline parser shares the limit: deep inline nesting is no RecursionError and
+    drops no citation after it, in parse and lint alike."""
+    text = f"**Claim (A):** {inline} [-> @claim:b (supports)].\n"
+    doc = tmp_path / "d.md"
+    doc.write_text(text, encoding="utf-8")
+    config = load_config()
+    assert ("@claim:a", "@claim:b", "supports") in parse(str(doc), config).edges
+    assert not [w for w in lint_text(text, config) if w.code.startswith("E_")]
+
+
+def test_every_parser_is_built_with_the_nesting_limit() -> None:
+    """The compiler and the linter read the same lines only while commonmark_md builds
+    every MarkdownIt in the package."""
+    package = Path(markdown_parser.__file__).parents[1]
+    built = [
+        path.name
+        for path in sorted(package.rglob("*.py"))
+        for _ in re.findall(r"\bMarkdownIt\(", path.read_text(encoding="utf-8"))
+    ]
+    assert built == ["markdown_parser.py"]

@@ -117,3 +117,35 @@ title: x
   ]
 }
 ```
+
+Twelve nested list items are well inside the nesting limit, so nothing is lost: the declaration after the list is read, and its dangling edge is a finding (S14 [immutable-syntax], *Nesting limit*).
+
+```markdown
+- item
+  - item
+    - item
+      - item
+        - item
+          - item
+            - item
+              - item
+                - item
+                  - item
+                    - item
+                      - item
+
+**Claim (A):** a [-> @claim:ghost (supports)].
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:a": {"type": "Claim", "topic": "A", "line": 14}
+  },
+  "edges": [["@claim:a", "@claim:ghost", "supports"]],
+  "refs": {
+    "@claim:ghost": [[14, "@claim:a"]]
+  },
+  "check": ["E_TARGET_NOT_FOUND"]
+}
+```

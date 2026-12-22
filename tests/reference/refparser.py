@@ -75,7 +75,8 @@ INERT = ""  # code span, image, autolink, inline HTML (S6, Inert)
 
 
 def make_markdown() -> MarkdownIt:
-    md = MarkdownIt("commonmark")
+    # S14 [immutable-syntax] *Nesting limit*; the preset's own limit is 20.
+    md = MarkdownIt("commonmark", {"maxNesting": 100})
     # keep escapes and entities as `text_special` tokens, so literal brackets are visible
     md.disable("text_join")
     return md

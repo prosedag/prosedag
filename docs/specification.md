@@ -1230,6 +1230,8 @@ Configuration cannot alter:
 - Exclusion of fenced code blocks and YAML frontmatter from graph extraction.
 - The distinction between soft citations (untyped reference index) and hard graph edges (typed dependencies).
 
+**Nesting limit.** A block inside 100 or more levels of containers is not read: a blockquote is one level, and a list item is two, the list and the item. So 99 nested blockquotes or 49 nested list items are the most that hold content. Blank lines and lines outside the container are not content past the limit, so a list item or blockquote at the limit that holds nothing is not an error. A document with content past the limit MUST NOT compile without it: the parser rejects the document, so every command that builds a graph prints one `Error:` line that names the file and the first line not read, and exits 1. `prosedag lint` reports `E_NESTING_LIMIT` once for the document, at that line, and exits 1 with or without `--strict-lint`. Configuration cannot change the limit.
+
 A config key the tool does not read is ignored; for a config file, the tool warns on stderr (S11 [config-contract]). YAML frontmatter is skipped without being parsed, so invalid YAML is no error; its lines still count for `line` (S15 [data-model]). Frontmatter opens when line 1 holds `---` alone (whitespace around it allowed), and closes at the next line that holds `---` alone, at any indentation; `...` does not close it. With no closing line there is no frontmatter, and the document is read from line 1 as Markdown. These are the document's lines as `line` counts them (S15 [data-model]): a line ends at a line feed, a carriage return or both, never at a form feed or another separator. One U+FEFF that starts the file is an encoding signature (a UTF-8 byte-order mark): it is removed before the document is parsed or linted, so line 1, frontmatter and line numbers read as in the file without it; U+FEFF anywhere else, a second leading one included, is content.
 
 Config keys cannot alter the delimiters or the slug algorithm, and a config key the tool does not read is ignored: the fictional keys below change nothing, the `**Type (Topic):**` header still declares a node with the standard ID, and the `[[Claim (Other)]]` form is plain prose (S14 [immutable-syntax], bullets 1 and 2 and the paragraph after the list).
@@ -1620,6 +1622,7 @@ Every code the tool can emit, and every code it reserves. An `E_` code is an err
 | `E_CYCLE` | emitted | S17 [`causal-acyclicity`] |
 | `E_ORPHAN_NODE` | emitted | §7 diagnostic reporting |
 | `E_UNKNOWN_QUALIFIER` | emitted | S12 [`qualifier-policy`] |
+| `E_NESTING_LIMIT` | emitted | S14 [`immutable-syntax`] *Nesting limit* (lint; a graph command rejects the document with an `Error:` line) |
 | `E_UNKNOWN_METADATA_KEY` | emitted | S19 [`metadata-policy`] (only under `check --strict-metadata`) |
 | `E_INVALID_METADATA_VALUE` | emitted | S19 [`metadata-policy`] (only under `check --strict-metadata`) |
 | `W_SUSPECTED_TYPO` | emitted | S5 [`compiler-linter-split`] |
@@ -2191,5 +2194,6 @@ This appendix is not normative. It maps each decision that changed the text abov
 | `config-warnings` | 2026-12-23 | S5 [compiler-linter-split] (only a configured type that is a `TypeName` is near a misspelt one), S11 [config-contract] (a config file's unknown key, a name the grammar cannot match and a name of no configured type are warned on stderr), S14 [immutable-syntax] (an unread key is no longer silent) |
 | `lint-advice-followed` | 2026-12-23 | S8 [scope-stack] *Advisory (lint)* (`W_SETEXT_DECLARATION` advice: replace the underline with a blank line, which in a blockquote keeps its `>`) |
 | `edge-sites` | 2026-12-23 | S15 [data-model] (`edge_sites` optional; `export --format json` writes it), S16 [path-provenance] (the provenance of a written edge), §7 (`file` and `line` of a `dangling_edges` finding) |
+| `nesting-limit` | 2026-12-23 | S14 [immutable-syntax] *Nesting limit* (100 levels; content past it is an error, not skipped), §7.1 (`E_NESTING_LIMIT`) |
 
 The pass-1 fixes H14e (§4.3 step 3, the relation is resolved after the pop) and H14f (§4.2, candidates are committed only at document end) changed the illustrative code and walkthrough.

@@ -1050,6 +1050,7 @@ _UNNAMED_CODES = {
     "E_UNKNOWN_QUALIFIER": "emitted only under `check --strict-qualifiers`, a CLI flag the format does not carry (T-17)",
     "E_UNKNOWN_METADATA_KEY": "emitted only under `check --strict-metadata`, a CLI flag the format does not carry",
     "E_INVALID_METADATA_VALUE": "emitted only under `check --strict-metadata`, a CLI flag the format does not carry",
+    "E_NESTING_LIMIT": "reported for a document that compiles to no graph, which the format does not carry",
 }
 
 
