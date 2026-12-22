@@ -369,7 +369,7 @@ COMMANDS: list[dict[str, Any]] = [
             "Advisory near-miss scanner for the default grammar. A --parser other "
             "than the default is an error (exit 1). "
             "Codes: W_SUSPECTED_TYPO (type within edit distance 2 of a configured "
-            "type), W_MISSING_COLON (declaration without terminal colon, also with one "
+            "type that a header can declare), W_MISSING_COLON (declaration without terminal colon, also with one "
             "of '.,;!?' or a fullwidth colon or semicolon in its place, '(A).'), "
             "W_MALFORMED_HEADER (configured type and terminal colon, but the space "
             "before the topic is missing, 'Claim(A):', or the topic "
@@ -486,7 +486,10 @@ GLOBAL_FLAGS: dict[str, dict[str, Any]] = {
             "A path that is not a file is an error (exit 1) for every parser and "
             "command; with the default parser a file that does not parse, whose "
             "top level is not an object, or with a known key of the wrong type is "
-            "also an error. It never falls back to the defaults."
+            "also an error. It never falls back to the defaults. With the default "
+            "parser a config file's unknown key, invalid type or relation name, or "
+            "qualifiers or containment parent or child that is no configured type "
+            "is one warning on stderr; the exit code does not change."
         ),
     },
     "--parser": {

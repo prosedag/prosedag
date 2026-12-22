@@ -15,6 +15,7 @@ import pytest
 from _cli_helpers import (
     _PARITY_COMMANDS,
     ROOT,
+    _cached_amalgam_module,
     _empty_parser_run,
     _one_error_line,
     _parity_setup,
@@ -516,3 +517,141 @@ def test_malformed_metadata_config_exits_1_with_one_error_line(
         assert proc.stdout == ""
 
 
+_PROBLEM_CONFIG = {
+    "$schema": "x",
+    "relatoins": ["supports"],
+    "types": ["Claim", "Risk", "claim", "Open Question", "Line\nBreak"],
+    "relations": ["supports", "Refutes", "*"],
+    "qualifiers": {"risk": ["High"]},
+    "containment_defaults": [
+        {"parent": "Goal", "child": "claims", "relation": ""},
+        {"parent": "Goal", "child": "*", "relation": "Has\x1b"},
+    ],
+}
+
+_PROBLEMS = [
+    "unknown key 'relatoins' is ignored",
+    "'claim' in 'types' is not a valid type name",
+    "'Open Question' in 'types' is not a valid type name",
+    "'Line\\nBreak' in 'types' is not a valid type name",
+    "'Refutes' in 'relations' is not a valid relation name",
+    "'*' in 'relations' is not a valid relation name",
+    "relation '' in 'containment_defaults' is not a valid relation name",
+    "relation 'Has\\x1b' in 'containment_defaults' is not a valid relation name",
+    "'risk' in 'qualifiers' is not a configured type",
+    "parent 'Goal' in 'containment_defaults' is not a configured type",
+    "child 'claims' in 'containment_defaults' is not a configured type",
+]
+
+_RUNNERS = pytest.mark.parametrize(
+    "run", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"]
+)
+
+
+@_RUNNERS
+def test_config_file_problems_warn_once_per_run(
+    run: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
+) -> None:
+    """S11 [config-contract]: each problem of a config file, given or discovered, is
+    one stderr line, once per run over several files; stdout and exit codes are those
+    of the same config without the entries."""
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    for name in ("a", "b", "c"):
+        (ws / f"{name}.md").write_text(f"**Claim ({name}):** x.\n", encoding="utf-8")
+    text = json.dumps(_PROBLEM_CONFIG)
+    (tmp_path / "given.json").write_text(text, encoding="utf-8")
+    clean = tmp_path / "clean"
+    clean.mkdir()
+    (clean / "graph_config.json").write_text(
+        '{"types": ["Claim", "Risk"], "relations": ["supports"]}', encoding="utf-8"
+    )
+    found = tmp_path / "found"
+    found.mkdir()
+    (found / "graph_config.json").write_text(text, encoding="utf-8")
+    for command in (["check"], ["check", "--strict-qualifiers"], ["edges"], ["lint"]):
+        want = run(str(ws), *command, cwd=clean)
+        assert want.stderr == ""
+        for _ in range(2):  # a second run in the same process warns again
+            for origin, result in (
+                ("given.json", run(str(ws), "--config", "given.json", *command, cwd=tmp_path)),
+                ("graph_config.json", run(str(ws), *command, cwd=found)),
+            ):
+                assert result.stderr.splitlines() == [
+                    f"Warning: {origin}: {problem}" for problem in _PROBLEMS
+                ], command
+                assert (result.returncode, result.stdout) == (want.returncode, want.stdout)
+
+
+@_RUNNERS
+@pytest.mark.parametrize(
+    "config",
+    [
+        {},
+        {"$schema": "x", "metadata": {"nothing": {"Any Key": {}}}},
+        # The packaged qualifiers and containment entries name types this drops.
+        {"types": ["Hypothesis"]},
+        {"containment_defaults": [{"parent": "*", "child": "*", "relation": "contains"}]},
+        # Checked against the packaged types.
+        {"qualifiers": {"Risk": ["High"]}},
+    ],
+)
+def test_correct_config_file_does_not_warn(
+    run: Callable[..., subprocess.CompletedProcess[str]],
+    config: dict[str, Any],
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "a.md").write_text("**Claim (A):** a.\n", encoding="utf-8")
+    (tmp_path / "c.json").write_text(json.dumps(config), encoding="utf-8")
+    for command in ("edges", "lint"):
+        assert run("a.md", "--config", "c.json", command, cwd=tmp_path).stderr == ""
+
+
+@pytest.mark.parametrize("runner", ["package", "amalgam"])
+def test_dict_config_does_not_warn_and_a_path_warns_once(
+    runner: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A dict a program passes is silent; a file, loaded at each call, warns once."""
+    if runner == "package":
+        from prosedag import linter
+        from prosedag.parsers import markdown_parser
+    else:
+        linter = markdown_parser = _cached_amalgam_module()
+    monkeypatch.setattr(markdown_parser, "_warned_config_lines", set())
+    doc = tmp_path / "a.md"
+    doc.write_text("**Claim (A):** a.\n", encoding="utf-8")
+    markdown_parser.parse(str(doc), _PROBLEM_CONFIG)
+    linter.lint(str(doc), _PROBLEM_CONFIG)
+    linter.lint_text("", _PROBLEM_CONFIG)
+    assert capsys.readouterr().err == ""
+    path = tmp_path / "c.json"
+    path.write_text('{"nope": 1}', encoding="utf-8")
+    for _ in range(3):
+        markdown_parser.parse(str(doc), str(path))
+    assert capsys.readouterr().err == f"Warning: {path}: unknown key 'nope' is ignored\n"
+
+
+@_RUNNERS
+@pytest.mark.parametrize(
+    ("header", "code"),
+    [("**Clam (A):** a.", "W_SUSPECTED_TYPO"), ("**Clam (A).** a.", "W_MISSING_COLON")],
+)
+def test_lint_suggests_only_declarable_types(
+    run: Callable[..., subprocess.CompletedProcess[str]],
+    header: str,
+    code: str,
+    tmp_path: Path,
+) -> None:
+    """S4 [header-grammar]: 'clam' is nearer to 'Clam' than 'Claim' is, but is no
+    TypeName; with no declarable type near, there is no finding."""
+    (tmp_path / "a.md").write_text(header + "\n", encoding="utf-8")
+    for types, suggested in ((["clam", "Claim"], True), (["clam"], False)):
+        (tmp_path / "c.json").write_text(json.dumps({"types": types}), encoding="utf-8")
+        out = run("a.md", "--config", "c.json", "lint", cwd=tmp_path).stdout
+        assert (code in out) is suggested, out
+        assert "'clam'?" not in out
+        if suggested:
+            assert "'Claim'?" in out
