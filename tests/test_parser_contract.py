@@ -1729,8 +1729,9 @@ def test_relation_only_clause_after_commas_keeps_the_parse(tmp_path: Path) -> No
 
 _DUPLICATE_HINT = (
     "Hint: Rename one topic so that the two differ in letters or digits "
-    "within the first 64 characters of their slug; an alias does not change "
-    "a canonical ID. If the colliding ID is an alias, rename the alias."
+    "in the part of the slug that the ID keeps (at most 64 characters, cut at "
+    "a hyphen); an alias does not change a canonical ID. If the colliding "
+    "ID is an alias, rename the alias."
 )
 
 
