@@ -3321,6 +3321,111 @@ def test_lazy_line_advice_in_a_list_item_is_true_when_followed(
         assert edges == [("@claim:a", "@risk:r", "supports")]
 
 
+_CLAIM = "**Claim (A):** a.\n"
+# What comes before the line, what the author wrote in front of it, what the advice
+# says to write there, and the line after it (an underline, or a declaration).
+_NOT_QUOTED_IN_A_LIST_ITEM = {
+    "lazy": ("- " + _CLAIM, "", "  > ", ""),
+    "indented": ("- " + _CLAIM, "  ", "  > ", ""),
+    "indented further": ("- " + _CLAIM, "     ", "  > ", ""),
+    "ordered": ("10. " + _CLAIM, "", "    > ", ""),
+    "wide ordered": ("100) " + _CLAIM, "", "     > ", ""),
+    "spaces after the marker": ("-   " + _CLAIM, "", "    > ", ""),
+    "tab after the marker": ("-\t" + _CLAIM, "", "    > ", ""),
+    "nested": ("- x\n\n  - " + _CLAIM, "", "    > ", ""),
+    "later paragraph": ("- " + _CLAIM + "\n", "  ", "  > ", ""),
+    "first line": (_CLAIM + "\n", "- ", "- > ", ""),
+    "first line, ordered": (_CLAIM + "\n", "10. ", "10. > ", ""),
+    "first line, tab": (_CLAIM + "\n", "-\t", "-   > ", ""),
+    "first line, nested": (_CLAIM + "\n", "- - ", "- - > ", ""),
+    "in a blockquote": ("> - " + _CLAIM, "> ", ">   > ", ""),
+    "no space after the '>'": (">- " + _CLAIM, "", ">   > ", ""),
+    "first line in a blockquote": (_CLAIM + "\n", "> - ", "> - > ", ""),
+    "first line, no space": (_CLAIM + "\n", ">- ", ">- > ", ""),
+    "after a heading": ("- # " + _CLAIM, "  ", "  > ", ""),
+    "heading": (_CLAIM + "\n", "- # ", "- > ", ""),
+    "later heading": ("- " + _CLAIM + "\n", "  ## ", "  > ", ""),
+    "heading in a blockquote": (_CLAIM + "\n", "- > # ", "- > ", ""),
+    "in a list item in a blockquote": ("> - " + _CLAIM + ">\n", ">   ", ">   > ", ""),
+    "heading, blockquote around": (_CLAIM + "\n", "> - # ", "> - > ", ""),
+    "setext": (_CLAIM + "\n", "- ", "- > ", "  ===\n"),
+    "setext, later line": ("- " + _CLAIM, "  ", "  > ", "  ===\n"),
+    "setext in a blockquote": (_CLAIM + "\n", "> - ", "> - > ", ">   ===\n"),
+    "setext in a quote in an item": (_CLAIM + "\n", "- > ", "- > ", "  > ===\n"),
+    "setext with '-'": (_CLAIM + "\n", "- ", "- > ", "  ---\n"),
+    "setext with '-' in a quote": (_CLAIM + "\n", "- > ", "- > ", "  > ---\n"),
+    "heading, then text": (_CLAIM + "\n", "- # ", "- > ", "**Claim (B):** b.\n"),
+    "heading, then text in the item": (_CLAIM + "\n", "- # ", "- > ", "  **Claim (B):** b.\n"),
+    "heading, then quoted text": (_CLAIM + "\n", "> - # ", "> - > ", "> **Claim (B):** b.\n"),
+}
+
+
+@pytest.mark.parametrize("container", sorted(_NOT_QUOTED_IN_A_LIST_ITEM))
+@pytest.mark.parametrize(
+    ("line", "form"),
+    [
+        ("[meta: owner] bob", "[meta: <key>] <value>"),
+        ("[edge: supports] -> @risk:r", "[edge: <rel>] -> @target"),
+    ],
+    ids=["meta", "edge"],
+)
+def test_unquoted_line_advice_in_a_list_item_is_true_when_followed(
+    container: str, line: str, form: str, tmp_path: Path
+) -> None:
+    before, written, start, underline = _NOT_QUOTED_IN_A_LIST_ITEM[container]
+    head = "**Risk (R):** r.\n\n" + before
+    at = head.count("\n") + 1
+    [found] = [
+        w
+        for w in lint_text(f"{head}{written}{line}\n{underline}", _CONFIG, file_path="t.md")
+        if w.line == at and w.code.startswith("W_MALFORMED_")
+    ]
+    advice = f"In the list item, write it as '{start}{form}'"
+    keeps = " that keeps its '>'" if underline.lstrip().startswith(">") else ""
+    mark = underline.strip(" >\n")
+    if "**" in mark:
+        advice += f", and put a blank line{keeps} after it"
+        underline = f"{'>' if keeps else ''}\n{underline}"
+    elif mark.startswith("=") or (mark and keeps):
+        advice += f", and replace the '{mark}' underline with a blank line{keeps}"
+        underline = underline.rstrip("=- \n") + "\n"
+    assert found.message.endswith(f". {advice}.")
+    followed = f"{head}{start}{line}\n{underline}"
+    assert lint_text(followed, _CONFIG, file_path="t.md") == []
+    nodes, edges, metadata = _graph(followed, tmp_path)
+    assert ("@claim:b" in nodes) == ("(B)" in underline)
+    if form.startswith("[meta:"):
+        assert metadata["@claim:a"] == {"owner": "bob"}
+    else:
+        assert ("@claim:a", "@risk:r", "supports") in edges
+
+
+@pytest.mark.parametrize(
+    "document",
+    [
+        "- **Claim (A):** a.\n\n  [meta: owner] bob\n> ---\n",
+        "- **Claim (A):** a.\n\n  [meta: owner] bob\n> ===\n",
+        "> - **Claim (A):** a.\n> - [meta: owner] bob\n> -\n",
+        "> - **Claim (A):** a.\n>\n>   # [meta: owner] bob\n>\n",
+    ],
+    ids=["thematic break", "quoted text", "empty item", "heading, then a bare '>'"],
+)
+def test_unquoted_line_advice_names_no_underline_or_text_that_is_not_there(document: str) -> None:
+    [found] = [w for w in _lint(document) if "is not in a blockquote paragraph" in w.message]
+    assert found.message.endswith("> [meta: <key>] <value>'.")
+
+
+@pytest.mark.parametrize(
+    ("line", "form"),
+    [("[meta: Owner] bob", "[meta: <key>] <value>"), ("[edge: x]", "[edge: <rel>] -> @target")],
+    ids=["meta", "edge"],
+)
+def test_unquoted_invalid_line_in_a_list_item_quotes_the_form(line: str, form: str) -> None:
+    ws = _lint(f"**Claim (A):** a.\n\n- {line}\n")
+    [found] = [w for w in ws if "is not in a blockquote paragraph" in w.message]
+    assert found.message.endswith(f"In the list item, write it as '- > {form}'.")
+
+
 @pytest.mark.parametrize(
     ("head", "marker", "prefix"),
     [
