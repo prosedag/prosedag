@@ -51,7 +51,7 @@ All keys are optional. The runner skips any key not present but `dangling_edges`
 
 | Fixture | Property tested |
 |---|---|
-| `01_single_node` | Minimal graph: 1 content node, 0 orphans |
+| `01_single_node` | Minimal graph: 1 content node, 1 orphan |
 | `02_linear_chain` | 3-node chain via typed `[→ @target (supports)]` citations in nested items; no cycle, 0 orphans, longest_path=3 |
 | `03_diamond_dag` | Convergence: @closure:base reaches @claim:apex via two branches |
 | `04_cycle_self` | Self-referential edge detected as cycle |
