@@ -1,7 +1,7 @@
 """GraphIR — the shared boundary between any parser and the graph engine.
 
 Contract (nodes and edges are required; attrs, refs, cross_edges,
-relation_classes and superseded are optional):
+relation_classes, superseded and edge_sites are optional):
     nodes  — set of node identity strings
     edges  — typed directed edges (source, target, relation)
     attrs  — optional per-node data (NodeAttr), keyed by node id; a NodeAttr's
@@ -24,6 +24,12 @@ relation_classes and superseded are optional):
                  again when no explicit edge still joins the pair, and returns this
                  field empty; merge all files in one call. bind_targets() and the
                  exports drop it
+    edge_sites — optional: (source, target, relation, line) as written, one per target of an
+                 F5 [typed-citation] citation and per F6 [cross-boundary-edge] line, repeats
+                 kept; containment edges have none. The line is a positive int, 1-based,
+                 and the file follows from the source, as for refs. merge() joins the
+                 lists and bind_targets() binds the ends, keeping repeats. A parser that
+                 leaves it empty still works: check then finds a location through refs
 
 Any module that exports:
 
@@ -111,6 +117,9 @@ class GraphIR:
     superseded: list[tuple[str, str, str]] = field(
         default_factory=list
     )  # discarded containment candidates (S9 [supersession]), read by merge()
+    edge_sites: list[tuple[str, str, str, int]] = field(
+        default_factory=list
+    )  # (u, v, relation, line) per typed-citation target and F6 [cross-boundary-edge] line
 
     def to_json(self) -> str:
         # A value JSON cannot write, such as a set or a date in a NodeAttr's
@@ -122,6 +131,7 @@ class GraphIR:
             "refs": self.refs,
             "cross_edges": self.cross_edges,
             "relation_classes": dict(sorted(self.relation_classes.items())),
+            "edge_sites": self.edge_sites,
         }
         if self.superseded:  # written only when set: a merged or bound IR has none
             data["superseded"] = self.superseded
@@ -132,9 +142,10 @@ class GraphIR:
         """Read a GraphIR from *text*, the JSON that to_json writes.
 
         Raises ValueError for text that is not a JSON object, or for missing or malformed
-        nodes, edges, cross_edges, superseded or aliases (R7 [boundary-validation]). Other values are
-        not checked; a malformed one may raise another exception. A --parser graph whose
-        IDs, relations or aliases are of another type may not load back.
+        nodes, edges, cross_edges, superseded, edge_sites or aliases
+        (R7 [boundary-validation]). Other values are not checked; a malformed one may
+        raise another exception. A --parser graph whose IDs, relations or aliases are of
+        another type may not load back.
         """
         d = json.loads(text)
         reason = _json_shape_error(d)
@@ -154,6 +165,7 @@ class GraphIR:
             cross_edges=[tuple(e) for e in d.get("cross_edges", [])],
             relation_classes=dict(d.get("relation_classes", {})),
             superseded=[tuple(e) for e in d.get("superseded", [])],
+            edge_sites=[tuple(s) for s in d.get("edge_sites", [])],
         )
 
 
@@ -172,6 +184,26 @@ def _edges_shape_error(name: str, edges: object) -> str | None:
             hash(e[2])
         except TypeError:
             return f"'{name}[{i}]' has a relation that is not hashable"
+    return None
+
+
+def _is_line(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+
+
+def _sites_shape_error(sites: object) -> str | None:
+    """Why *sites* is not a list of (source, target, relation, line) edge sites,
+    or None."""
+    if not isinstance(sites, (list, tuple)):
+        return "'edge_sites' is not a list"
+    for i, s in enumerate(sites):
+        if not (isinstance(s, (tuple, list)) and len(s) == 4):
+            return f"'edge_sites[{i}]' is not a (source, target, relation, line) tuple"
+        reason = _edges_shape_error("edge_sites", [s[:3]])
+        if reason is not None:
+            return reason.replace("edge_sites[0]", f"edge_sites[{i}]")
+        if not _is_line(s[3]):
+            return f"'edge_sites[{i}]' has a line that is not a positive int"
     return None
 
 
@@ -194,6 +226,12 @@ def _json_shape_error(d: Any) -> str | None:
         for i, e in enumerate(edges):
             if not _is_str_list(e) or len(e) != 3:
                 return f"'{name}[{i}]' is not a list of three strings"
+    sites = d.get("edge_sites", [])
+    if not isinstance(sites, list):
+        return "'edge_sites' is not a list"
+    for i, s in enumerate(sites):
+        if not (isinstance(s, list) and len(s) == 4 and _is_str_list(s[:3]) and _is_line(s[3])):
+            return f"'edge_sites[{i}]' is not a list of three strings and a positive int"
     for nid, attr in d.get("attrs", {}).items():
         if not _is_str_list(attr.get("aliases", [])):
             return f"the 'aliases' of node {nid!r} is not a list of strings"
@@ -209,9 +247,10 @@ def _ir_shape_error(ir: object) -> str | None:
     reads, or None (R7 [boundary-validation]). The shape is checked, not the class,
     so any object with these fields will do, the standalone script's GraphIR and
     the package's alike: nodes is a set of str and edges a list of edges; attrs,
-    refs and relation_classes, when set, are mappings, and cross_edges and
-    superseded lists of edges. An unset or empty optional field is read as empty, as the IR code reads
-    it. The values inside attrs and refs are not checked."""
+    refs and relation_classes, when set, are mappings, cross_edges and superseded
+    lists of edges, and edge_sites a list of edge sites. An unset or empty optional
+    field is read as empty, as the IR code reads it. The values inside attrs and refs
+    are not checked."""
     if ir is None:
         return "parse() returned None"
     if not hasattr(ir, "nodes"):
@@ -231,6 +270,11 @@ def _ir_shape_error(ir: object) -> str | None:
             reason = _edges_shape_error(name, value)
             if reason is not None:
                 return reason
+    sites = getattr(ir, "edge_sites", None)
+    if sites:
+        reason = _sites_shape_error(sites)
+        if reason is not None:
+            return reason
     for name in ("attrs", "refs", "relation_classes"):
         value = getattr(ir, name, None)
         if value and not isinstance(value, Mapping):
@@ -299,6 +343,11 @@ def _cross_edges(ir: GraphIR) -> list[tuple[str, str, str]]:
 def _superseded(ir: GraphIR) -> list[tuple[str, str, str]]:
     """ir.superseded, or [] for an IR object without the optional field."""
     return getattr(ir, "superseded", None) or []
+
+
+def _edge_sites(ir: GraphIR) -> list[tuple[str, str, str, int]]:
+    """ir.edge_sites, or [] for an IR object without the optional field."""
+    return getattr(ir, "edge_sites", None) or []
 
 
 def _attrs(ir: GraphIR) -> dict[str, NodeAttr]:
@@ -374,6 +423,7 @@ def merge(irs: list[GraphIR]) -> GraphIR:
         for target, sites in _refs(ir).items():
             merged.refs.setdefault(target, []).extend(sites)
         merged.cross_edges.extend(_cross_edges(ir))
+        merged.edge_sites.extend(_edge_sites(ir))
         for rel, cls in _relation_classes(ir).items():
             if merged.relation_classes.get(rel) != "causal":
                 merged.relation_classes[rel] = cls  # causal wins a disagreement
@@ -627,7 +677,8 @@ def bind_targets(ir: GraphIR) -> GraphIR:
     names a declared node; any other source keeps its written form, never cut
     at a '#'. Bound edges are a set: each (source, target, relation) triple
     once, first occurrence first, and cross_edges likewise, so it stays a
-    subset of edges. superseded is dropped: only merge(), which takes unbound
+    subset of edges. edge_sites bind their ends the same way and keep their
+    repeats and order. superseded is dropped: only merge(), which takes unbound
     IRs, reads it. ir is not modified; the result is a fixed point (binding
     it again changes nothing). engine.build() calls this.
     """
@@ -640,6 +691,10 @@ def bind_targets(ir: GraphIR) -> GraphIR:
     refs: dict[str, list[tuple[int, str]]] = {}
     for target, sites in _refs(ir).items():
         refs.setdefault(_ref_key(owners, resolver, target), []).extend(sites)
+    edge_sites = [
+        (*_bound_edge(owners, resolver, (u, v, rel)), line)
+        for u, v, rel, line in _edge_sites(ir)
+    ]
     return GraphIR(
         nodes=set(ir.nodes),
         edges=bind(ir.edges),
@@ -647,6 +702,7 @@ def bind_targets(ir: GraphIR) -> GraphIR:
         refs=refs,
         cross_edges=bind(_cross_edges(ir)),
         relation_classes=dict(_relation_classes(ir)),
+        edge_sites=edge_sites,
     )
 
 

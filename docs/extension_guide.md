@@ -28,9 +28,10 @@ class GraphIR:
     cross_edges: List[Tuple[str, str, str]]   # the subset of edges written as F6 [cross-boundary-edge] blocks
     relation_classes: Dict[str, str]          # relation → "causal" or "flow" (S17 [causal-acyclicity]); unnamed = causal
     superseded: List[Tuple[str, str, str]]    # (parent, child, relation) containment candidates an explicit edge discarded
+    edge_sites: List[Tuple[str, str, str, int]]  # (source, target, relation, line) of each written edge, repeats kept
 ```
 
-`nodes` and `edges` are the only required fields. The engine reads them and `relation_classes`, which is optional: an IR without it has only causal edges. `attrs`, `refs` and `cross_edges` may be left empty or omitted. A parser that wants flow edges fills `relation_classes` from its own config; cycle checks, `chain` and topological order then ignore the edges whose relation it classes `flow` (S17 [causal-acyclicity]). `attrs` is populated by the parser for human-readable CLI output — a minimal parser can leave it empty. `refs` is the citation index: every inline citation, `[ref: target]` (the reference form, which adds no edge), the older untyped arrow `[→ target]` (same meaning; `lint` hints toward `[ref:]`) and typed `[→ target (rel)]`, records its target there. A `[ref:]` or untyped citation creates no edge; a typed one also adds an edge to `edges`. Cross-boundary blocks are not recorded in `refs`.
+`nodes` and `edges` are the only required fields. The engine reads them and `relation_classes`, which is optional: an IR without it has only causal edges. `attrs`, `refs`, `cross_edges` and `edge_sites` may be left empty or omitted. A parser that wants flow edges fills `relation_classes` from its own config; cycle checks, `chain` and topological order then ignore the edges whose relation it classes `flow` (S17 [causal-acyclicity]). `attrs` is populated by the parser for human-readable CLI output — a minimal parser can leave it empty. `refs` is the citation index: every inline citation, `[ref: target]` (the reference form, which adds no edge), the older untyped arrow `[→ target]` (same meaning; `lint` hints toward `[ref:]`) and typed `[→ target (rel)]`, records its target there. A `[ref:]` or untyped citation creates no edge; a typed one also adds an edge to `edges`. Cross-boundary blocks are not recorded in `refs`.
 
 The keys of `attrs` are not the node list. A formatter or other consumer loops over `nodes` and looks each ID up in `attrs`. A node may have no entry, and `attrs` may have keys that are not in `nodes`. The default Markdown parser adds an entry under each alias that repeats the entry of a node that declares it, so a loop over `attrs` can count an aliased node more than once. A parser may also put display metadata there for a vertex that is not declared.
 
@@ -42,7 +43,9 @@ An alias may not equal another node's canonical ID, and a node whose alias is th
 
 `extra` holds parser-specific data and stays free-form, except that its dict keys must be str. The JSON export writes a value JSON cannot hold as a string: a set as its items' `repr` forms, sorted, in braces, and any other value, such as a date, as the string `str` makes of it. `metadata` holds the F7 [metadata-line] values of the node, key to value as written (S18 [metadata-grammar]); the default Markdown parser fills it, and a third-party parser may fill it too. The engine does not read it. The JSON export writes it for every node, with sorted keys.
 
-`cross_edges` lists the edges that were written as cross-boundary blocks (`> [edge: rel] -> target`). It is a subset of `edges`, so every such edge also appears in `edges`. A parser that leaves it empty still works, but `check` then reports every orphan edge as a typed edge rather than as a cross-boundary edge (EC1 [root-level-citation]), and a `Dangling edges:` line may give such an edge the location of another citation of the same target.
+`cross_edges` lists the edges that were written as cross-boundary blocks (`> [edge: rel] -> target`). It is a subset of `edges`, so every such edge also appears in `edges`. A parser that leaves it empty still works, but `check` then reports every orphan edge as a typed edge rather than as a cross-boundary edge (EC1 [root-level-citation]).
+
+`edge_sites` says where each edge is written: one `(source, target, relation, line)` entry for each target of a typed citation and for each cross-boundary block line, with the endpoints spelled as in `edges`, repeats kept, and none for a containment edge. The line is a positive int, 1-based; the file is the source node's `source_file`. `check` puts it on a `Dangling edges:` line and in the `file` and `line` of the `--json` finding, the lowest line when an edge is written more than once. For an edge with no entry, `check` takes a line from `refs` only when it is certain, and otherwise gives none (`file` and `line` are `null`). A parser that leaves `cross_edges` empty too may then get the location of another citation of the same target. The JSON export writes the list with bound endpoints.
 
 `superseded` matters only in a workspace (S9 [supersession]). A parser that discards a containment edge because an explicit edge joins the parent and the child may list that candidate here, as `(parent, child, relation)`. The workspace merge commits it again when no explicit edge still joins the two after binding over all files, for example because a second file declares the alias the citation used. A parser that leaves it empty works as before. No export holds it.
 
@@ -75,7 +78,10 @@ JSON form (from `prosedag doc.md export --format json`, trimmed to one node):
     "@invariant:idempotency": [[6, "@service:order-gateway"]]
   },
   "cross_edges": [],
-  "relation_classes": {}
+  "relation_classes": {},
+  "edge_sites": [
+    ["@service:order-gateway", "@invariant:idempotency", "enforces", 6]
+  ]
 }
 ```
 
@@ -121,7 +127,7 @@ PYTHONPATH=. prosedag doc.adoc --parser asciidoc_parser check
 python -m prosedag doc.adoc --parser asciidoc_parser check
 ```
 
-`parse()` may return any object with the `GraphIR` fields above; its class does not matter. `nodes` must be a set of str, and `edges` a list of `(source, target, relation)` tuples with str endpoints and a hashable relation. `attrs`, `refs` and `relation_classes`, when set, are dicts; `cross_edges` and `superseded` are lists of edges. If one of these is wrong, the CLI prints `Error: --parser '<module>' did not return a GraphIR: <reason>` and exits 1. The values inside `attrs` and `refs` are not checked. Exceptions raised inside `parse()` propagate, except the package's `ConfigError` and `DuplicateNodeError`: the CLI prints their message and exits 1.
+`parse()` may return any object with the `GraphIR` fields above; its class does not matter. `nodes` must be a set of str, and `edges` a list of `(source, target, relation)` tuples with str endpoints and a hashable relation. `attrs`, `refs` and `relation_classes`, when set, are dicts; `cross_edges` and `superseded` are lists of edges, and `edge_sites` is a list of `(source, target, relation, line)` tuples. If one of these is wrong, the CLI prints `Error: --parser '<module>' did not return a GraphIR: <reason>` and exits 1. The values inside `attrs` and `refs` are not checked. Exceptions raised inside `parse()` propagate, except the package's `ConfigError` and `DuplicateNodeError`: the CLI prints their message and exits 1.
 
 The engine and CLI are entirely unchanged; only the parser is swapped. Every graph command takes `--parser`. `lint` checks the default Markdown grammar only: it accepts `--parser` only when it names the default parser (`prosedag.parsers.markdown_parser`), and `lint` with any other `--parser` is an error (exit 1). `check --strict-qualifiers` and `check --strict-metadata` run the same scanner, so the same rule applies to them.
 

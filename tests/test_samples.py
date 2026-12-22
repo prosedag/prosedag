@@ -304,7 +304,7 @@ def test_extension_guide_export_excerpt_matches_real_export(
     ]
     assert len(fences) == 1, "expected one fence right after the 'trimmed to one node' paragraph"
     excerpt = json.loads(fences[0].content)
-    assert all(excerpt[key] for key in ("nodes", "edges", "attrs", "refs"))
+    assert all(excerpt[key] for key in ("nodes", "edges", "attrs", "refs", "edge_sites"))
 
     *_, (_, files) = _fences(ROOT / "docs" / "syntax_guide.md")
     for name in ("architecture.md", "graph_config.json"):
@@ -316,7 +316,7 @@ def test_extension_guide_export_excerpt_matches_real_export(
     real = json.loads(proc.stdout)
 
     assert excerpt.keys() == real.keys()
-    for key in ("nodes", "edges"):
+    for key in ("nodes", "edges", "edge_sites"):
         assert [item for item in excerpt[key] if item not in real[key]] == [], key
     for key in ("attrs", "refs"):
         assert excerpt[key] == {node: real[key][node] for node in excerpt[key]}, key

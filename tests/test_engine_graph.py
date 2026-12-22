@@ -407,6 +407,15 @@ def test_ir_from_json_without_a_metadata_key_reads_empty() -> None:
             {"nodes": [], "edges": [], "cross_edges": ["xyz"]},
             "'cross_edges[0]' is not a list of three strings",
         ),
+        ({"nodes": [], "edges": [], "edge_sites": "abcd"}, "'edge_sites' is not a list"),
+        *(
+            (
+                {"nodes": [], "edges": [], "edge_sites": [site]},
+                "'edge_sites[0]' is not a list of three strings and a positive int",
+            )
+            for site in ("abcd", ["a", "b", "r"], ["a", "b", 1, 2], ["a", "b", "r", 0],
+                         ["a", "b", "r", True], ["a", "b", "r", "2"])
+        ),
         (
             {"nodes": ["a"], "edges": [], "attrs": {"a": {"aliases": "@A"}}},
             "the 'aliases' of node 'a' is not a list of strings",
@@ -444,7 +453,7 @@ def test_ir_from_json_reads_back_what_the_default_parser_writes(tmp_path: Path) 
         encoding="utf-8",
     )
     ir = parse(str(doc))
-    assert ir.edges and ir.cross_edges and ir.refs
+    assert ir.edges and ir.cross_edges and ir.refs and ir.edge_sites
     assert ir.attrs["@claim:a"].aliases == ["@A-1"]
     assert GraphIR.from_json(ir.to_json()) == ir
 

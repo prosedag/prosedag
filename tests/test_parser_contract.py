@@ -2381,3 +2381,35 @@ def test_superseded_survives_json_and_is_dropped_by_binding(tmp_path: Path) -> N
     assert "superseded" not in json.loads(bound.to_json())
     with pytest.raises(ValueError, match=r"'superseded\[0\]' is not a list of three strings"):
         GraphIR.from_json('{"nodes": [], "edges": [], "superseded": ["abc"]}')
+
+
+def test_edge_sites_record_each_written_edge(tmp_path: Path) -> None:
+    """One entry per target of a typed citation and per F6 line, as written, repeats
+    kept, on its own line; none for containment, an untyped or a reference citation.
+    merge() joins the lists, and bind_targets() binds the ends and keeps repeats
+    (S15 [data-model])."""
+    a = tmp_path / "a.md"
+    a.write_text(
+        "Intro [-> @B-1 (supports)].\n\n"
+        "# **Claim (A):** a [-> @B-1, b.md#@claim:b (supports)] [-> @B-1 (supports)].\n\n"
+        "> [edge: refutes] -> b.md#@B-1\n\n"
+        "**Claim (Child):** c [-> @claim:b] [ref: @claim:b].\n",
+        encoding="utf-8",
+    )
+    b = tmp_path / "b.md"
+    b.write_text("**Claim (B) [@B-1]:** b.\n", encoding="utf-8")
+    ir = merge([parse(str(a)), parse(str(b))])
+    root, src = f"{a}:root", "@claim:a"
+    assert ir.edge_sites == [
+        (root, "@B-1", "supports", 1),
+        (src, "@B-1", "supports", 3),
+        (src, "b.md#@claim:b", "supports", 3),
+        (src, "@B-1", "supports", 3),
+        (src, "b.md#@B-1", "refutes", 5),
+    ]
+    assert (src, "@claim:child") in {(u, v) for u, v, _ in ir.edges}
+    assert bind_targets(ir).edge_sites == [
+        (root, "@claim:b", "supports", 1),
+        *[(src, "@claim:b", "supports", 3)] * 3,
+        (src, "@claim:b", "refutes", 5),
+    ]
