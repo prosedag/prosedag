@@ -825,6 +825,49 @@ def test_query_argument_resolves_to_declared_node(
 
 @pytest.mark.parametrize("run", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
 @pytest.mark.parametrize(
+    ("command", "result"),
+    [("ancestors", "Ancestors of {}: ['@claim:a']"), ("descendants", "Descendants of {}: ['@claim:c']")],
+    ids=["ancestors", "descendants"],
+)
+@pytest.mark.parametrize(
+    ("char", "escaped"),
+    [("\n", "&#10;"), ("\r", "&#13;"), ("\u2028", "&#8232;")],
+    ids=["lf", "cr", "u2028"],
+)
+def test_line_break_in_a_node_argument_stays_on_one_line(
+    run: Callable[..., subprocess.CompletedProcess[str]],
+    command: str,
+    result: str,
+    char: str,
+    escaped: str,
+    tmp_path: Path,
+) -> None:
+    """Regression: ancestors and descendants write a line-splitting character of the
+    node argument as a character reference, in the 'not found' error and in the result
+    line. The result line is reachable because whitespace around an ID is ignored."""
+    doc = tmp_path / "t.md"
+    doc.write_text(
+        "**Claim (A):** a [-> @claim:b (supports)].\n\n"
+        "**Claim (B):** b [-> @claim:c (supports)].\n\n"
+        "**Claim (C):** c.\n",
+        encoding="utf-8",
+    )
+    missing = run(str(doc), command, f"@ghost{char}Error: fake")
+    assert (missing.returncode, missing.stdout, missing.stderr) == (
+        1,
+        "",
+        f"Error: node '@ghost{escaped}Error: fake' not found in graph\n",
+    )
+    found = run(str(doc), command, f"@claim:b{char}")
+    assert (found.returncode, found.stdout, found.stderr) == (
+        0,
+        result.format(f"@claim:b{escaped}") + "\n",
+        "",
+    )
+
+
+@pytest.mark.parametrize("run", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
+@pytest.mark.parametrize(
     ("doc", "message"),
     [
         (

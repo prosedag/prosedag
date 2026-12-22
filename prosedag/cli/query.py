@@ -958,19 +958,19 @@ def _query_node(args: argparse.Namespace, ws: _Workspace) -> str:
     """The declared node the argument names, through the workspace resolver."""
     canonical_id = resolve_target(ws.ir, args.node_id, root_paths=ws.root_paths)
     if canonical_id is None:
-        sys.exit(f"Error: node '{args.node_id}' not found in graph")
+        sys.exit(f"Error: node '{_one_line(args.node_id)}' not found in graph")
     return canonical_id
 
 
 def _cmd_ancestors(args: argparse.Namespace, ws: _Workspace) -> int:
     found = ws.dag.ancestors(_query_node(args, ws))
-    print(f"Ancestors of {args.node_id}: {sorted(found) or 'none'}")
+    print(f"Ancestors of {_one_line(args.node_id)}: {sorted(found) or 'none'}")
     return 0
 
 
 def _cmd_descendants(args: argparse.Namespace, ws: _Workspace) -> int:
     found = ws.dag.descendants(_query_node(args, ws))
-    print(f"Descendants of {args.node_id}: {sorted(found) or 'none'}")
+    print(f"Descendants of {_one_line(args.node_id)}: {sorted(found) or 'none'}")
     return 0
 
 
