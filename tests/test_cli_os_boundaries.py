@@ -544,7 +544,7 @@ def test_path_errors_are_read_from_stat_not_exists(
     for config, line in (
         ("gone.json", "config file not found: 'gone.json'"),
         ("d", "config path is a directory, not a file: 'd'"),
-        ("/dev/null", "config file not found: '/dev/null'"),
+        ("/dev/null", "config path is not a regular file: '/dev/null'"),
         ("dangling.json", "config file not found: 'dangling.json'"),
     ):
         _one_error_line(
@@ -935,6 +935,24 @@ def _run_bounded(
         input=input,
         timeout=10,
     )
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="needs os.mkfifo")
+@pytest.mark.parametrize("runner", ["package", "amalgam"])
+def test_config_that_is_a_fifo_is_an_error_not_a_hang(runner: str, tmp_path: Path) -> None:
+    """A --config FIFO, or a link to one, exists but is not a regular file: it is
+    rejected unopened, so no command blocks on it."""
+    (tmp_path / "a.md").write_text("**Claim (A):** a.\n", encoding="utf-8")
+    os.mkfifo(tmp_path / "p.json")
+    (tmp_path / "q.json").symlink_to("p.json")
+    for config in ("p.json", "q.json"):
+        for command in ("check", "lint"):
+            proc = _run_bounded(runner, "--config", config, "a.md", command, cwd=tmp_path)
+            assert (proc.returncode, proc.stdout, proc.stderr) == (
+                1,
+                "",
+                f"Error: config path is not a regular file: '{config}'\n",
+            ), (config, command)
 
 
 _OPENING_PARSER = """\
