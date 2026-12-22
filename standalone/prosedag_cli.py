@@ -1340,6 +1340,21 @@ class _ScopeStack:
             _StackFrame(node_id, "SECTION_LEAD", node_type=node_type, list_depth=list_depth)
         )
 
+    def on_thematic_break(self, list_depth: int | None) -> None:
+        """A thematic break closes leads and nothing else (S8 [scope-stack], *Thematic break*).
+
+        list_depth is the depth of the innermost list item that holds the break,
+        None outside lists. Only the leads declared at that place close: every
+        open lead outside a list, the leads of that item in a list. A heading
+        frame, a list item, a CUT and the leads below them stay open.
+        """
+        while (
+            self.stack
+            and self.stack[-1].scope_type == "SECTION_LEAD"
+            and self.stack[-1].list_depth == list_depth
+        ):
+            self.stack.pop()
+
     def on_enter_list_item(
         self,
         depth: int,
@@ -2357,6 +2372,8 @@ class _DocumentWalker:
                 i = self._on_list_item_close(i)
             elif tok_type == "paragraph_open":
                 i = self._on_paragraph_open(i)
+            elif tok_type == "hr":
+                i = self._on_thematic_break(i)
             elif tok_type == "inline":
                 i = self._on_inline(i)
             else:
@@ -2455,6 +2472,13 @@ class _DocumentWalker:
         if self.list_item_stack:
             depth, _ = self.list_item_stack.pop()
             self.scope.on_exit_list(depth)
+        return i + 1
+
+    def _on_thematic_break(self, i: int) -> int:
+        # S8 [scope-stack], *Thematic break*: a setext underline is a heading's
+        # markup and frontmatter is blanked, so neither reaches here.
+        item_depth = self.list_item_stack[-1][0] if self.list_item_stack else None
+        self.scope.on_thematic_break(item_depth)
         return i + 1
 
     def _on_paragraph_open(self, i: int) -> int:
@@ -3354,6 +3378,10 @@ def lint_text(
             )
         )
         warnings.extend(_header_warnings(tok, types, qualifiers, line, file_path))
+        # An inline's opener: a heading_open or a paragraph_open (whose markup is empty).
+        warnings.extend(
+            _setext_declaration_warnings(tokens[tok_idx - 1], tok, types, src_lines, file_path)
+        )
 
     warnings = _merged_by_line(
         warnings, _indentation_guard_warnings(tokens, src_lines, md_env, types, file_path)
@@ -3608,6 +3636,46 @@ def _value_fits(value: str, spec: dict[str, Any]) -> bool:
     except ValueError:
         return False
     return True
+
+def _setext_declaration_warnings(
+    opener: Token, tok: Token, types: set[str], src_lines: list[str], file_path: str
+) -> list[LintWarning]:
+    """W_SETEXT_DECLARATION for a typed heading with a setext underline (S8 [scope-stack],
+    *Advisory (lint)*), at the underline's line.
+
+    opener is the token before the inline tok: a heading_open or a paragraph_open. An
+    ATX heading's markup is its '#' run, a setext heading's the underline's character,
+    a paragraph's empty.
+    """
+    if opener.markup not in ("-", "="):
+        return []
+    children = tok.children or []
+    if extract_node_declaration(children, types) is None:
+        return []
+    first = next(k for k, c in enumerate(children) if c.type != "text" or c.content.strip())
+    _, has_colon = _span_payload(children, first)
+    span = _written_span(children, first, has_colon, tok.content)
+    # The heading's lines, from 0: its last one, under_line - 1, is the underline.
+    first_line, under_line = opener.map or (0, 0)
+    # The underline line holds only the run, whitespace and blockquote markers.
+    underline = src_lines[under_line - 1].strip(" \t>")
+    head = (
+        f"the '{underline}' on this line underlines '{span}' on line {first_line + 1}, "
+        "so it makes that declaration a "
+    )
+    if opener.markup == "-":
+        message = (
+            f"{head}level-2 heading and is no thematic break. Put a blank line above it and "
+            "write '---' to make it a thematic break, or remove it."
+        )
+    else:
+        message = (
+            f"{head}level-1 heading. Remove the '{underline}', or write '# ' before the "
+            "declaration if you mean a heading."
+        )
+    return [
+        LintWarning(code="W_SETEXT_DECLARATION", message=message, line=under_line, file=file_path)
+    ]
 
 def _header_warnings(
     tok: Token,
@@ -5105,6 +5173,9 @@ COMMANDS: list[dict[str, Any]] = [
             "block, which gives nothing; the one check that reads code, and fenced "
             "code is never read; like the two before it, an indentation guard that "
             "changes no graph), "
+            "W_SETEXT_DECLARATION (a typed heading whose setext underline (a run of "
+            "'-' or '=') is under its declaration paragraph: the paragraph became a "
+            "heading, and a '-' underline is no thematic break; it changes no graph), "
             "H_UNTYPED_ARROW (a hint, not a warning: an arrow "
             "citation with a target in a clause with no relation, '[-> @a, @b]' or "
             "'[-> @a (supports); @b]', with no dropped list item and no relation-only "

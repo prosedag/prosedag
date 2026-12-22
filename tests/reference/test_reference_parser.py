@@ -125,8 +125,7 @@ _PACKAGED: dict[str, Any] = _DATA["packaged_config"]
 
 # Examples the spec states ahead of the reference: each fails on it until the
 # reference update lands (red first). When it lands the example XPASSes and strict
-# mode fails the run: delete its entry. Tracker: local_docs/ref_keyword/plan.md
-# (step 2): the reference reads F8 [ref-citation].
+# mode fails the run: delete its entry.
 PENDING: dict[str, str] = {}
 
 
@@ -171,10 +170,9 @@ def test_inputs_are_present_and_unique() -> None:
         assert any(i.startswith(prefix) for i in ids), f"no {prefix} inputs"
 
 
-# Inputs on which the reference already reads a spec change that the product does
-# not implement yet: each disagrees until the product change lands, then XPASSes
-# and strict mode fails the run: delete its entry. Tracker:
-# local_docs/node_metadata/plan.md (step 3).
+# Inputs on which the reference and the product read the spec differently while one
+# of them waits for a spec change: each disagrees until that change lands, then
+# XPASSes and strict mode fails the run: delete its entry.
 PRODUCT_PENDING: dict[str, str] = {}
 
 

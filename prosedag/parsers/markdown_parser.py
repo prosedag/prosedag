@@ -645,6 +645,21 @@ class _ScopeStack:
             _StackFrame(node_id, "SECTION_LEAD", node_type=node_type, list_depth=list_depth)
         )
 
+    def on_thematic_break(self, list_depth: int | None) -> None:
+        """A thematic break closes leads and nothing else (S8 [scope-stack], *Thematic break*).
+
+        list_depth is the depth of the innermost list item that holds the break,
+        None outside lists. Only the leads declared at that place close: every
+        open lead outside a list, the leads of that item in a list. A heading
+        frame, a list item, a CUT and the leads below them stay open.
+        """
+        while (
+            self.stack
+            and self.stack[-1].scope_type == "SECTION_LEAD"
+            and self.stack[-1].list_depth == list_depth
+        ):
+            self.stack.pop()
+
     def on_enter_list_item(
         self,
         depth: int,
@@ -1715,6 +1730,8 @@ class _DocumentWalker:
                 i = self._on_list_item_close(i)
             elif tok_type == "paragraph_open":
                 i = self._on_paragraph_open(i)
+            elif tok_type == "hr":
+                i = self._on_thematic_break(i)
             elif tok_type == "inline":
                 i = self._on_inline(i)
             else:
@@ -1813,6 +1830,13 @@ class _DocumentWalker:
         if self.list_item_stack:
             depth, _ = self.list_item_stack.pop()
             self.scope.on_exit_list(depth)
+        return i + 1
+
+    def _on_thematic_break(self, i: int) -> int:
+        # S8 [scope-stack], *Thematic break*: a setext underline is a heading's
+        # markup and frontmatter is blanked, so neither reaches here.
+        item_depth = self.list_item_stack[-1][0] if self.list_item_stack else None
+        self.scope.on_thematic_break(item_depth)
         return i + 1
 
     def _on_paragraph_open(self, i: int) -> int:

@@ -1,6 +1,6 @@
 # Conformance examples
 
-Executable examples of the [ProseDAG specification](../specification.md), one file per rule, named by the rule's slug. The spec shows one example per rule, the plain case; these files hold the rest. `tests/meta/test_spec_conformance.py` runs every example against the package and the amalgam, and `scripts/build_conformance.py` writes them all, with the packaged config, to `tests/conformance/spec_examples.json` for other implementations.
+Executable examples of the [ProseDAG specification](../specification.md), one file per rule, named by the rule's slug. The spec shows at least one example per rule, the plain case first; these files hold the rest. `tests/meta/test_spec_conformance.py` runs every example against the package and the amalgam, and `scripts/build_conformance.py` writes them all, with the packaged config, to `tests/conformance/spec_examples.json` for other implementations.
 
 ## Format
 
@@ -10,7 +10,7 @@ An example is a group of fenced blocks with only blank lines between them:
 2. Optionally, one `json config` fence: a config as S11 [`config-contract`] describes, merged with the packaged config `prosedag/parsers/graph_config.json`, which applies alone when there is no config fence.
 3. One `json expected` fence: what a conforming implementation produces, read as the spec's *Conformance* paragraph explains.
 
-The line above each group says what it tests. An example's ID is `<slug>-<n>`: the spec's example of the rule is 1, this folder's follow in order.
+The line above each group says what it tests. An example's ID is `<slug>-<n>`: the spec's examples of the rule come first, from 1, and this folder's follow in order.
 
 ## Files, in spec order
 
@@ -32,7 +32,7 @@ Each entry counts the examples in the file, besides the one in the spec.
 - [S6 [`citation-grammar`] - Compound Citation Grammar (Forms F4 [untyped-citation], F5 [typed-citation] & F8 [ref-citation])](citation-grammar.md) (108 more examples)
 - [S7 [`edge-block-grammar`] - Cross-Boundary Edge Grammar (F6 [cross-boundary-edge])](edge-block-grammar.md) (38 more examples)
 - [S18 [`metadata-grammar`] - Node Metadata Grammar (F7 [metadata-line])](metadata-grammar.md) (20 more examples)
-- [S8 [`scope-stack`] - Architecture](scope-stack.md) (21 more examples)
+- [S8 [`scope-stack`] - Architecture](scope-stack.md) (37 more examples)
 - [S9 [`supersession`] - The Explicit Supersession Rule](supersession.md) (7 more examples)
 - [S10 [`hierarchy-dag-separation`] - Structural Hierarchy vs. Causal DAG Separation](hierarchy-dag-separation.md) (4 more examples)
 - [S20 [`indentation-guards`] - Indentation Guards (lint)](indentation-guards.md) (53 more examples)
@@ -50,7 +50,7 @@ Each entry counts the examples in the file, besides the one in the spec.
 - [FR4 [`invisible-breakage`] - Invisible breakage](invisible-breakage.md) (3 more examples)
 - [FR5 [`markdown-pattern-collision`] - Markdown pattern collision](markdown-pattern-collision.md) (2 more examples)
 - [FR6 [`code-fence-isolation`] - Code fence contamination](code-fence-isolation.md) (24 more examples)
-- [EC1 [`root-level-citation`] - Root-Level Citations](root-level-citation.md) (9 more examples)
+- [EC1 [`root-level-citation`] - Root-Level Citations](root-level-citation.md) (10 more examples)
 - [EC2 [`nested-typed-citation`] - Nested Typed Citations](nested-typed-citation.md) (17 more examples)
 - [EC3 [`multi-target-citation`] - Multi-Target and Mixed-Relation Citations](multi-target-citation.md) (5 more examples)
 - [EC4 [`same-slug-different-type`] - Same Slug, Different Types](same-slug-different-type.md) (2 more examples)

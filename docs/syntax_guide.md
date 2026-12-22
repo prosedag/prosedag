@@ -81,12 +81,14 @@ The colon may sit inside the bold span or directly after it. Both forms are acce
 A node that another node contains gets a containment edge from it. The relation comes from `containment_defaults` for the parent and child types. Besides a typed heading's section (Rule 6), two rules give containment:
 
 - **Nesting.** A list item contains the items indented under it and the blocks indented inside it. An item without a label is not a node: what is nested under it goes to the nearest declared node that encloses the item, if there is one.
-- **The declaration paragraph above.** A declaration paragraph contains the nodes declared in the blocks that follow it, up to the next declaration paragraph (one in a blockquote counts) or heading outside a list. That includes a list right after it **that is not indented**: the list renders as the paragraph's sibling, yet its top-level items are the paragraph's children. The reach goes further than that list:
+- **The declaration paragraph above.** A declaration paragraph contains the nodes declared in the blocks that follow it, up to the next declaration paragraph (one in a blockquote counts), heading outside a list, or thematic break outside a list (`---` with a blank line above it; a `---` right under a line of text makes that text a heading). That includes a list right after it **that is not indented**: the list renders as the paragraph's sibling, yet its top-level items are the paragraph's children. The reach goes further than that list:
   - prose between does not end it, so the items of a second list after the prose are its children too;
   - a typed citation in that prose has the declaration as its source;
   - a declared item in a later blockquote (`> - **Claim (Audit Log):** ...`) is its child too.
 
-  Items nested inside those items stay with their own item. A declaration in a list item does not end the paragraph's reach; inside the item, a declaration paragraph contains the list nested after it, up to the end of the item.
+  Items nested inside those items stay with their own item. A declaration in a list item does not end the paragraph's reach; inside the item, a declaration paragraph contains the list nested after it, up to the end of the item or a thematic break in it.
+
+  To end the reach without a heading, put a thematic break after the content: write `---` on its own line, with a blank line above it. Right under the declaration line, with no blank line, `---` is a setext underline instead: it makes the declaration a level-2 heading, whose section holds what follows. `lint` reports that as `W_SETEXT_DECLARATION`. Right under a line of untyped text, `---` makes that text an untyped level-2 heading: it ends the lead, and also the section of a typed `##` (or deeper) heading above it, with no warning. Inside a list item, a `---` that is not indented to the item's text is a thematic break that ends the list, not a heading.
 
 The same containment can be written in either form. The lead form puts the declaration paragraph above an unindented list:
 

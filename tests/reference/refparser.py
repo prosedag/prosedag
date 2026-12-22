@@ -464,6 +464,15 @@ class ScopeStack:
         self._link(node_id)
         self.stack.append(Frame(node_id, "SECTION_LEAD", list_depth=list_depth))
 
+    def on_thematic_break(self, list_depth: int | None):
+        # S8 [scope-stack] *Thematic break*, section 4.2 SECTION_LEAD Lifecycle item 5.
+        # [lead reach] Closes the leads declared at this place (outside a list: every open lead;
+        # in a list item: those declared in the innermost item) and nothing else: no heading
+        # scope, no list item, no lead of an enclosing item.
+        while (self.stack and self.stack[-1].kind == "SECTION_LEAD"
+               and self.stack[-1].list_depth == list_depth):
+            self.stack.pop()
+
     def on_enter_list_item(self, depth: int, node_id: str | None, cut: bool):
         self._pop_depth(depth)
         if node_id:
@@ -597,6 +606,10 @@ def walk_file(path: str, text: str, md: MarkdownIt, types) -> FileResult:  # noq
             if node_id:
                 # S8 list-item rule 2: the item's own declaration; its block adds no scope
                 tokens[i + 1].meta = {"item_decl": True}
+        elif ty == "hr":
+            # S8 [scope-stack] *Thematic break* [lead reach]: markdown-it emits `hr` only for a
+            # real break (no setext underline, code or HTML block, frontmatter: blanked).
+            scope.on_thematic_break(list_depth_now() or None)
         elif ty == "list_item_close":
             scope.on_exit_list(list_depth_now())
             container.pop()
