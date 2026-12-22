@@ -1481,24 +1481,104 @@ def _first_inline(text: str) -> tuple[Any, dict]:
     return next(t for t in tokens if t.type == "inline"), env
 
 
-def test_inline_line_tagging_is_linear_in_the_inline_size() -> None:
+class _ReadCountingStr(str):
+    """A str that adds to `read` the characters each slice, iteration, count or find
+    on it reads, so a test counts the work done on a string instead of timing it."""
+
+    read = 0
+
+    def _span(self, start: int | None, end: int | None) -> tuple[int, int]:
+        start, end, _ = slice(start, end).indices(len(self))
+        return start, max(start, end)
+
+    def __getitem__(self, key: Any) -> str:
+        part = super().__getitem__(key)
+        self.read += len(part)
+        return part
+
+    def __iter__(self) -> Iterator[str]:
+        for char in super().__iter__():
+            self.read += 1
+            yield char
+
+    def count(self, sub: str, start: Any = None, end: Any = None) -> int:
+        lo, hi = self._span(start, end)
+        self.read += hi - lo
+        return super().count(sub, start, end)
+
+    def find(self, sub: str, start: Any = None, end: Any = None) -> int:
+        lo, hi = self._span(start, end)
+        found = super().find(sub, start, end)
+        self.read += found + len(sub) - lo if found >= 0 else hi - lo
+        return found
+
+    def rfind(self, sub: str, start: Any = None, end: Any = None) -> int:
+        lo, hi = self._span(start, end)
+        found = super().rfind(sub, start, end)
+        self.read += hi - found if found >= 0 else hi - lo
+        return found
+
+    def index(self, sub: str, start: Any = None, end: Any = None) -> int:
+        if (found := self.find(sub, start, end)) < 0:
+            raise ValueError("substring not found")
+        return found
+
+    def rindex(self, sub: str, start: Any = None, end: Any = None) -> int:
+        if (found := self.rfind(sub, start, end)) < 0:
+            raise ValueError("substring not found")
+        return found
+
+
+def test_read_counting_str_counts_what_each_read_covers() -> None:
+    text = _ReadCountingStr("ab\ncd\nef")
+    assert (text[2:5], text[0], text.count("\n", 0, 4), text.count("\n")) == (
+        "\ncd",
+        "a",
+        1,
+        2,
+    )
+    assert text.read == 3 + 1 + 4 + 8
+    text.read = 0
+    assert (text.find("\n", 3), text.rfind("\n", 0, 5), text.find("z", 6)) == (5, 2, -1)
+    assert text.read == 3 + 3 + 2
+    text.read = 0
+    assert list(text[:2]) == ["a", "b"] and list(text) == list("ab\ncd\nef")
+    assert text.read == 2 + 8
+
+
+def test_inline_line_tagging_is_linear_in_the_inline_size(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """P4-32: inline_tokens counts each token's line from the last token's, not from the start.
 
-    Sixteen times the lines take 14-22 times the CPU time with the fix and 163-210
-    times before it (P5-67, measured idle and under load); the bound sits between.
-    The lines are unchanged.
+    The work is counted, not timed: the characters of the inline's source that the
+    parse and the tagging read (slices, iteration, counts, finds), so a busy machine
+    cannot fail the test. Sixteen times the lines read 17 times the characters, and
+    266 times when each token's line is counted from the start again; the bound sits
+    between. The lines are unchanged.
     """
-    inlines = [
-        _first_inline("".join(f"line {i} of a long paragraph\n" for i in range(n)))
-        for n in (350, 5600)
-    ]
-    (small, small_env), (big, big_env) = inlines
-    lines = [c.meta["line"] for c in markdown_parser.inline_tokens(big, big_env)]
-    assert lines == [i // 2 for i in range(len(lines))]
-    ratio = _cpu_time_per_call(
-        lambda: markdown_parser.inline_tokens(big, big_env)
-    ) / _cpu_time_per_call(lambda: markdown_parser.inline_tokens(small, small_env))
-    assert ratio < 50
+    states: list[_ReadCountingStr] = []
+
+    class ReadCountingState(markdown_parser._LinedStateInline):
+        def __init__(self, src: str, md: Any, env: Any, tokens: list[Any]) -> None:
+            counting = _ReadCountingStr(src)
+            states.append(counting)
+            super().__init__(counting, md, env, tokens)
+
+    monkeypatch.setattr(markdown_parser, "_LinedStateInline", ReadCountingState)
+
+    def chars_read(n: int) -> int:
+        tok, env = _first_inline(
+            "".join(f"line {i} of a long paragraph\n" for i in range(n))
+        )
+        states.clear()
+        lines = [c.meta["line"] for c in markdown_parser.inline_tokens(tok, env)]
+        assert lines == [i // 2 for i in range(len(lines))]
+        assert states, "inline_tokens no longer parses through _LinedStateInline"
+        return sum(src.read for src in states)
+
+    ratio = chars_read(3200) / chars_read(200)
+    assert ratio < 32
 
 
 def test_line_tagging_counts_back_when_pos_moves_back() -> None:
