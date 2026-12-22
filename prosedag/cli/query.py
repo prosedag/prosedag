@@ -34,6 +34,7 @@ from prosedag.ir import (
     GraphIR,
     ValidationResult,
     _bound_endpoint,
+    _ir_shape_error,
     _name_owners,
     _provenance_matches,
     _refs,
@@ -311,12 +312,17 @@ def _read_error(path: str, e: OSError | UnicodeDecodeError) -> str:
     return f"Error: cannot read '{_one_line(path)}': {e.strerror or e}"
 
 
-def _parse_document(parser_mod: Any, path: str, config: Any, default: bool) -> GraphIR:
-    """parser_mod.parse(path, config); a document the default parser cannot read is an
-    error, not a traceback. A --parser module's own exceptions
-    propagate."""
-    if not default:
-        return parser_mod.parse(path, config)
+def _parse_document(parser_mod: Any, path: str, config: Any, name: str) -> GraphIR:
+    """parser_mod.parse(path, config), parser_mod being the --parser module *name*;
+    a document the default parser cannot read is an error, not a traceback. A
+    --parser module's own exceptions propagate; a result without the GraphIR shape
+    is one error line, naming the module."""
+    if name != _DEFAULT_PARSER:
+        ir = parser_mod.parse(path, config)
+        reason = _ir_shape_error(ir)
+        if reason is not None:
+            sys.exit(_one_line(f"Error: --parser '{name}' did not return a GraphIR: {reason}"))
+        return ir
     try:
         return parser_mod.parse(path, config)
     except (OSError, UnicodeDecodeError) as e:
@@ -338,7 +344,6 @@ def _compile(args: argparse.Namespace) -> _Workspace:
     if found is None:
         sys.exit(f"Error: path does not exist: '{_one_line(str(target))}'")
 
-    default = args.parser == _DEFAULT_PARSER
     if stat.S_ISDIR(found.st_mode):
         try:
             files = _discover_files(target)
@@ -346,10 +351,10 @@ def _compile(args: argparse.Namespace) -> _Workspace:
             sys.exit(_read_error(e.filename, e))
         if not files:
             sys.exit(f"No .md files found under '{_one_line(str(target))}'")
-        ir = merge([_parse_document(parser_mod, str(f), config, default) for f in files])
+        ir = merge([_parse_document(parser_mod, str(f), config, args.parser) for f in files])
     else:
         files = [target]
-        ir = _parse_document(parser_mod, args.document, config, default)
+        ir = _parse_document(parser_mod, args.document, config, args.parser)
 
     root_paths = root_relative_names(args.document, files)
     written_refs = {t: list(sites) for t, sites in _refs(ir).items()}
@@ -727,7 +732,10 @@ def _print_check_json(
                 "findings": _check_findings(
                     ws, cycles, orphans, unknown_qualifiers, unknown_keys, invalid_values
                 ),
-            }
+            },
+            # A --parser module's relation may be any hashable object: written as
+            # its str(), as the text report writes it.
+            default=str,
         )
     )
 
@@ -1062,6 +1070,17 @@ def _is_known_error_handler(name: str) -> bool:
     return True
 
 
+def _is_error(e: ValueError, cls: type[ValueError], module: str) -> bool:
+    """True when *e* is a *cls*, or a copy of it that the installed package's
+    *module* defines. A --parser module that delegates to the installed package
+    raises that copy, which is not the standalone script's own class; matching
+    the module too keeps a plugin's own class of the same name propagating, as
+    its other exceptions do."""
+    return isinstance(e, cls) or any(
+        (c.__module__, c.__name__) == (module, cls.__name__) for c in type(e).__mro__
+    )
+
+
 def main() -> None:
     # An explicit --config that is missing or invalid is a usage error, never
     # a silent fallback to the defaults. A duplicate canonical ID, in one
@@ -1084,11 +1103,13 @@ def main() -> None:
         reconfigure(errors="backslashreplace")
     try:
         _main()
-    except ConfigError as e:
-        # One line, whatever the --config name holds; the error keeps the raw name.
-        sys.exit(f"Error: {_one_line(str(e))}")
-    except DuplicateNodeError as e:
-        sys.exit(str(e))
+    except ValueError as e:
+        if _is_error(e, ConfigError, "prosedag.parsers.markdown_parser"):
+            # One line, whatever the --config name holds; the error keeps the raw name.
+            sys.exit(f"Error: {_one_line(str(e))}")
+        if _is_error(e, DuplicateNodeError, "prosedag.ir"):
+            sys.exit(str(e))
+        raise
     except BrokenPipeError as e:
         # The reader of stdout is gone. With buffered output the shutdown flush
         # reports this (exit 120); with unbuffered output (PYTHONUNBUFFERED, -u) a

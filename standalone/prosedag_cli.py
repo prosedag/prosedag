@@ -18,6 +18,7 @@ import json
 import re
 from collections import Counter
 from collections.abc import Callable, Container, Mapping
+from collections.abc import Set as AbstractSet
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path as _Path
 from typing import Any
@@ -43,15 +44,25 @@ def _attr_json(attr: Any) -> dict[str, Any]:
     """One attr as to_json writes it: its fields, with metadata under sorted keys.
 
     An attr object that lacks the attribute (a third-party parser's, or one built
-    before the field existed) exports an empty metadata and never raises.
+    before the field existed) exports an empty metadata and never raises. A value
+    asdict cannot deep-copy, such as a generator or dict.keys() in extra, is taken
+    as it is, and to_json writes it through _json_default.
     """
     try:
         data = asdict(attr)
-    except AttributeError:  # a field of the object is unset
+    except (AttributeError, TypeError):  # a field is unset, or a value cannot be copied
         data = {f.name: getattr(attr, f.name) for f in fields(attr) if hasattr(attr, f.name)}
     meta = getattr(attr, "metadata", None)
     data["metadata"] = dict(sorted(meta.items())) if isinstance(meta, dict) else {}
     return data
+
+def _json_default(value: object) -> str:
+    """A value JSON cannot write, as to_json writes it: a set or frozenset as its
+    items' reprs, sorted, in braces, so the text does not depend on the hash seed
+    (P8 [output-determinism]); any other value as its str()."""
+    if isinstance(value, (set, frozenset)):
+        return "{" + ", ".join(sorted(repr(v) for v in value)) + "}"
+    return str(value)
 
 @dataclass
 class GraphIR:
@@ -67,6 +78,8 @@ class GraphIR:
     relation_classes: dict[str, str] = field(default_factory=dict)  # relation → causal | flow
 
     def to_json(self) -> str:
+        # A value JSON cannot write, such as a set or a date in a NodeAttr's
+        # free-form extra, is written as text (R6 [error-handling]).
         return json.dumps(
             {
                 "nodes": sorted(self.nodes),
@@ -77,6 +90,7 @@ class GraphIR:
                 "relation_classes": dict(sorted(self.relation_classes.items())),
             },
             indent=2,
+            default=_json_default,
         )
 
     @classmethod
@@ -97,6 +111,55 @@ class GraphIR:
             cross_edges=[tuple(e) for e in d.get("cross_edges", [])],
             relation_classes=dict(d.get("relation_classes", {})),
         )
+
+def _edges_shape_error(name: str, edges: object) -> str | None:
+    """Why *edges* is not a list of (source, target, relation) edges, or None. An
+    edge is a tuple or a list of three items: a str source and target and a
+    hashable relation of any type."""
+    if not isinstance(edges, (list, tuple)):
+        return f"'{name}' is not a list"
+    for i, e in enumerate(edges):
+        if not (isinstance(e, (tuple, list)) and len(e) == 3):
+            return f"'{name}[{i}]' is not a (source, target, relation) tuple"
+        if not (isinstance(e[0], str) and isinstance(e[1], str)):
+            return f"'{name}[{i}]' has a source or target that is not a str"
+        try:
+            hash(e[2])
+        except TypeError:
+            return f"'{name}[{i}]' has a relation that is not hashable"
+    return None
+
+def _ir_shape_error(ir: object) -> str | None:
+    """Why *ir*, a third-party parser's result, lacks the GraphIR shape the CLI
+    reads, or None (R7 [boundary-validation]). The shape is checked, not the class,
+    so any object with these fields will do, the standalone script's GraphIR and
+    the package's alike: nodes is a set of str and edges a list of edges; attrs,
+    refs and relation_classes, when set, are mappings, and cross_edges a list of
+    edges. An unset or empty optional field is read as empty, as the IR code reads
+    it. The values inside attrs and refs are not checked."""
+    if ir is None:
+        return "parse() returned None"
+    if not hasattr(ir, "nodes"):
+        return "it has no 'nodes'"
+    if not isinstance(ir.nodes, AbstractSet):
+        return "'nodes' is not a set"
+    if not all(isinstance(n, str) for n in ir.nodes):
+        return "'nodes' holds a node ID that is not a str"
+    if not hasattr(ir, "edges"):
+        return "it has no 'edges'"
+    reason = _edges_shape_error("edges", ir.edges)
+    if reason is not None:
+        return reason
+    cross_edges = getattr(ir, "cross_edges", None)
+    if cross_edges:
+        reason = _edges_shape_error("cross_edges", cross_edges)
+        if reason is not None:
+            return reason
+    for name in ("attrs", "refs", "relation_classes"):
+        value = getattr(ir, name, None)
+        if value and not isinstance(value, Mapping):
+            return f"'{name}' is not a dict"
+    return None
 
 # A character str.splitlines() breaks a line at.
 _LINE_SPLIT_RE = re.compile(r"[\n\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029]")
@@ -5008,7 +5071,7 @@ NOTES = [
     "Usage: 'prosedag <document> [--config PATH] [--parser MODULE] <command> [command arguments]'. <document>, a Markdown file or a directory of them, is required except with --schema or --help.",
     "Node IDs use the format @type:slug (e.g. @argument:source-orthogonality). Aliases [@ALIAS] and file.md#@id targets resolve to that ID through one workspace-wide resolver.",
     "The 'nodes' field in check --json counts declared nodes only; edge endpoints that resolve to no declared node are not counted.",
-    "Exit codes: 0 = success; 1 = a check / cycles failure, lint --strict-lint warnings, or an error (missing input path, a path or directory that cannot be read, a found path that is not a regular file, a file that is not UTF-8 text, missing or invalid --config, parser import failure, lint with a --parser other than the default, unknown or unloadable export format, a third-party formatter that raises, a mermaid label or relation that cannot be written, node not found); 2 = usage error (argparse: no command, unknown argument, missing node ID; or --schema followed by a word when no command name is given); 120 = stdout was closed before all output was written (for example by 'head'); the command's own exit code is lost.",
+    "Exit codes: 0 = success; 1 = a check / cycles failure, lint --strict-lint warnings, or an error (missing input path, a path or directory that cannot be read, a found path that is not a regular file, a file that is not UTF-8 text, missing or invalid --config, parser import failure, a --parser result that is not a GraphIR, lint with a --parser other than the default, unknown or unloadable export format, a third-party formatter that raises, a mermaid label or relation that cannot be written, node not found); 2 = usage error (argparse: no command, unknown argument, missing node ID; or --schema followed by a word when no command name is given); 120 = stdout was closed before all output was written (for example by 'head'); the command's own exit code is lost.",
     "Fatal, exit 1, message prefixed with the code: E_DUPLICATE_NODE_ID (two declarations produce one canonical ID, or an alias equals another node's canonical ID).",
     "Single-file variant: standalone/prosedag_cli.py — same parser and engine, no package install required.",
 ]
@@ -5269,12 +5332,17 @@ def _read_error(path: str, e: OSError | UnicodeDecodeError) -> str:
         )
     return f"Error: cannot read '{_one_line(path)}': {e.strerror or e}"
 
-def _parse_document(parser_mod: Any, path: str, config: Any, default: bool) -> GraphIR:
-    """parser_mod.parse(path, config); a document the default parser cannot read is an
-    error, not a traceback. A --parser module's own exceptions
-    propagate."""
-    if not default:
-        return parser_mod.parse(path, config)
+def _parse_document(parser_mod: Any, path: str, config: Any, name: str) -> GraphIR:
+    """parser_mod.parse(path, config), parser_mod being the --parser module *name*;
+    a document the default parser cannot read is an error, not a traceback. A
+    --parser module's own exceptions propagate; a result without the GraphIR shape
+    is one error line, naming the module."""
+    if name != _DEFAULT_PARSER:
+        ir = parser_mod.parse(path, config)
+        reason = _ir_shape_error(ir)
+        if reason is not None:
+            sys.exit(_one_line(f"Error: --parser '{name}' did not return a GraphIR: {reason}"))
+        return ir
     try:
         return parser_mod.parse(path, config)
     except (OSError, UnicodeDecodeError) as e:
@@ -5295,7 +5363,6 @@ def _compile(args: argparse.Namespace) -> _Workspace:
     if found is None:
         sys.exit(f"Error: path does not exist: '{_one_line(str(target))}'")
 
-    default = args.parser == _DEFAULT_PARSER
     if stat.S_ISDIR(found.st_mode):
         try:
             files = _discover_files(target)
@@ -5303,10 +5370,10 @@ def _compile(args: argparse.Namespace) -> _Workspace:
             sys.exit(_read_error(e.filename, e))
         if not files:
             sys.exit(f"No .md files found under '{_one_line(str(target))}'")
-        ir = merge([_parse_document(parser_mod, str(f), config, default) for f in files])
+        ir = merge([_parse_document(parser_mod, str(f), config, args.parser) for f in files])
     else:
         files = [target]
-        ir = _parse_document(parser_mod, args.document, config, default)
+        ir = _parse_document(parser_mod, args.document, config, args.parser)
 
     root_paths = root_relative_names(args.document, files)
     written_refs = {t: list(sites) for t, sites in _refs(ir).items()}
@@ -5664,7 +5731,10 @@ def _print_check_json(
                 "findings": _check_findings(
                     ws, cycles, orphans, unknown_qualifiers, unknown_keys, invalid_values
                 ),
-            }
+            },
+            # A --parser module's relation may be any hashable object: written as
+            # its str(), as the text report writes it.
+            default=str,
         )
     )
 
@@ -5978,6 +6048,16 @@ def _is_known_error_handler(name: str) -> bool:
         return False
     return True
 
+def _is_error(e: ValueError, cls: type[ValueError], module: str) -> bool:
+    """True when *e* is a *cls*, or a copy of it that the installed package's
+    *module* defines. A --parser module that delegates to the installed package
+    raises that copy, which is not the standalone script's own class; matching
+    the module too keeps a plugin's own class of the same name propagating, as
+    its other exceptions do."""
+    return isinstance(e, cls) or any(
+        (c.__module__, c.__name__) == (module, cls.__name__) for c in type(e).__mro__
+    )
+
 def main() -> None:
     # An explicit --config that is missing or invalid is a usage error, never
     # a silent fallback to the defaults. A duplicate canonical ID, in one
@@ -6000,11 +6080,13 @@ def main() -> None:
         reconfigure(errors="backslashreplace")
     try:
         _main()
-    except ConfigError as e:
-        # One line, whatever the --config name holds; the error keeps the raw name.
-        sys.exit(f"Error: {_one_line(str(e))}")
-    except DuplicateNodeError as e:
-        sys.exit(str(e))
+    except ValueError as e:
+        if _is_error(e, ConfigError, "prosedag.parsers.markdown_parser"):
+            # One line, whatever the --config name holds; the error keeps the raw name.
+            sys.exit(f"Error: {_one_line(str(e))}")
+        if _is_error(e, DuplicateNodeError, "prosedag.ir"):
+            sys.exit(str(e))
+        raise
     except BrokenPipeError as e:
         # The reader of stdout is gone. With buffered output the shutdown flush
         # reports this (exit 120); with unbuffered output (PYTHONUNBUFFERED, -u) a

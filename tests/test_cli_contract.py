@@ -22,9 +22,12 @@ from _cli_helpers import (
     INVALID_GRAPH,
     ROOT,
     _empty_parser_run,
+    _one_error_line,
     _query_module,
+    _run_amalgam,
     _run_amalgam_inproc,
     _run_bytes_inproc,
+    _run_package,
     _run_package_inproc,
 )
 
@@ -3951,3 +3954,298 @@ def test_check_reads_a_file_with_a_bom_like_its_copy_without_one(
         proc = run(str(doc), "check", "--json")
         verdicts.append((proc.returncode, json.loads(proc.stdout)["nodes"]))
     assert verdicts == [(1, 3), (1, 3)]
+
+
+_BAD_RESULT_PARSER = """\
+import os
+from types import SimpleNamespace
+
+from prosedag.ir import GraphIR
+
+
+def parse(doc_path, config=None):
+    case = os.environ["BAD_RESULT"]
+    ok = {"nodes": {"@claim:a", "@claim:b"}, "edges": [("@claim:a", "@claim:b", "supports")]}
+    bad = {
+        "none": None,
+        "dict": ok,
+        "no-edges": SimpleNamespace(nodes=ok["nodes"]),
+        "list-nodes": SimpleNamespace(nodes=["@claim:a"], edges=[]),
+        "int-node": GraphIR({"@claim:a", 7}, []),
+        "edges-none": SimpleNamespace(nodes=ok["nodes"], edges=None),
+        "edges-set": SimpleNamespace(nodes=ok["nodes"], edges=set(ok["edges"])),
+        "2-tuple-edge": GraphIR(ok["nodes"], [("@claim:a", "@claim:b")]),
+        "int-endpoint": GraphIR(ok["nodes"], [("@claim:a", 7, "supports")]),
+        "str-edge": GraphIR(ok["nodes"], ["abc"]),
+        "unhashable-relation": GraphIR(ok["nodes"], [("@claim:a", "@claim:b", ["x"])]),
+        "cross-edge": GraphIR(ok["nodes"], ok["edges"], cross_edges=[(1, 2, 3)]),
+        "list-attrs": GraphIR(ok["nodes"], ok["edges"], attrs=[("@claim:a", None)]),
+        "str-refs": GraphIR(ok["nodes"], ok["edges"], refs="x"),
+        "list-classes": GraphIR(ok["nodes"], ok["edges"], relation_classes=["flow"]),
+    }
+    return bad[case]
+"""
+
+
+@pytest.mark.parametrize("run", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
+@pytest.mark.parametrize(
+    ("case", "target", "reason"),
+    [
+        ("none", "d/a.md", "parse() returned None"),
+        ("dict", "d/a.md", "it has no 'nodes'"),
+        ("no-edges", "d/a.md", "it has no 'edges'"),
+        ("list-nodes", "d/a.md", "'nodes' is not a set"),
+        ("int-node", "d/a.md", "'nodes' holds a node ID that is not a str"),
+        ("edges-none", "d/a.md", "'edges' is not a list"),
+        ("edges-set", "d/a.md", "'edges' is not a list"),
+        ("2-tuple-edge", "d/a.md", "'edges[0]' is not a (source, target, relation) tuple"),
+        ("int-endpoint", "d/a.md", "'edges[0]' has a source or target that is not a str"),
+        ("str-edge", "d/a.md", "'edges[0]' is not a (source, target, relation) tuple"),
+        ("unhashable-relation", "d/a.md", "'edges[0]' has a relation that is not hashable"),
+        ("cross-edge", "d/a.md", "'cross_edges[0]' has a source or target that is not a str"),
+        ("list-attrs", "d/a.md", "'attrs' is not a dict"),
+        ("str-refs", "d/a.md", "'refs' is not a dict"),
+        ("list-classes", "d/a.md", "'relation_classes' is not a dict"),
+        pytest.param(
+            "int-endpoint", "d", "'edges[0]' has a source or target that is not a str",
+            id="workspace",
+        ),
+    ],
+)
+def test_parser_result_without_the_graphir_shape_is_one_error_line(
+    run: Callable[..., subprocess.CompletedProcess[str]],
+    case: str,
+    target: str,
+    reason: str,
+    tmp_path: Path,
+) -> None:
+    """Regression (R7 [boundary-validation]): a --parser module whose parse() returns
+    no GraphIR shape (None, a dict, list nodes, a non-str node ID, edges that are no
+    list, a 2-item edge, a non-str endpoint, an unhashable relation, a non-dict
+    optional field) is one error line naming the module, exit 1, not a traceback,
+    for a document and a workspace. The shape is checked, not the class, so the
+    standalone script reads the package's GraphIR the same way."""
+    (tmp_path / "badresult.py").write_text(_BAD_RESULT_PARSER, encoding="utf-8")
+    (tmp_path / "d").mkdir()
+    (tmp_path / "d" / "a.md").write_text("x\n", encoding="utf-8")
+    env = {"PYTHONPATH": os.pathsep.join([str(tmp_path), str(ROOT)]), "BAD_RESULT": case}
+    proc = run(target, "--parser", "badresult", "check", cwd=tmp_path, env=env)
+    _one_error_line(proc, f"Error: --parser 'badresult' did not return a GraphIR: {reason}")
+
+
+_LOOSE_RESULT_PARSER = """\
+import os
+from collections.abc import Set
+from types import MappingProxyType, SimpleNamespace
+
+
+class Nodes(Set):
+    def __init__(self, items):
+        self._items = frozenset(items)
+
+    def __contains__(self, item):
+        return item in self._items
+
+    def __iter__(self):
+        return iter(self._items)
+
+    def __len__(self):
+        return len(self._items)
+
+
+def parse(doc_path, config=None):
+    case = os.environ["LOOSE_RESULT"]
+    nodes = frozenset({"@claim:a", "@claim:b"})
+    edges = [("@claim:a", "@claim:b", 7)]
+    optional = None
+    if case == "list-edge":
+        edges = [["@claim:a", "@claim:b", "supports"]]
+    elif case == "tuple-edges":
+        edges = tuple(edges)
+    elif case == "abc-set-nodes":
+        nodes = Nodes(nodes)
+    elif case == "empty-optionals":
+        optional = []
+    elif case == "mapping-optionals":
+        return SimpleNamespace(
+            nodes=nodes, edges=edges, refs=MappingProxyType({"@claim:b": [(1, "@claim:a")]}),
+            attrs=MappingProxyType({}), relation_classes=MappingProxyType({"other": "flow"}),
+        )
+    return SimpleNamespace(
+        nodes=nodes, edges=edges, attrs=optional, refs=optional, cross_edges=optional,
+        relation_classes=optional,
+    )
+"""
+
+
+@pytest.mark.parametrize("run", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
+@pytest.mark.parametrize(
+    "case",
+    [
+        "hashable-relation", "list-edge", "tuple-edges", "abc-set-nodes", "empty-optionals",
+        "mapping-optionals",
+    ],
+)
+def test_parser_result_shape_check_accepts_what_ran_before_it(
+    run: Callable[..., subprocess.CompletedProcess[str]], case: str, tmp_path: Path
+) -> None:
+    """The --parser result check keeps accepting the results that ran before it: a
+    frozenset or other Set of nodes, a hashable non-str relation, an edge written as
+    a list, edges in a tuple, and empty, None or non-dict Mapping optional fields."""
+    (tmp_path / "looseresult.py").write_text(_LOOSE_RESULT_PARSER, encoding="utf-8")
+    (tmp_path / "a.md").write_text("x\n", encoding="utf-8")
+    env = {"PYTHONPATH": os.pathsep.join([str(tmp_path), str(ROOT)]), "LOOSE_RESULT": case}
+    proc = run("a.md", "--parser", "looseresult", "edges", cwd=tmp_path, env=env)
+    assert (proc.returncode, proc.stderr) == (0, ""), proc.stderr
+    assert "@claim:a" in proc.stdout
+
+
+_OBJECT_RELATION_PARSER = """\
+from prosedag.ir import GraphIR
+
+
+class Relation:
+    def __str__(self):
+        return "obj-rel"
+
+
+def parse(doc_path, config=None):
+    return GraphIR({"@claim:a"}, [("@claim:a", "@claim:gone", Relation())])
+"""
+
+
+@pytest.mark.parametrize("run", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
+@pytest.mark.parametrize("json_flag", [[], ["--json"]], ids=["text", "json"])
+def test_check_writes_a_non_str_relation_as_its_str(
+    run: Callable[..., subprocess.CompletedProcess[str]], json_flag: list[str], tmp_path: Path
+) -> None:
+    """Regression: a --parser module's relation may be any hashable object; check and
+    check --json write one on a dangling edge as its str(), exit 1, not a
+    TypeError from json.dumps."""
+    (tmp_path / "objrel.py").write_text(_OBJECT_RELATION_PARSER, encoding="utf-8")
+    (tmp_path / "a.md").write_text("x\n", encoding="utf-8")
+    env = {"PYTHONPATH": os.pathsep.join([str(tmp_path), str(ROOT)])}
+    proc = run("a.md", "--parser", "objrel", "check", *json_flag, cwd=tmp_path, env=env)
+    assert (proc.returncode, proc.stderr) == (1, ""), proc.stderr
+    if json_flag:
+        report = json.loads(proc.stdout)
+        assert report["dangling_edges"] == [["@claim:a", "@claim:gone", "obj-rel"]]
+    else:
+        assert "@claim:a →(obj-rel)→ @claim:gone" in proc.stdout
+
+
+_UNJSONABLE_EXTRA_PARSER = """\
+import datetime
+
+from prosedag.ir import GraphIR, NodeAttr
+
+
+class Opaque:
+    def __str__(self):
+        return "opaque"
+
+
+def parse(doc_path, config=None):
+    extra = {
+        "tags": {"delta", "alpha", "echo", "charlie", "bravo", "golf", "foxtrot"},
+        "frozen": frozenset({2, 1, 3}),
+        "when": datetime.date(2026, 1, 2),
+        "obj": Opaque(),
+        "keys": {"k": 1}.keys(),
+        "n": [1],
+    }
+    attrs = {"@claim:a": NodeAttr(type="Claim", topic="A", extra=extra)}
+    return GraphIR({"@claim:a"}, [], attrs)
+"""
+
+
+@pytest.mark.parametrize("run", [_run_package, _run_amalgam], ids=["package", "amalgam"])
+def test_export_json_writes_an_unjsonable_extra_value_as_text(
+    run: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
+) -> None:
+    """Regression (R6 [error-handling], P8 [output-determinism]): NodeAttr.extra is
+    free-form, so export --format json writes a value JSON cannot hold as a string,
+    exit 0, not a TypeError: a set as its items' reprs, sorted, in braces, the same
+    under every hash seed; a date or any other object as its str(), a value asdict
+    cannot copy (dict.keys()) included. A JSON value stays as it is."""
+    (tmp_path / "extraparser.py").write_text(_UNJSONABLE_EXTRA_PARSER, encoding="utf-8")
+    (tmp_path / "a.md").write_text("x\n", encoding="utf-8")
+    path = os.pathsep.join([str(tmp_path), str(ROOT)])
+    outputs = set()
+    for seed in ("0", "1", "2", "3"):
+        env = {"PYTHONPATH": path, "PYTHONHASHSEED": seed}
+        proc = run("a.md", "--parser", "extraparser", "export", "--format", "json",
+                   cwd=tmp_path, env=env)
+        assert (proc.returncode, proc.stderr) == (0, ""), proc.stderr
+        outputs.add(proc.stdout)
+    assert len(outputs) == 1
+    extra = json.loads(outputs.pop())["attrs"]["@claim:a"]["extra"]
+    assert extra == {
+        "tags": "{'alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot', 'golf'}",
+        "frozen": "{1, 2, 3}",
+        "when": "2026-01-02",
+        "obj": "opaque",
+        "keys": "dict_keys(['k'])",
+        "n": [1],
+    }
+
+
+_PACKAGE_PARSE_PLUGIN = "from prosedag.parsers.markdown_parser import parse  # noqa: F401\n"
+
+
+@pytest.mark.parametrize("run", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
+@pytest.mark.parametrize("case", ["config", "duplicate"])
+def test_package_errors_raised_by_a_parser_plugin_are_reported(
+    run: Callable[..., subprocess.CompletedProcess[str]], case: str, tmp_path: Path
+) -> None:
+    """Regression: a --parser module that delegates to the installed package's parser
+    raises the package's ConfigError or DuplicateNodeError, which the standalone
+    script's own classes are not; both runners print what the default parser gives
+    for the same input (the config error line, the E_DUPLICATE_NODE_ID message), exit
+    1, not a traceback."""
+    (tmp_path / "pkgparse.py").write_text(_PACKAGE_PARSE_PLUGIN, encoding="utf-8")
+    (tmp_path / "bad.json").write_text("{not json\n", encoding="utf-8")
+    doc = "**Claim (a):** One.\n\n**Claim (a):** Two.\n" if case == "duplicate" else "x\n"
+    (tmp_path / "a.md").write_text(doc, encoding="utf-8")
+    args = ["a.md"] + (["--config", "bad.json"] if case == "config" else [])
+    env = {"PYTHONPATH": os.pathsep.join([str(tmp_path), str(ROOT)])}
+    expected = run(*args, "check", cwd=tmp_path, env=env)
+    proc = run(*args, "--parser", "pkgparse", "check", cwd=tmp_path, env=env)
+    assert proc.returncode == expected.returncode == 1
+    assert proc.stderr == expected.stderr, proc.stderr
+    assert proc.stderr.startswith(("Error: ", "E_DUPLICATE_NODE_ID: ")), proc.stderr
+    assert "Traceback" not in proc.stderr and proc.stdout == ""
+
+
+_OWN_ERROR_PARSER = """\
+import os
+
+
+class ConfigError(ValueError):
+    pass
+
+
+class DuplicateNodeError(ValueError):
+    pass
+
+
+def parse(doc_path, config=None):
+    raise {"ValueError": ValueError, "ConfigError": ConfigError,
+           "DuplicateNodeError": DuplicateNodeError}[os.environ["OWN_ERROR"]]("own error")
+"""
+
+
+@pytest.mark.parametrize("run", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
+@pytest.mark.parametrize("error", ["ValueError", "ConfigError", "DuplicateNodeError"])
+def test_a_parser_plugins_own_value_error_propagates(
+    run: Callable[..., subprocess.CompletedProcess[str]], error: str, tmp_path: Path
+) -> None:
+    """A --parser module's own ValueError propagates as before, also from a class of
+    its own named ConfigError or DuplicateNodeError: only the runner's classes and
+    the installed package's copies, matched by module and name, are reported."""
+    (tmp_path / "ownerror.py").write_text(_OWN_ERROR_PARSER, encoding="utf-8")
+    (tmp_path / "a.md").write_text("x\n", encoding="utf-8")
+    env = {"PYTHONPATH": os.pathsep.join([str(tmp_path), str(ROOT)]), "OWN_ERROR": error}
+    with pytest.raises(ValueError, match="own error") as exc:
+        run("a.md", "--parser", "ownerror", "check", cwd=tmp_path, env=env)
+    assert type(exc.value).__name__ == error
