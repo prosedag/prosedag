@@ -31,7 +31,7 @@ from typing import Any, NamedTuple
 try:
     from markdown_it import MarkdownIt
     from markdown_it.parser_inline import ParserInline
-    from markdown_it.rules_inline import StateInline, image
+    from markdown_it.rules_inline import StateInline, autolink, backtick, image
     from markdown_it.token import Token
 except ImportError:
     print("Error: pip install markdown-it-py", file=sys.stderr)
@@ -1406,23 +1406,35 @@ class _LinedParserInline(ParserInline):
         return state.tokens
 
 
-def _image_with_source(state: StateInline, silent: bool) -> bool:
-    """markdown-it's image rule, which also keeps the image's source text in meta["source"].
+def _keeping_source(
+    rule: Callable[[StateInline, bool], bool], ttype: str
+) -> Callable[[StateInline, bool], bool]:
+    """A markdown-it inline rule that also keeps, in meta["source"] of the ttype token
+    it pushes, that construct's source text.
 
-    The rule pushes its one token at its own start, so the text from there to the
-    position it leaves is the image as the source writes it.
+    The text from the rule's start to the position it leaves is the construct as the
+    source writes it. Pending text that the rule's push flushes, and a backtick run
+    that opens no code span, give no ttype token.
     """
-    start = state.pos
-    if not image(state, silent):
-        return False
-    if not silent:
-        state.tokens[-1].meta["source"] = state.src[start : state.pos]
-    return True
+
+    def keeping(state: StateInline, silent: bool) -> bool:
+        start, first = state.pos, len(state.tokens)
+        if not rule(state, silent):
+            return False
+        if not silent:
+            for token in state.tokens[first:]:
+                if token.type == ttype:
+                    token.meta["source"] = state.src[start : state.pos]
+        return True
+
+    return keeping
 
 
 def _prose_md() -> MarkdownIt:
     md = MarkdownIt("commonmark").disable("text_join")
-    md.inline.ruler.at("image", _image_with_source)
+    md.inline.ruler.at("image", _keeping_source(image, "image"))
+    md.inline.ruler.at("backticks", _keeping_source(backtick, "code_inline"))
+    md.inline.ruler.at("autolink", _keeping_source(autolink, "link_open"))
     lined = _LinedParserInline()
     lined.ruler, lined.ruler2 = md.inline.ruler, md.inline.ruler2  # the preset's rules
     md.inline = lined

@@ -516,8 +516,8 @@ def _source_text(c: Token) -> str:
     """What the source writes for one inline token, for a message to quote.
 
     An escape or an entity is its reference as written; an inert part is its source
-    text (a code span, an image, an HTML tag), never NUL. An image is quoted as the
-    source writes it, kept by the prose tokeniser.
+    text (a code span, an image, an HTML tag), never NUL. A code span and an image are
+    quoted as the source writes them, kept by the prose tokeniser.
     """
     if c.type == "text":
         return c.content
@@ -529,10 +529,8 @@ def _source_text(c: Token) -> str:
         return c.markup
     if c.type in ("softbreak", "hardbreak"):
         return "\n"
-    if c.type == "code_inline":
-        return c.markup + c.content + c.markup
-    if c.type == "image":
-        return str(c.meta.get("source", f"![{c.content}]"))
+    if c.type in ("code_inline", "image"):
+        return str(c.meta["source"])
     return c.content  # html_inline
 
 
@@ -541,14 +539,14 @@ def _inline_prose_sources(tok: Token, env: dict) -> list[str]:
 
     A part whose source text is as long as the part gives each character its own
     text; otherwise the text sits on the part's first character and the rest are ''
-    (an entity, an inert part). An autolink is its '<href>' on its opening character.
+    (an entity, an inert part). An autolink is its source text on its opening character.
     """
     pieces: list[str] = []
     in_autolink = False
     for c in inline_tokens(tok, env):
         if c.type in ("link_open", "link_close") and c.markup == "autolink":
             in_autolink = c.type == "link_open"
-            text = f"<{c.attrGet('href')}>" if in_autolink else ""
+            text = str(c.meta["source"]) if in_autolink else ""
             part = "\x00"
         elif in_autolink:
             continue

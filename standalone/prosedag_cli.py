@@ -734,7 +734,7 @@ from typing import Any, NamedTuple
 try:
     from markdown_it import MarkdownIt
     from markdown_it.parser_inline import ParserInline
-    from markdown_it.rules_inline import StateInline, image
+    from markdown_it.rules_inline import StateInline, autolink, backtick, image
     from markdown_it.token import Token
 except ImportError:
     print("Error: pip install markdown-it-py", file=sys.stderr)
@@ -2095,22 +2095,34 @@ class _LinedParserInline(ParserInline):
             rule(state)
         return state.tokens
 
-def _image_with_source(state: StateInline, silent: bool) -> bool:
-    """markdown-it's image rule, which also keeps the image's source text in meta["source"].
+def _keeping_source(
+    rule: Callable[[StateInline, bool], bool], ttype: str
+) -> Callable[[StateInline, bool], bool]:
+    """A markdown-it inline rule that also keeps, in meta["source"] of the ttype token
+    it pushes, that construct's source text.
 
-    The rule pushes its one token at its own start, so the text from there to the
-    position it leaves is the image as the source writes it.
+    The text from the rule's start to the position it leaves is the construct as the
+    source writes it. Pending text that the rule's push flushes, and a backtick run
+    that opens no code span, give no ttype token.
     """
-    start = state.pos
-    if not image(state, silent):
-        return False
-    if not silent:
-        state.tokens[-1].meta["source"] = state.src[start : state.pos]
-    return True
+
+    def keeping(state: StateInline, silent: bool) -> bool:
+        start, first = state.pos, len(state.tokens)
+        if not rule(state, silent):
+            return False
+        if not silent:
+            for token in state.tokens[first:]:
+                if token.type == ttype:
+                    token.meta["source"] = state.src[start : state.pos]
+        return True
+
+    return keeping
 
 def _prose_md() -> MarkdownIt:
     md = MarkdownIt("commonmark").disable("text_join")
-    md.inline.ruler.at("image", _image_with_source)
+    md.inline.ruler.at("image", _keeping_source(image, "image"))
+    md.inline.ruler.at("backticks", _keeping_source(backtick, "code_inline"))
+    md.inline.ruler.at("autolink", _keeping_source(autolink, "link_open"))
     lined = _LinedParserInline()
     lined.ruler, lined.ruler2 = md.inline.ruler, md.inline.ruler2  # the preset's rules
     md.inline = lined
@@ -3227,8 +3239,8 @@ def _source_text(c: Token) -> str:
     """What the source writes for one inline token, for a message to quote.
 
     An escape or an entity is its reference as written; an inert part is its source
-    text (a code span, an image, an HTML tag), never NUL. An image is quoted as the
-    source writes it, kept by the prose tokeniser.
+    text (a code span, an image, an HTML tag), never NUL. A code span and an image are
+    quoted as the source writes them, kept by the prose tokeniser.
     """
     if c.type == "text":
         return c.content
@@ -3240,10 +3252,8 @@ def _source_text(c: Token) -> str:
         return c.markup
     if c.type in ("softbreak", "hardbreak"):
         return "\n"
-    if c.type == "code_inline":
-        return c.markup + c.content + c.markup
-    if c.type == "image":
-        return str(c.meta.get("source", f"![{c.content}]"))
+    if c.type in ("code_inline", "image"):
+        return str(c.meta["source"])
     return c.content  # html_inline
 
 def _inline_prose_sources(tok: Token, env: dict) -> list[str]:
@@ -3251,14 +3261,14 @@ def _inline_prose_sources(tok: Token, env: dict) -> list[str]:
 
     A part whose source text is as long as the part gives each character its own
     text; otherwise the text sits on the part's first character and the rest are ''
-    (an entity, an inert part). An autolink is its '<href>' on its opening character.
+    (an entity, an inert part). An autolink is its source text on its opening character.
     """
     pieces: list[str] = []
     in_autolink = False
     for c in inline_tokens(tok, env):
         if c.type in ("link_open", "link_close") and c.markup == "autolink":
             in_autolink = c.type == "link_open"
-            text = f"<{c.attrGet('href')}>" if in_autolink else ""
+            text = str(c.meta["source"]) if in_autolink else ""
             part = "\x00"
         elif in_autolink:
             continue

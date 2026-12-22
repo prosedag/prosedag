@@ -1506,6 +1506,44 @@ def test_malformed_citation_quotes_its_item_from_source() -> None:
     assert "'a&amp;b' in a citation" in entity[0].message
 
 
+@pytest.mark.parametrize(
+    "written",
+    [
+        "<a@b.co>",
+        "<http://x.io/é>",
+        "<http://x.io/&amp;>",
+        "<http://x.io/%C3%A9%20>",
+        "` a `",
+        "``a`b``",
+        "`` ` ``",
+        "`a\\`",
+        "*` a `*",
+        "![` a ` <a@b.co>](u)",
+        "``` ` a `",
+    ],
+)
+def test_dropped_item_quotes_autolinks_and_code_spans_as_written(written: str) -> None:
+    """An autolink is not quoted from its normalised href, nor a code span without its padding."""
+    ws = _lint(f"**Claim (A):** a [-> @claim:a, {written} (supports)].\n")
+    assert [w.code for w in ws] == ["W_MALFORMED_CITATION"]
+    assert ws[0].message.startswith(f"'{written}' in a citation")
+
+
+@pytest.mark.parametrize(
+    ("text", "quote"),
+    [
+        # A line break in a code span is one space; a blockquote's '>' is not quoted.
+        ("> a [-> @claim:a, ` b\n>  c ` (supports)].", "` b c `"),
+        ("a [ref: @claim:a, ` b ` (supports)].", "[ref: @claim:a, ` b ` (supports)]"),
+        # A line of indented code, whose typed citation is quoted up to its ']'.
+        ("    a [-> <a@b.co>, @claim:a (supports)]", "[-> <a@b.co>, @claim:a (supports)]"),
+    ],
+)
+def test_other_messages_quote_autolinks_and_code_spans_as_written(text: str, quote: str) -> None:
+    messages = [w.message for w in _lint(f"**Claim (A):** x.\n\n{text}\n")]
+    assert any(f"'{quote}'" in m for m in messages), messages
+
+
 def test_alias_run_message_says_whitespace_not_a_space() -> None:
     """Regression (P6-36): the brackets-after-topic message says the separator is whitespace, as S4's HeaderWs is."""
     ws = _lint("**Claim (A) [@a] x:** a.\n")
