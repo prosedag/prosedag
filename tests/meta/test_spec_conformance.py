@@ -42,6 +42,8 @@ from typing import Any
 
 import pytest
 
+from prosedag.cli._manifest import COMMANDS
+
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(_REPO_ROOT / "scripts"))
 
@@ -1066,6 +1068,47 @@ def test_every_emitted_code_is_named_by_an_example() -> None:
         f"code(s) {missing} are named by no example: add an example under the rule that enforces "
         f"each (the table's third column) in {SPEC_PATH} or {FOLDER}/<slug>.md, with the code in "
         "`check`, `lint` or `fatal`"
+    )
+
+
+# `check --json` keys that are not a finding category.
+_NOT_CATEGORIES = {"files", "nodes", "edges", "citations", "flow_cycles", "findings"}
+# Categories found only under a `--strict-*` flag, which the format does not carry.
+_STRICT_CATEGORIES = {"unknown_qualifiers", "unknown_metadata_keys", "invalid_metadata_values"}
+
+
+def _check_categories() -> set[str]:
+    """The finding categories: the manifest's `check --json` keys."""
+    (check,) = [c for c in COMMANDS if c["name"] == "check"]
+    return set(check["output"]["json"]["properties"]) - _NOT_CATEGORIES
+
+
+def test_every_check_category_has_an_example_of_its_own(tmp_path: Path) -> None:
+    """P2 [verdict-integrity]: run_example's exit-code check catches a category
+    dropped from `check`'s verdict only on an example whose findings are all of
+    that category; any other finding keeps the exit at 1."""
+    categories = _check_categories()
+    assert _STRICT_CATEGORIES < categories
+    missing = categories - _STRICT_CATEGORIES
+    # Fewest findings first, so that the run stops after a part of the examples.
+    with_findings = [ex for ex in _examples() if ex.expected.get("check")]
+    for ex in sorted(with_findings, key=lambda ex: len(ex.expected["check"])):
+        cwd, target, cfg = _materialize(ex, tmp_path / ex.id)
+        run = _run_package([target, *cfg, "check", "--json"], cwd)
+        report = _json_out(run, ex.id)
+        assert set(report) - _NOT_CATEGORIES == categories, "check --json keys differ from the manifest"
+        findings = report["findings"]
+        found = {f["category"] for f in findings}
+        assert found <= categories, f"{ex.id}: category not in the manifest: {found - categories}"
+        # One code serves several categories, so the expected list alone cannot tell.
+        if len(found) == 1 and sorted(f["code"] for f in findings) == ex.expected["check"]:
+            missing -= found
+        if not missing:
+            break
+    assert not missing, (
+        f"no example has findings of only the category(s) {sorted(missing)}: add one in "
+        f"{SPEC_PATH} or {FOLDER}/<slug>.md (a category that needs a CLI flag goes in "
+        "_STRICT_CATEGORIES), or repair one that test_spec_example reports"
     )
 
 
