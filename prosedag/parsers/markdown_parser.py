@@ -41,6 +41,7 @@ from prosedag.ir import (
     DuplicateNodeError,
     GraphIR,
     NodeAttr,
+    _is_str_list,
     _split_target,
     check_alias_collisions,
 )
@@ -115,10 +116,6 @@ _BUNDLED_DEFAULTS: dict[str, Any] = {
 
 class ConfigError(ValueError):
     """A config is invalid, or an explicitly named config file is missing."""
-
-
-def _is_str_list(value: Any) -> bool:
-    return isinstance(value, list) and all(isinstance(x, str) for x in value)
 
 
 def _is_qualifier_map(value: Any) -> bool:
