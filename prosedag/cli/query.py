@@ -105,13 +105,24 @@ def _src_loc(src: str, line: int, ir: GraphIR) -> str:
 
 
 def _print_schema() -> None:
-    """Print manifest as JSON and exit. Called when --schema is in sys.argv."""
+    """Print manifest as JSON and exit. Called when --schema is in sys.argv.
+
+    With no command name anywhere, a word right after --schema that is no flag is a
+    usage error (exit 2), not a request for the whole manifest."""
     import json as _json
 
     from prosedag.cli._manifest import COMMANDS, GLOBAL_FLAGS, NOTES
 
     cmd_names = {c["name"] for c in COMMANDS}
     mentioned = next((a for a in sys.argv[1:] if a in cmd_names), None)
+    after = sys.argv[sys.argv.index("--schema") + 1 :][:1]
+    if not mentioned and after and not after[0].startswith("-"):
+        print(
+            "prosedag: error: --schema takes a command name, not "
+            f"'{_one_line(after[0])}' (one of: {', '.join(c['name'] for c in COMMANDS)})",
+            file=sys.stderr,
+        )
+        sys.exit(2)
     if mentioned:
         payload = next(c for c in COMMANDS if c["name"] == mentioned)
     else:
@@ -187,13 +198,13 @@ def _build_parser() -> argparse.ArgumentParser:
         help="json, mermaid, entry-point name, or 'pkg.module:fn'",
     )
 
-    # lint (S4 [header-grammar])
+    # lint (S5 [compiler-linter-split])
     lint_parser = sub.add_parser("lint")
     lint_parser.add_argument(
         "--strict-lint",
         action="store_true",
         help=(
-            "Exit with code 1 if any advisory linter warnings are found (S4 [header-grammar]); "
+            "Exit with code 1 if any advisory linter warnings are found (S5 [compiler-linter-split]); "
             "hints (H_ codes) never count"
         ),
     )
@@ -408,7 +419,7 @@ def _cmd_lint(args: argparse.Namespace) -> int:
     # So does any other E_ code: the error class of S5 [compiler-linter-split].
     if any(w.code.startswith("E_") for w in all_warnings):
         return 1
-    # Strict mode enforcement (S4 [header-grammar]); a hint never counts.
+    # Strict mode enforcement (S5 [compiler-linter-split]); a hint never counts.
     return 1 if args.strict_lint and warnings else 0
 
 

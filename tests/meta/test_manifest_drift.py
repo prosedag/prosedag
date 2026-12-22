@@ -282,6 +282,19 @@ def test_manifest_lint_and_export_wording() -> None:
         "node not found",
     ):
         assert item in errors, item
-    assert note.endswith(
-        "2 = usage error (argparse: no command, unknown argument, missing node ID)."
-    )
+    assert "2 = usage error (argparse: no command, unknown argument, missing node ID; " in note
+    assert "120 = " in note
+
+
+def test_manifest_states_the_usage_line_and_the_lint_summary_count() -> None:
+    """Regression: the notes give the usage line with its required <document> before the
+    command, check's output names its Flow cycles line, lint's says its summary counts
+    E_ findings, and --strict-lint cites the rule it implements, S5 [compiler-linter-split]."""
+    usage = next(n for n in NOTES if n.startswith("Usage:"))
+    assert "<document>" in usage and usage.index("<document>") < usage.index("<command>")
+    check = next(c for c in COMMANDS if c["name"] == "check")["output"]["default"]
+    assert "Flow cycles:" in check
+    lint = next(c for c in COMMANDS if c["name"] == "lint")
+    assert "E_" in lint["output"]["default"]
+    strict = lint["flags"]["--strict-lint"]["description"]
+    assert "S5 [compiler-linter-split]" in strict and "S4" not in strict

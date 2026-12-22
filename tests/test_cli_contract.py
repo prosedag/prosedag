@@ -28,6 +28,7 @@ from _cli_helpers import (
     _run_package_inproc,
 )
 
+from prosedag.cli._manifest import COMMANDS
 from prosedag.cli.query import main
 from prosedag.engine import build
 from prosedag.ir import (
@@ -79,6 +80,42 @@ def test_schema_single_command() -> None:
     data = json.loads(buf.getvalue())
     assert data["name"] == "check"
     assert "--json" in data["flags"]
+
+
+@pytest.mark.parametrize("runner", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
+@pytest.mark.parametrize(("word", "shown"), [("chek", "chek"), ("a\nb", "a&#10;b")])
+def test_schema_with_an_unknown_command_name_is_a_usage_error(
+    runner: Callable[..., subprocess.CompletedProcess[str]], word: str, shown: str
+) -> None:
+    """Regression: a word after --schema that names no command is one usage-error line
+    and exit 2, not the whole manifest and exit 0."""
+    result = runner("--schema", word)
+    assert result.returncode == 2
+    assert result.stdout == ""
+    names = ", ".join(c["name"] for c in COMMANDS)
+    assert result.stderr == (
+        f"prosedag: error: --schema takes a command name, not '{shown}' (one of: {names})\n"
+    )
+
+
+@pytest.mark.parametrize("runner", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
+def test_schema_with_a_command_name_anywhere_prints_its_entry(
+    runner: Callable[..., subprocess.CompletedProcess[str]],
+) -> None:
+    """A command name before or after --schema still prints that command's entry; a
+    flag after --schema, with no command name, still prints the whole manifest."""
+    for args, name in (
+        (("--schema", "check"), "check"),
+        (("doc.md", "check", "--schema"), "check"),
+        (("--schema", "doc.md", "check"), "check"),
+        (("doc.md", "ancestors", "--schema", "@claim:a"), "ancestors"),
+    ):
+        result = runner(*args)
+        assert (result.returncode, result.stderr) == (0, ""), args
+        assert json.loads(result.stdout)["name"] == name, args
+    result = runner("--schema", "--json")
+    assert (result.returncode, result.stderr) == (0, "")
+    assert "commands" in json.loads(result.stdout)
 
 
 @pytest.mark.parametrize("runner", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
