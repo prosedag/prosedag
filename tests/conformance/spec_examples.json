@@ -27824,7 +27824,7 @@
           },
           "@claim:d2": {
             "aliases": [],
-            "line": 20,
+            "line": 19,
             "metadata": {},
             "parent": "@claim:d",
             "qualifier": null,
@@ -27833,7 +27833,7 @@
           },
           "@claim:e": {
             "aliases": [],
-            "line": 28,
+            "line": 27,
             "metadata": {},
             "parent": "@claim:a",
             "qualifier": null,
@@ -27871,7 +27871,7 @@
         "refs": {}
       },
       "files": {
-        "example.md": "**Claim (A):** a.\n\n-     code\n\n  **Claim (B):** b.\n\n  **Claim (B2):** b2.\n\n- > ***\n\n  > > **Claim (C):** c.\n\n  **Claim (C2):** c2.\n\n- [x]: /u\n\n  **Claim (D):** d.\n  ===\n\n  **Claim (D2):** d2.\n\n- ~~~\n  x\n  ~~~\n\n  ___\n\n  **Claim (E):** e.\n\n  **Claim (E2):** e2.\n\n- <!-- c -->\n\n  **Claim (F):** f.\n\n  **Claim (F2):** f2.\n"
+        "example.md": "**Claim (A):** a.\n\n-     code\n\n  **Claim (B):** b.\n\n  **Claim (B2):** b2.\n\n- > ***\n\n  > > **Claim (C):** c.\n\n  **Claim (C2):** c2.\n\n- [x]: /u\n\n  **Claim (D):** d.\n\n  **Claim (D2):** d2.\n\n- ~~~\n  x\n  ~~~\n\n  ___\n\n  **Claim (E):** e.\n  ===\n\n  **Claim (E2):** e2.\n\n- <!-- c -->\n\n  **Claim (F):** f.\n\n  **Claim (F2):** f2.\n"
       },
       "id": "scope-stack-59",
       "line": 1588,

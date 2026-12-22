@@ -1615,7 +1615,7 @@ class LintFacts(NamedTuple):
 class _DocumentWalker:
     """The token walk of parse(): one handler per token type, over an explicit
     token index (a heading consumes its inline, a list item reads ahead to its
-    lead inline, and item_declared_at and edge_inlines hold token indexes).
+    own declaration, and item_declared_at and edge_inlines hold token indexes).
     """
 
     def __init__(
@@ -1646,8 +1646,8 @@ class _DocumentWalker:
         self.declared: dict[str, NodeAttr | None] = {}
         self.scope = _ScopeStack(containment_rules)
         self.list_item_stack: list[tuple[int, str | None]] = []
-        # Token indexes of declarations that a list item has already consumed: the
-        # heading that opens an item, or the inline of its lead paragraph.
+        # Token indexes of declarations that a list item has already consumed: its
+        # own declaration's heading, or that paragraph's inline.
         self.item_declared_at: set[int] = set()
         # The inlines that can hold F6 [cross-boundary-edge] lines: blockquote paragraphs.
         self.edge_inlines = edge_block_inlines(tokens)
@@ -1796,8 +1796,8 @@ class _DocumentWalker:
             else None
         )
         if list_item_stack:
-            # S8 [scope-stack] rule 2-3: heading levels carry no scope inside a list. A
-            # heading that opens its item was declared with the item.
+            # S8 [scope-stack] rule 2-3: heading levels carry no scope inside a list. The
+            # item's own declaration was declared with the item.
             if not decl:
                 hidden = scope.on_untyped_heading_in_list(list_item_stack[-1][0])
                 self._record_closure(line, hidden, in_list=True)

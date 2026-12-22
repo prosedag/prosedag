@@ -1385,7 +1385,7 @@ A blockquote as an item's first block is read into: the declaration paragraph in
 }
 ```
 
-A typed heading that the look-ahead reaches past a code block names the item, as a declaration paragraph there does: its `line` is the heading's, and the break later in the item does not close it (S8 [scope-stack], list-item rule 2).
+A typed heading that the item's reading reaches past a code block names the item, as a declaration paragraph there does: its `line` is the heading's, and the break later in the item does not close it (S8 [scope-stack], list-item rule 2).
 
 ````markdown
 **Claim (A):** a.
@@ -1471,7 +1471,7 @@ Two declarations after a code block: the first names the item, and the second is
 }
 ```
 
-Negative: untyped prose is the first paragraph the look-ahead reaches, so the item is undeclared. The declaration after it is a lead in the item, which the break closes: the list after the break goes to the lead outside the list (S8 [scope-stack], list-item rules 2 and 3, *Thematic break*).
+Negative: untyped prose is the first paragraph the item's reading reaches, so the item is undeclared. The declaration after it is a lead in the item, which the break closes: the list after the break goes to the lead outside the list (S8 [scope-stack], list-item rules 2 and 3, *Thematic break*).
 
 ````markdown
 **Claim (A):** a.
@@ -1503,7 +1503,7 @@ Negative: untyped prose is the first paragraph the look-ahead reaches, so the it
 }
 ```
 
-Negative: an untyped heading that the look-ahead reaches leaves the item undeclared, and it cuts the lead outside the list until the item ends, so the declaration after it has no parent (S8 [scope-stack], list-item rule 2; EC2 [nested-typed-citation]).
+Negative: an untyped heading that the item's reading reaches leaves the item undeclared, and it cuts the lead outside the list until the item ends, so the declaration after it has no parent (S8 [scope-stack], list-item rule 2; EC2 [nested-typed-citation]).
 
 ````markdown
 **Claim (A):** a.
@@ -1527,7 +1527,7 @@ Negative: an untyped heading that the look-ahead reaches leaves the item undecla
 }
 ```
 
-Negative: the look-ahead stops at a nested list, whose items declare their own nodes, so the item is undeclared and the declaration after the nested list is a lead in the item (S8 [scope-stack], list-item rules 2 and 3).
+Negative: the item's reading stops at a nested list, whose items declare their own nodes, so the item is undeclared and the declaration after the nested list is a lead in the item (S8 [scope-stack], list-item rules 2 and 3).
 
 ````markdown
 **Claim (A):** a.
@@ -1603,7 +1603,6 @@ Every block without inline text is passed over, and a blockquote is read into: i
 - [x]: /u
 
   **Claim (D):** d.
-  ===
 
   **Claim (D2):** d2.
 
@@ -1614,6 +1613,7 @@ Every block without inline text is passed over, and a blockquote is read into: i
   ___
 
   **Claim (E):** e.
+  ===
 
   **Claim (E2):** e2.
 
@@ -1633,8 +1633,8 @@ Every block without inline text is passed over, and a blockquote is read into: i
     "@claim:c": {"type": "Claim", "topic": "C", "parent": "@claim:a", "line": 11},
     "@claim:c2": {"type": "Claim", "topic": "C2", "parent": "@claim:c", "line": 13},
     "@claim:d": {"type": "Claim", "topic": "D", "parent": "@claim:a", "line": 17},
-    "@claim:d2": {"type": "Claim", "topic": "D2", "parent": "@claim:d", "line": 20},
-    "@claim:e": {"type": "Claim", "topic": "E", "parent": "@claim:a", "line": 28},
+    "@claim:d2": {"type": "Claim", "topic": "D2", "parent": "@claim:d", "line": 19},
+    "@claim:e": {"type": "Claim", "topic": "E", "parent": "@claim:a", "line": 27},
     "@claim:e2": {"type": "Claim", "topic": "E2", "parent": "@claim:e", "line": 30},
     "@claim:f": {"type": "Claim", "topic": "F", "parent": "@claim:a", "line": 34},
     "@claim:f2": {"type": "Claim", "topic": "F2", "parent": "@claim:f", "line": 36}
