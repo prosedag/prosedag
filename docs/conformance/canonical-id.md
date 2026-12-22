@@ -183,3 +183,18 @@ The hash is over the NFKC text, not the text as written: full-width `＋＋＋` 
   "check": ["E_ORPHAN_NODE"]
 }
 ```
+
+The digest's input is trimmed first and NFKC-normalized after, with no second trim: `´` (U+00B4) normalizes to a space and U+0301, and the space stays in the input (S1 [canonical-id], step 4).
+
+```markdown
+**Claim (´):** body.
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:u-3f1f44ea": {"type": "Claim", "topic": "´", "line": 1}
+  },
+  "check": ["E_ORPHAN_NODE"]
+}
+```
