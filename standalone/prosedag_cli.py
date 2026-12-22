@@ -4564,7 +4564,10 @@ COMMANDS: list[dict[str, Any]] = [
         "output": {
             "default": (
                 "=== Audit (N nodes, N edges) ===  (or 'Workspace Audit (N files, ...)')\\n"
-                "Cycles: [PASS/FAIL]\\nOrphans: [PASS/FAIL] + IDs\\n"
+                "Cycles: [PASS/FAIL]\\n"
+                "Flow cycles: [INFO] N, then one 'a -> b -> a' line each (only when the "
+                "flow subgraph has a cycle; information, never a failure)\\n"
+                "Orphans: [PASS/FAIL] + IDs\\n"
                 "Citations: [INFO] N sites, M resolved (information, never a failure)\\n"
                 "then, when present: Orphan edges, Ambiguous, Dangling edges, "
                 "Dangling refs, Provenance, Qualifiers, Metadata"
@@ -4940,7 +4943,7 @@ COMMANDS: list[dict[str, Any]] = [
                 "type": "boolean",
                 "default": False,
                 "description": (
-                    "Exit 1 if any warning is reported (S4 [header-grammar]). A hint "
+                    "Exit 1 if any warning is reported (S5 [compiler-linter-split]). A hint "
                     "(H_ code) is not a warning: a run with only hints exits 0."
                 ),
             },
@@ -4950,7 +4953,9 @@ COMMANDS: list[dict[str, Any]] = [
                 "One finding per line: 'file:line [CODE] message' for a warning, "
                 "'file:line [CODE] hint: message' for a hint (an H_ code). "
                 "Final summary: 'N warning(s).' or '0 warnings.' with no finding; "
-                "'N warning(s), M hint(s).' when there are hints."
+                "'N warning(s), M hint(s).' when there are hints. N counts E_ findings "
+                "too. A missing input path prints only its E_FILE_NOT_FOUND line, "
+                "with no summary."
             ),
         },
         "examples": [
@@ -4991,9 +4996,10 @@ GLOBAL_FLAGS: dict[str, dict[str, Any]] = {
 
 NOTES = [
     "Bootstrap: 'prosedag --schema' prints this manifest. 'prosedag --schema <command>' prints one entry.",
+    "Usage: 'prosedag <document> [--config PATH] [--parser MODULE] <command> [command arguments]'. <document>, a Markdown file or a directory of them, is required except with --schema or --help.",
     "Node IDs use the format @type:slug (e.g. @argument:source-orthogonality). Aliases [@ALIAS] and file.md#@id targets resolve to that ID through one workspace-wide resolver.",
     "The 'nodes' field in check --json counts declared nodes only; edge endpoints that resolve to no declared node are not counted.",
-    "Exit codes: 0 = success; 1 = a check / cycles failure, lint --strict-lint warnings, or an error (missing input path, a path or directory that cannot be read, a found path that is not a regular file, a file that is not UTF-8 text, missing or invalid --config, parser import failure, lint with a --parser other than the default, unknown or unloadable export format, a third-party formatter that raises, a mermaid label or relation that cannot be written, node not found); 2 = usage error (argparse: no command, unknown argument, missing node ID).",
+    "Exit codes: 0 = success; 1 = a check / cycles failure, lint --strict-lint warnings, or an error (missing input path, a path or directory that cannot be read, a found path that is not a regular file, a file that is not UTF-8 text, missing or invalid --config, parser import failure, lint with a --parser other than the default, unknown or unloadable export format, a third-party formatter that raises, a mermaid label or relation that cannot be written, node not found); 2 = usage error (argparse: no command, unknown argument, missing node ID; or --schema followed by a word when no command name is given); 120 = stdout was closed before all output was written (for example by 'head'); the command's own exit code is lost.",
     "Fatal, exit 1, message prefixed with the code: E_DUPLICATE_NODE_ID (two declarations produce one canonical ID, or an alias equals another node's canonical ID).",
     "Single-file variant: standalone/prosedag_cli.py — same parser and engine, no package install required.",
 ]
@@ -5058,11 +5064,22 @@ def _src_loc(src: str, line: int, ir: GraphIR) -> str:
 # ---------------------------------------------------------------------------
 
 def _print_schema() -> None:
-    """Print manifest as JSON and exit. Called when --schema is in sys.argv."""
+    """Print manifest as JSON and exit. Called when --schema is in sys.argv.
+
+    With no command name anywhere, a word right after --schema that is no flag is a
+    usage error (exit 2), not a request for the whole manifest."""
     import json as _json
 
     cmd_names = {c["name"] for c in COMMANDS}
     mentioned = next((a for a in sys.argv[1:] if a in cmd_names), None)
+    after = sys.argv[sys.argv.index("--schema") + 1 :][:1]
+    if not mentioned and after and not after[0].startswith("-"):
+        print(
+            "prosedag: error: --schema takes a command name, not "
+            f"'{_one_line(after[0])}' (one of: {', '.join(c['name'] for c in COMMANDS)})",
+            file=sys.stderr,
+        )
+        sys.exit(2)
     if mentioned:
         payload = next(c for c in COMMANDS if c["name"] == mentioned)
     else:
@@ -5135,13 +5152,13 @@ def _build_parser() -> argparse.ArgumentParser:
         help="json, mermaid, entry-point name, or 'pkg.module:fn'",
     )
 
-    # lint (S4 [header-grammar])
+    # lint (S5 [compiler-linter-split])
     lint_parser = sub.add_parser("lint")
     lint_parser.add_argument(
         "--strict-lint",
         action="store_true",
         help=(
-            "Exit with code 1 if any advisory linter warnings are found (S4 [header-grammar]); "
+            "Exit with code 1 if any advisory linter warnings are found (S5 [compiler-linter-split]); "
             "hints (H_ codes) never count"
         ),
     )
@@ -5347,7 +5364,7 @@ def _cmd_lint(args: argparse.Namespace) -> int:
     # So does any other E_ code: the error class of S5 [compiler-linter-split].
     if any(w.code.startswith("E_") for w in all_warnings):
         return 1
-    # Strict mode enforcement (S4 [header-grammar]); a hint never counts.
+    # Strict mode enforcement (S5 [compiler-linter-split]); a hint never counts.
     return 1 if args.strict_lint and warnings else 0
 
 def _unknown_qualifiers(args: argparse.Namespace, ws: _Workspace) -> list[Any]:

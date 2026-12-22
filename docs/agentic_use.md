@@ -21,7 +21,7 @@ When an LLM writes a large spec or architecture document, it can lose track of d
 [Agent drafts spec in tagged Markdown]
                   │
                   ▼
-          prosedag check --json
+      prosedag doc.md check --json
                   │
         ┌─────────┴─────────┐
     Exit 0               Exit 1
