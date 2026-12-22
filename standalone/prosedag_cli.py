@@ -1112,8 +1112,10 @@ def _explicit_config_path(source: str) -> Path:
     found = _config_stat(path)
     if found is not None and stat.S_ISDIR(found.st_mode):
         raise ConfigError(f"config path is a directory, not a file: '{path}'")
-    if found is None or not stat.S_ISREG(found.st_mode):
+    if found is None:
         raise ConfigError(f"config file not found: '{path}'")
+    if not stat.S_ISREG(found.st_mode):  # never opened, so a FIFO does not block
+        raise ConfigError(f"config path is not a regular file: '{path}'")
     return path
 
 def _merge_file_config(raw: Any, origin: str) -> dict[str, Any]:
