@@ -427,6 +427,41 @@ def test_canonical_form_alias_resolves(tmp_path: Path) -> None:
         assert result.returncode == 0, result.stdout + result.stderr
 
 
+@pytest.mark.parametrize(
+    "citation",
+    ["Root [-> @claim:b (supports)].", "> [edge: supports] -> @claim:b"],
+    ids=["typed-citation", "edge-block"],
+)
+def test_alias_spelled_as_a_root_label_does_not_take_root_citations(
+    citation: str, tmp_path: Path
+) -> None:
+    """The label of a root-level source in a path that starts with '@' is no alias
+    (S16 [path-provenance]): check reports what it reports for any other file name."""
+    text = f"{citation}\n\n**Claim (B):** b.\n\n**Claim (A) [@d.md:root]:** a.\n"
+    for name in ("@d.md", "plain.md"):
+        (tmp_path / name).write_text(text, encoding="utf-8")
+    for runner in (_run_package_inproc, _run_amalgam_inproc):
+        for name, label in (("@d.md", "./@d.md:root"), ("plain.md", "plain.md:root")):
+            result = runner(name, "check", "--json", cwd=tmp_path)
+            assert result.returncode == 1, result.stdout + result.stderr
+            report = json.loads(result.stdout)
+            assert [f["code"] for f in report["findings"]] == ["E_ORPHAN_NODE", "E_ORPHAN_EDGE"]
+            assert report["orphans"] == ["@claim:a"]
+            assert report["orphan_edges"] == [[label, "@claim:b", "supports"]]
+
+
+def test_refs_json_orders_a_root_site_of_an_at_file_by_its_file_name(tmp_path: Path) -> None:
+    """The './' of a root label does not move its file ahead of files that sort
+    before it."""
+    (tmp_path / "@d.md").write_text("See [-> @claim:b].\n\n**Claim (B):** b.\n", encoding="utf-8")
+    (tmp_path / "0.md").write_text("**Claim (C):** c, see [-> @claim:b].\n", encoding="utf-8")
+    for runner in (_run_package_inproc, _run_amalgam_inproc):
+        result = runner(".", "refs", "--json", cwd=tmp_path)
+        assert result.returncode == 0, result.stderr
+        files = [c["file"] for c in json.loads(result.stdout)["citations"]]
+        assert files == ["0.md", "./@d.md"]
+
+
 @pytest.mark.parametrize("run", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
 @pytest.mark.parametrize(
     "body",
