@@ -5,16 +5,16 @@ R13 [doc-guards] in local_docs/code_audit_criteria.md: each doc names its guard;
 this file holds the guards that are tests. The forms its bullets name as read or
 not read are examples, not an exhaustive list.
 
-- docs/agent_annotation_guide.md names only diagnostic codes with a row in the
-  spec's section 7.1 table (annotation-guide-trim; its slugs and form IDs are
-  checked by test_spec_slug_consistency.py, which scans docs/). Its production
-  prompt lists exactly the node types, qualifiers per type, relations and
-  containment rows (in order) of the packaged config,
-  prosedag/parsers/graph_config.json loaded by path, so the prompt cannot drift
-  from the config it names.
-- docs/syntax_reference.md names every form the spec defines, with its slug
-  (syntax-forms-once), so a form added to the spec fails until the reference
-  covers it.
+- docs/agent_annotation_guide.md and the files of skills/ name only diagnostic
+  codes with a row in the spec's section 7.1 table (annotation-guide-trim; their
+  `ID [slug]` citations are checked by test_spec_slug_consistency.py, which scans
+  docs/ and skills/). The guide's production prompt lists exactly the node types,
+  qualifiers per type, relations and containment rows (in order) of the packaged
+  config, prosedag/parsers/graph_config.json loaded by path, so the prompt cannot
+  drift from the config it names.
+- docs/syntax_reference.md and the skill's syntax_cheatsheet.md name every form
+  the spec defines, with its slug (syntax-forms-once), so a form added to the spec
+  fails until both cover it.
 - Every backticked prosedag/, samples/ or tests/ path in the scanned docs
   exists, after ./, file: or a flag's = too and with a trailing line reference
   dropped, and a stray backtick, which can hide a span, is reported (a
@@ -23,6 +23,8 @@ not read are examples, not an exhaustive list.
   the module or class its qualifier names, except the foreign names that
   _FOREIGN_CALLS skips (`len`, `xfail`, `pytest.mark.xfail`, `Frame`): `len(x)`
   passes (docs-path-guard).
+- Every backticked references/ path in the files of skills/prosedag/ exists in
+  that folder.
 - A shell block (bash, sh, shell, console) is read one command at a time: each
   command of a line, split at ;, &, |, &&, ||, |& and a subshell's parentheses,
   is read on its own. A command runs proseDAG when, after any NAME=value
@@ -57,6 +59,9 @@ not read are examples, not an exhaustive list.
   an operator inside backticks
   (``echo `cd x; prosedag samples/argument.md check` ``), read with the closing
   backtick stuck to its last word (reported as invalid choice: ``'check`'``).
+  In a synopsis, a whole lower-case word <name> is an argument, <command> is a
+  command without arguments, and [--flag] or [--flag VALUE] is read without its
+  brackets; the line is then checked like any other.
   Nothing is run; the manifest is imported, as in test_manifest_drift.py.
 - The docs/architecture.md "File layout" tree names every .py file under
   prosedag/, and every prosedag/ file it names exists; the README "CLI
@@ -87,18 +92,18 @@ not read are examples, not an exhaustive list.
   Qualifier on the qualifier text instead, as the empty separator makes one
   word there. S4's and S5's wording says spaces or tabs (P7-37).
 
-The path and CLI guards scan README.md and every docs/*.md except
-docs/roadmap.md, whose commands and API are planned, not built. A fenced block
-is read where a fence line starts, after at most three spaces, with three or
-more backticks or tildes: a backtick fence's info string holds no backtick, so
-a line that starts with a triple-backtick span is prose, and a fence left open
-runs to the document's end. A fence that CommonMark reads inside a blockquote,
-on a list marker line, or four or more spaces into a list item is not read. The
-guards do not know a fence's container: a fence ends for them only at its
-closing fence line, never at the end of the list item or blockquote that holds
+The path and CLI guards scan README.md, every .md file under skills/ and every
+docs/*.md except docs/roadmap.md, whose commands and API are planned, not built. A
+fenced block is read where a fence line starts, after at most three spaces, with
+three or more backticks or tildes: a backtick fence's info string holds no
+backtick, so a line that starts with a triple-backtick span is prose, and a fence
+left open runs to the document's end. A fence that CommonMark reads inside a
+blockquote, on a list marker line, or four or more spaces into a list item is not
+read. The guards do not know a fence's container: a fence ends for them only at
+its closing fence line, never at the end of the list item or blockquote that holds
 it, as CommonMark ends it. So the indented closing fence of a list-marker fence
-they do not read opens a block for them, and that block, or a fence left open in
-a list item, runs on and swallows the next shell block, whose lines go unread.
+they do not read opens a block for them, and that block, or a fence left open in a
+list item, runs on and swallows the next shell block, whose lines go unread.
 """
 
 from __future__ import annotations
@@ -133,7 +138,10 @@ _SPEC_TEXT = _SPEC.read_text(encoding="utf-8")
 _README = _REPO_ROOT / "README.md"
 _ARCHITECTURE = _REPO_ROOT / "docs" / "architecture.md"
 _EXTENSION_GUIDE = _REPO_ROOT / "docs" / "extension_guide.md"
-_SCANNED_DOCS = [_README] + [
+_SKILL_DOCS = sorted((_REPO_ROOT / "skills").glob("**/*.md"))
+_SKILL = _REPO_ROOT / "skills" / "prosedag"
+_SKILL_CHEATSHEET = _SKILL / "references" / "syntax_cheatsheet.md"
+_SCANNED_DOCS = [_README, *_SKILL_DOCS] + [
     p for p in sorted((_REPO_ROOT / "docs").glob("*.md")) if p.name != "roadmap.md"
 ]
 
@@ -152,6 +160,8 @@ _BACKTICKS = re.compile(r"`+")
 _REPO_PATH = re.compile(
     r"""(?:^|(?<=[\s"'(]))(?:--?[\w-]+=)?(?:file:)?(?:\./)?((?:prosedag|samples|tests)/[^\s"'`()]*)"""
 )
+# A path to one of the skill's own files, relative to its folder.
+_REFERENCES_PATH = re.compile(r"(?<![\w/.-])(?:\./)?(references/[\w./-]*\w)")
 # A line reference that ends a path: prosedag/ir.py:10-20, tests/x.py#L10-L20.
 _LINE_REFERENCE = re.compile(r"(?::\d+(?:-\d+)?|#L\d+(?:-L?\d+)?)$")
 # A call in a code span: `engine.build(ir)`, `Graph.find_cycle()`.
@@ -197,6 +207,10 @@ _LINE_END_BLANKS = re.compile(r"(?<!\\)\s+$")
 _ASSIGNMENT = re.compile(r"[A-Za-z_]\w*=")
 _AMALGAM = re.compile(r"(?:.*/)?prosedag_cli\.py")
 _PYTHON = re.compile(r"(?:.*/)?python3?")
+# A whole word that a synopsis holds in place of an argument: <doc-or-dir>, <command>.
+_PLACEHOLDER = re.compile(r"(?<!\S)<[a-z][a-z_-]*>(?!\S)")
+# A synopsis's optional flag, with at most one value: [--json], [--config PATH].
+_OPTIONAL_FLAG = re.compile(r"(?<!\S)\[(--[^\s\[\]]+(?: [^\s\[\]]+)?)\](?!\S)")
 _SPEC_HISTORY = "\n## Appendix: Decision history"
 # The start of a rule, in an ebnf block or a code span: CitationWs ::= [\s]*
 _EBNF_RULE = re.compile(r"^[ \t]*([A-Za-z]\w*)[ \t]*::=", re.M)
@@ -364,6 +378,15 @@ def _cli_args(words: list[str]) -> list[str] | None:
     return rest[1:] if rest and _AMALGAM.fullmatch(rest[0]) else None
 
 
+def _plain_synopsis(line: str) -> str:
+    """*line*, a synopsis made a command: placeholders are words, [--flag VALUE] unwrapped."""
+    if not _PLACEHOLDER.search(line):
+        return line
+    line = _OPTIONAL_FLAG.sub(r"\1", line)
+    # chain stands in for <command>: it takes no arguments and no flags.
+    return _PLACEHOLDER.sub(lambda m: "chain" if m[0] == "<command>" else "placeholder", line)
+
+
 def _cli_lines(doc: str) -> list[tuple[str, list[str] | str]]:
     """(line, arguments) for every proseDAG command in *doc*'s shell blocks, and
     (line, problem) for a proseDAG line with an unbalanced quote or a syntax error."""
@@ -373,7 +396,7 @@ def _cli_lines(doc: str) -> list[tuple[str, list[str] | str]]:
         if language not in _SHELL_LANGUAGES:
             continue
         for line in _shell_lines(body, language == "console"):
-            commands, problem = _shell_scan(line)
+            commands, problem = _shell_scan(_plain_synopsis(line))
             args = [a for a in map(_cli_args, commands) if a is not None]
             lines += [(line, a) for a in args]
             if args and problem:
@@ -663,6 +686,16 @@ def _missing_paths(doc: str, root: Path) -> list[str]:
     return missing + [f"stray backtick: {line}" for line in strays]
 
 
+def _references_paths(doc: str) -> list[str]:
+    """The backticked references/ paths of *doc*, a file of the skill."""
+    return [path for span in _code_spans(doc)[0] for path in _REFERENCES_PATH.findall(span)]
+
+
+def _missing_references(doc: str, skill: Path) -> list[str]:
+    """The backticked references/ paths of *doc* that are no file in the folder *skill*."""
+    return [path for path in _references_paths(doc) if not (skill / path).is_file()]
+
+
 def _inner_names(node: ast.AST) -> set[str]:
     """Every def and class name inside *node*."""
     return {
@@ -820,9 +853,12 @@ def test_annotation_guide_names_codes() -> None:
     assert _codes(_ANNOTATION_GUIDE.read_text(encoding="utf-8")), "no code found in the guide"
 
 
-def test_annotation_guide_codes_are_in_spec() -> None:
-    unknown = _unknown_codes(_ANNOTATION_GUIDE.read_text(encoding="utf-8"), _SPEC_TEXT)
-    assert not unknown, f"docs/agent_annotation_guide.md names codes the spec does not: {unknown}"
+def test_guide_and_skill_codes_are_in_spec() -> None:
+    unknown = {
+        d.name: u for d in [_ANNOTATION_GUIDE, *_SKILL_DOCS]
+        if (u := _unknown_codes(d.read_text(encoding="utf-8"), _SPEC_TEXT))
+    }
+    assert not unknown, f"diagnostic codes the spec's table has no row for: {unknown}"
 
 
 def test_annotation_prompt_lists_match_packaged_config() -> None:
@@ -859,9 +895,17 @@ def test_spec_defines_forms() -> None:
     assert len(_spec_forms(_SPEC_TEXT)) >= 6, "fewer than six form definitions found in the spec"
 
 
-def test_syntax_reference_names_every_spec_form() -> None:
-    missing = _missing_forms(_SYNTAX_REFERENCE.read_text(encoding="utf-8"), _SPEC_TEXT)
-    assert not missing, f"docs/syntax_reference.md does not name these spec forms: {missing}"
+def test_reference_and_cheatsheet_name_every_spec_form() -> None:
+    missing = {
+        d.name: m for d in (_SYNTAX_REFERENCE, _SKILL_CHEATSHEET)
+        if (m := _missing_forms(d.read_text(encoding="utf-8"), _SPEC_TEXT))
+    }
+    assert not missing, f"spec forms these docs do not name: {missing}"
+
+
+def test_skill_docs_are_scanned() -> None:
+    assert _SKILL / "SKILL.md" in _SCANNED_DOCS
+    assert _SKILL_CHEATSHEET in _SKILL_DOCS
 
 
 def test_docs_name_paths() -> None:
@@ -875,6 +919,13 @@ def test_backticked_paths_exist() -> None:
         d.name: m for d in _SCANNED_DOCS if (m := _missing_paths(d.read_text(encoding="utf-8"), _REPO_ROOT))
     }
     assert not missing, f"backticked paths that do not exist: {missing}"
+
+
+def test_skill_references_exist() -> None:
+    docs = {d.name: d.read_text(encoding="utf-8") for d in sorted(_SKILL.glob("**/*.md"))}
+    assert any(_references_paths(doc) for doc in docs.values()), "no backticked references/ path in the skill"
+    missing = {name: m for name, doc in docs.items() if (m := _missing_references(doc, _SKILL))}
+    assert not missing, f"references/ paths that do not exist in skills/prosedag/: {missing}"
 
 
 def test_backticked_calls_are_defined() -> None:
@@ -1013,6 +1064,11 @@ def test_canary_missing_path_fires() -> None:
         "```\nprosedag/in_a_fence.py\n```\n"
     )
     assert _missing_paths(doc, _REPO_ROOT) == ["samples/workspace/auth.md", "tests/no_*.py"]
+
+
+def test_canary_missing_reference_fires() -> None:
+    doc = "Read `references/syntax_cheatsheet.md`, `cat ./references/no_such.md` and `x/references/other.md`."
+    assert _missing_references(doc, _SKILL) == ["references/no_such.md"]
 
 
 def test_canary_path_guard_reads_a_double_star_inside_a_name_as_a_star() -> None:
@@ -1169,6 +1225,27 @@ def test_canary_cli_guard_rejects_invalid_lines() -> None:
     assert _fails("```bash\nprosedag samples/no_such.md check | jq .\n```\n")
     assert _fails("```bash\nprosedag ./samples/no_such.md check\n```\n")
     assert _fails("```bash\n# a comment \\\nprosedag samples/argument.md no_such\n```\n")
+
+
+def test_canary_cli_guard_accepts_a_synopsis() -> None:
+    for line in ("prosedag <doc-or-dir> [--config PATH] <command>",
+                 "$ python3 standalone/prosedag_cli.py <doc> [--config PATH] check [--json] [--strict-metadata]",
+                 "prosedag <target> export [--format=json] > <out-file>", "prosedag <target> ancestors <node_id> | cat",
+                 "prosedag --schema <command>"):
+        assert _doc_cli_problems(f"```bash\n{line}\n```\n", _REPO_ROOT) == [], line
+
+
+def test_canary_cli_guard_checks_a_synopsis() -> None:
+    """A placeholder hides nothing else on its line, and only a whole word is one."""
+    for line in ("prosedag <doc> [--confg PATH] <command>", "prosedag <doc> [--json] <command>",
+                 "prosedag <doc> [--config PATH] no_such", "prosedag <doc> <verb>", "prosedag <doc> check [--no-such]",
+                 "prosedag <doc> <command> --json", "prosedag <doc> [--config PATH <command>", "prosedag <doc> [check]",
+                 # no placeholder: brackets and redirections are read as the shell reads them
+                 "prosedag samples/argument.md [--config PATH] check",
+                 "prosedag samples/argument.md check<in>", "prosedag samples/argument.md check < in >"):
+        assert _fails(f"```bash\n{line}\n```\n"), line
+    for tail in ("<in >out", "<in>out"):
+        assert not _fails(f"```bash\nprosedag samples/argument.md check {tail}\n```\n"), tail
 
 
 def test_canary_cli_guard_reports_an_unbalanced_quote() -> None:

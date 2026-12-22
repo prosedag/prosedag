@@ -38,6 +38,7 @@ _SCAN_GLOBS = (
     "tests/**/*.py",
     "tests/**/*.md",
     "docs/**/*.md",
+    "skills/**/*.md",
     "README.md",
     "scripts/build_amalgam.py",
 )
@@ -101,6 +102,7 @@ _REGISTRY = {slug: ordinal for ordinal, slug in _DEFS}
 def test_discovery_is_non_empty() -> None:
     assert len(_FILES) >= 20, f"only {len(_FILES)} files scanned"
     assert _SPEC in _FILES
+    assert _REPO_ROOT / "skills" / "prosedag" / "SKILL.md" in _FILES
 
 
 def test_registry_is_well_formed() -> None:
