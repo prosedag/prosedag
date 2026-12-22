@@ -117,10 +117,19 @@ class GraphIR:
 
     @classmethod
     def from_json(cls, text: str) -> GraphIR:
+        """Read a GraphIR from *text*, the JSON that to_json writes.
+
+        Raises ValueError for text that is not a JSON object, or for missing or malformed
+        nodes, edges, cross_edges or aliases (R7 [boundary-validation]). Other values are
+        not checked; a malformed one may raise another exception. A --parser graph whose
+        IDs, relations or aliases are of another type may not load back.
+        """
         d = json.loads(text)
-        raw_nodes = d["nodes"]
-        # to_json() always writes nodes as a sorted list; dict branch is defensive only
-        nodes = set(raw_nodes) if isinstance(raw_nodes, list) else set(raw_nodes.keys())
+        reason = _json_shape_error(d)
+        if reason is not None:
+            raise ValueError(f"invalid GraphIR JSON: {reason}")
+        # to_json() always writes nodes as a sorted list; an object is read by its keys
+        nodes = set(d["nodes"])
         _node_fields = {f for f in NodeAttr.__dataclass_fields__}
         return cls(
             nodes=nodes,
@@ -151,6 +160,35 @@ def _edges_shape_error(name: str, edges: object) -> str | None:
         except TypeError:
             return f"'{name}[{i}]' has a relation that is not hashable"
     return None
+
+
+def _json_shape_error(d: Any) -> str | None:
+    """Why *d*, a parsed JSON value, is not one GraphIR.from_json reads, or None.
+    Checked before any conversion: tuple("xyz") would make a string a valid edge."""
+    if not isinstance(d, dict):
+        return "the top-level value is not an object"
+    for name in ("nodes", "edges"):
+        if name not in d:
+            return f"it has no '{name}'"
+    if not isinstance(d["nodes"], (list, dict)):
+        return "'nodes' is not a list"
+    if not all(isinstance(n, str) for n in d["nodes"]):
+        return "'nodes' holds a node ID that is not a string"
+    for name in ("edges", "cross_edges"):
+        edges = d.get(name, [])
+        if not isinstance(edges, list):
+            return f"'{name}' is not a list"
+        for i, e in enumerate(edges):
+            if not _is_str_list(e) or len(e) != 3:
+                return f"'{name}[{i}]' is not a list of three strings"
+    for nid, attr in d.get("attrs", {}).items():
+        if not _is_str_list(attr.get("aliases", [])):
+            return f"the 'aliases' of node {nid!r} is not a list of strings"
+    return None
+
+
+def _is_str_list(value: object) -> bool:
+    return isinstance(value, list) and all(isinstance(v, str) for v in value)
 
 
 def _ir_shape_error(ir: object) -> str | None:
