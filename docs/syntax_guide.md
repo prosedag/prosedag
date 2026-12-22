@@ -84,6 +84,8 @@ The colon may sit inside the bold span or directly after it. Both forms are acce
 - `**Decision (Auth):** Body`
 - `**Decision (Auth)**: Body`
 
+Nothing else may stand in the colon's place: `**Decision (Auth).**` declares no node, and `lint` reports `W_MISSING_COLON`, as for a span with no colon. The space before the topic is required too: `lint` reports `**Decision(Auth):**` as `W_MALFORMED_HEADER`.
+
 ### Rule 4: Containment: Nesting, and the Blocks After a Declaration Paragraph
 
 A node that another node contains gets a containment edge from it. The relation comes from `containment_defaults` for the parent and child types. Besides a typed heading's section (Rule 6), two rules give containment:

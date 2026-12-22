@@ -2,10 +2,12 @@
 
 Implements advisory validation rules:
 - S4 [header-grammar]: W_SUSPECTED_TYPO (Levenshtein distance <= 2 on Strong headers)
-- S4 [header-grammar]: W_MISSING_COLON (Declaration header missing terminal colon)
-- S4 [header-grammar]: W_MALFORMED_HEADER (configured type and colon, but the topic is
-  unbalanced, blank or several parenthesised groups, or an alias tag breaks the
-  Alias grammar, so no node is declared)
+- S4 [header-grammar]: W_MISSING_COLON (Declaration header missing terminal colon,
+  also with one other punctuation mark in its place)
+- S4 [header-grammar]: W_MALFORMED_HEADER (configured type and colon, but the space
+  before the topic is missing, the topic is unbalanced, blank or several
+  parenthesised groups, or an alias tag breaks the Alias grammar, so no node is
+  declared)
 - S6 [citation-grammar]: W_UNSPACED_ARROW (Citation arrow missing whitespace before target)
 - S6 [citation-grammar]: W_MALFORMED_CITATION (reports a list item of a citation that is not a target,
   an unclosed citation and a malformed F8 [ref-citation] reference citation)
@@ -59,6 +61,7 @@ from markdown_it.token import Token
 from prosedag.ir import _one_line
 from prosedag.parsers.markdown_parser import (
     _NODE_HEADER_PREFIX_RE,
+    _UNSPACED_HEADER_PREFIX_RE,
     CROSS_EDGE_LINE_RE,
     CROSS_EDGE_RE,
     META_LINE_RE,
@@ -132,6 +135,9 @@ _MISSING_ERRNOS = frozenset(
 
 # The Alias grammar (S4 [header-grammar]) as a message states it.
 _ALIAS_RULE = "'@' followed by letters, digits, '_', '.', ':' or '-'"
+# What may stand where a header's terminal colon belongs, the fullwidth colon and
+# semicolon included.
+_STRAY_PUNCTUATION = (".", ",", ";", "!", "?", "\uff1a", "\uff1b")
 
 # The patterns of the metadata `kind`s that are not any string (S19 [metadata-policy] item 3),
 # matched on the whole value, ASCII only.
@@ -142,6 +148,13 @@ _KIND_RES = {
     "date": re.compile(r"([0-9]{4})-([0-9]{2})-([0-9]{2})"),
 }
 
+# The source of a 'Type [Q](topic)' span, alias tags after it, whose '[Q](topic)' is a
+# link. A '/', '.', '#', '<' or quote in the parentheses makes it a real link (a URL, a
+# file, an anchor, a title), not a topic.
+_LINKED_QUALIFIER_RE = re.compile(
+    r"[A-Z][a-zA-Z0-9_-]*[ \t]+\[[^\[\]]+\]"
+    r"\((?:[^/.#<\"'()\[\]]|\([^/.#<\"'()\[\]]*\))+\)(?:[ \t]*\[[^\[\]]*\])*"
+)
 # A header topic's ')' and then, past spaces or tabs, a '[': where the topic ends
 # when the brackets after it are no run of alias tags.
 _TOPIC_THEN_BRACKET_RE = re.compile(r"\)[ \t]*\[")
@@ -679,7 +692,7 @@ def _emphasis_header_warnings(
 
 
 def _header_and_alias_rule(
-    span: str,
+    span: str, unspaced: bool = False
 ) -> tuple[tuple[str, str | None, str, list[str]] | None, str | None]:
     """A Strong span's header shape, and the alias rule it breaks, if any.
 
@@ -687,16 +700,16 @@ def _header_and_alias_rule(
     '[REQ]' and '[@REQ#3]' are broken ones, and so are brackets that are no run of
     tags ('[@a[b]]', '[@ok][@b]', '(A)[@a]', '[@a] x'): there the topic ends
     at the first ')' a '[' follows. A broken alias hides no other header warning,
-    so the shape is returned with it.
+    so the shape is returned with it. unspaced is header_shape's.
     """
-    header = header_shape(span)
+    header = header_shape(span, unspaced=unspaced)
     if header:
         return header, None
-    header = header_shape(span, any_alias=True)
+    header = header_shape(span, any_alias=True, unspaced=unspaced)
     if header:
         bad = next(a for a in header[3] if not alias_is_well_formed(a))
         return header, f"its alias tag '[{bad}]' must be {_ALIAS_RULE}"
-    pm = _NODE_HEADER_PREFIX_RE.match(span)
+    pm = (_UNSPACED_HEADER_PREFIX_RE if unspaced else _NODE_HEADER_PREFIX_RE).match(span)
     tags = _TOPIC_THEN_BRACKET_RE.search(span, pm.end()) if pm else None
     if pm is None or tags is None:
         return None, None
@@ -728,6 +741,40 @@ def _topic_is_groups(topic: str) -> bool:
             depth -= 1
             low = min(low, depth)
     return depth == 0 and low == -1
+
+
+def _linked_qualifier_source(children: list[Token], open_idx: int, content: str) -> str | None:
+    """The source of the span opened at children[open_idx], colon dropped, if it is
+    '**Type [Q](topic):**': CommonMark reads '[Q](topic)' as a link, so the token text
+    loses the brackets. None for a link that stands elsewhere or leads somewhere
+    (_LINKED_QUALIFIER_RE).
+    """
+    close_idx = span_close_index(children, open_idx)
+    if close_idx >= len(children):
+        return None
+    start = children[open_idx].meta["pos"] + 1
+    source = _BREAK_RE.sub(_break_as_space, content[start : children[close_idx].meta["pos"]])
+    source = source.strip().removesuffix(":").strip()
+    return source if _LINKED_QUALIFIER_RE.fullmatch(source) else None
+
+
+def _stray_punctuation_message(
+    written: str, stray: str, type_name: str, raw_topic: str, types: set[str]
+) -> str:
+    """The W_MISSING_COLON message of a header with one punctuation mark where the colon
+    belongs, naming the mark and whatever else keeps the header from declaring a node.
+    """
+    if stray == "\uff1a":
+        fix = f"'{stray}' is a fullwidth colon: write ':' instead"
+    else:
+        fix = f"write ':' instead of the '{stray}' after the topic"
+    message = f"Missing terminal colon in '{written}': {fix}."
+    if type_name not in types:
+        near = min((_levenshtein(type_name, t), t) for t in types)[1]
+        message += f" '{type_name}' is not a configured type: did you mean '{near}'?"
+    if not topic_is_well_formed(raw_topic):
+        message += f" The topic must also {_topic_rule(raw_topic)}."
+    return message
 
 
 def _span_payload(children: list[Token], open_idx: int) -> tuple[str, bool]:
@@ -1290,6 +1337,16 @@ def _strong_header_warnings(
     # The header's shape, whatever its topic and alias tags hold: a malformed topic
     # or alias tag hides no warning.
     header, alias_rule = _header_and_alias_rule(raw_span)
+    # Two near misses of that shape: no space before the topic of a header with a
+    # colon (without one, 'Type(x)' reads as a function call), and one other
+    # punctuation mark where the colon belongs.
+    unspaced, stray = False, ""
+    if not header and has_colon:
+        source = _linked_qualifier_source(children, first_idx, tok.content) or raw_span
+        header, alias_rule = _header_and_alias_rule(source, unspaced=True)
+        unspaced = header is not None
+    elif not header and raw_span.endswith(_STRAY_PUNCTUATION):
+        header, stray = header_shape(raw_span[:-1]), raw_span[-1]
     if not header:
         return []
 
@@ -1303,13 +1360,16 @@ def _strong_header_warnings(
             or any(_levenshtein(type_name, t) <= 2 for t in types)
         )
         if is_candidate:
+            message = (
+                f"Missing terminal colon after '{written}'. "
+                "Node declarations must terminate with a colon."
+            )
+            if stray:
+                message = _stray_punctuation_message(written, stray, type_name, raw_topic, types)
             return [
                 LintWarning(
                     code="W_MISSING_COLON",
-                    message=(
-                        f"Missing terminal colon after '{written}'. "
-                        "Node declarations must terminate with a colon."
-                    ),
+                    message=message,
                     line=line,
                     file=file_path,
                 )
@@ -1322,12 +1382,13 @@ def _strong_header_warnings(
         # match in iteration order would depend on the hash seed.
         near = sorted((_levenshtein(type_name, t), t) for t in types)
         if near and near[0][0] <= 2:
+            space = " The topic needs a space before its '(' too." if unspaced else ""
             return [
                 LintWarning(
                     code="W_SUSPECTED_TYPO",
                     message=(
                         f"'{written}' is not a configured type. "
-                        f"Did you mean '{near[0][1]}'?"
+                        f"Did you mean '{near[0][1]}'?{space}"
                     ),
                     line=line,
                     file=file_path,
@@ -1337,11 +1398,14 @@ def _strong_header_warnings(
 
     warnings: list[LintWarning] = []
 
-    # W_MALFORMED_HEADER: a configured type and a colon, but an alias tag breaks
-    # the Alias grammar or the topic is not a TopicName, so the parser declares no
-    # node (S4 [header-grammar]).
+    # W_MALFORMED_HEADER: a configured type and a colon, but the space before the
+    # topic is missing, an alias tag breaks the Alias grammar or the topic is not a
+    # TopicName, so the parser declares no node (S4 [header-grammar]).
+    rules = ["it needs a space before the '(' of its topic"] if unspaced else []
     if alias_rule or not topic_is_well_formed(raw_topic):
-        rule = alias_rule or f"its topic must {_topic_rule(raw_topic)}"
+        rules.append(alias_rule or f"its topic must {_topic_rule(raw_topic)}")
+    if rules:
+        rule = "; ".join(rules)
         warnings.append(
             LintWarning(
                 code="W_MALFORMED_HEADER",

@@ -808,3 +808,142 @@ The same qualified form in a list item is prose and lints nothing (S5 [compiler-
   "nodes": {}
 }
 ```
+
+One other punctuation mark in the colon's place, inside the span, declares no node and lints `W_MISSING_COLON`: `.`, `,`, `;`, `!`, `?`, and the fullwidth `：` and `；` (S5 [compiler-linter-split]).
+
+```markdown
+**Claim (A).** x.
+
+**Claim (B),** x.
+
+**Claim (C);** x.
+
+**Claim (D)!** x.
+
+**Claim (E)?** x.
+
+**Claim (F)：** x.
+
+**Claim (G)；** x.
+```
+
+```json expected
+{
+  "nodes": {},
+  "lint": ["W_MISSING_COLON", "W_MISSING_COLON", "W_MISSING_COLON", "W_MISSING_COLON", "W_MISSING_COLON", "W_MISSING_COLON", "W_MISSING_COLON"]
+}
+```
+
+The same for a type within Levenshtein 2 of a configured type (S5 [compiler-linter-split]).
+
+```markdown
+**Claimm (A).** a.
+```
+
+```json expected
+{
+  "nodes": {},
+  "lint": ["W_MISSING_COLON"]
+}
+```
+
+More than one punctuation character in the colon's place is prose with no warning (S5 [compiler-linter-split]).
+
+```markdown
+**Claim (A)...** a.
+```
+
+```json expected
+{
+  "nodes": {}
+}
+```
+
+Punctuation in the colon's place, followed by the colon, gets no header warning (S5 [compiler-linter-split]).
+
+```markdown
+**Claim (A).**: a.
+```
+
+```json expected
+{
+  "nodes": {}
+}
+```
+
+A span with punctuation after the topic, of a type far from every configured one, is prose (S5 [compiler-linter-split]).
+
+```markdown
+**Note (see below).** a.
+```
+
+```json expected
+{
+  "nodes": {}
+}
+```
+
+A header with a colon and no space before its topic declares no node and lints `W_MALFORMED_HEADER` (S5 [compiler-linter-split]).
+
+```markdown
+**Claim(A):** a.
+```
+
+```json expected
+{
+  "nodes": {},
+  "lint": ["W_MALFORMED_HEADER"]
+}
+```
+
+Without the space, a typo of a configured type lints `W_SUSPECTED_TYPO`, as with it (S5 [compiler-linter-split]).
+
+```markdown
+**Claimm(A):** a.
+```
+
+```json expected
+{
+  "nodes": {},
+  "lint": ["W_SUSPECTED_TYPO"]
+}
+```
+
+A qualifier written against its topic is a CommonMark link; the header declares no node and lints `W_MALFORMED_HEADER` (S5 [compiler-linter-split]).
+
+```markdown
+**Claim [Formal](A):** a.
+```
+
+```json expected
+{
+  "nodes": {},
+  "lint": ["W_MALFORMED_HEADER"]
+}
+```
+
+A link that leads somewhere, or that stands after the topic, is no qualifier and topic: the span is prose with no warning (S5 [compiler-linter-split]).
+
+```markdown
+**Claim [the RFC](https://example.org):** a.
+
+**Claim (A) [docs](u):** b.
+```
+
+```json expected
+{
+  "nodes": {}
+}
+```
+
+Without the space and the colon, the span reads as a function call and gets no warning (S5 [compiler-linter-split]).
+
+```markdown
+**Claim(A)** a.
+```
+
+```json expected
+{
+  "nodes": {}
+}
+```

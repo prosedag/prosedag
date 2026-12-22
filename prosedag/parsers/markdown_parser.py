@@ -730,11 +730,14 @@ class _ScopeStack:
 # AST Extraction Grammars (S4 [header-grammar], S6 [citation-grammar], S7 [edge-block-grammar])
 # ---------------------------------------------------------------------------
 
-_NODE_HEADER_PREFIX_RE = re.compile(
+_HEADER_TYPE = (
     r"^([A-Z][a-zA-Z0-9_-]*)"  # TypeName (S4 [header-grammar]): one letter is enough
     r"(?:[ \t]+\[([A-Za-z0-9_-]+(?:[ \t]+[A-Za-z0-9_-]+)*)\])?"
-    r"[ \t]+\("
 )
+_NODE_HEADER_PREFIX_RE = re.compile(_HEADER_TYPE + r"[ \t]+\(")
+# The same without the space the grammar needs before the topic: no declaration,
+# read only by the linter, to report it.
+_UNSPACED_HEADER_PREFIX_RE = re.compile(_HEADER_TYPE + r"[ \t]*\(")
 _ALIAS_RE = re.compile(r"@[A-Za-z0-9_.:-]+")
 # A citation's opener: an arrow, '[->' or '[→', or the keyword '[ref:' (S6 [citation-grammar]).
 _CITATION_OPEN_RE = re.compile(r"\[(?:->|→|ref:)")
@@ -1126,7 +1129,7 @@ _ALIAS_TAG_RE = re.compile(r"\[([^\[\]]*)\]")
 
 
 def header_shape(
-    text: str, any_alias: bool = False
+    text: str, any_alias: bool = False, unspaced: bool = False
 ) -> tuple[str, str | None, str, list[str]] | None:
     """(type, qualifier, raw topic, aliases) of a header shaped 'Type [Q] (...) [@A]', any topic.
 
@@ -1137,8 +1140,10 @@ def header_shape(
     With any_alias, the tags after the topic need not be Aliases ('[@REQ#3]',
     '[REQ]'): the linter reads them so to report a broken one;
     alias_is_well_formed() decides. The aliases are the tags' contents.
+    With unspaced, the space before the topic may be missing ('Type(...)'), which
+    declares nothing: the linter reads it so to report it.
     """
-    pm = _NODE_HEADER_PREFIX_RE.match(text)
+    pm = (_UNSPACED_HEADER_PREFIX_RE if unspaced else _NODE_HEADER_PREFIX_RE).match(text)
     if not pm:
         return None
     rest = text[pm.end() :]
