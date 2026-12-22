@@ -2798,6 +2798,18 @@ def _item(u: str, first: int, named: str) -> str:
             8,
             _item("---", 7, "'@claim:c' (line 5)"),
         ),
+        # The item's node keeps its declaration's line, not the marker's: a bare
+        # marker, and a typed heading reached past a fence.
+        (
+            "-\n  **Claim (B):** b.\n\n  Notes\n  ---\n",
+            5,
+            _item("---", 4, "'@claim:b' (line 2)"),
+        ),
+        (
+            "- ```\n  x\n  ```\n\n  ## **Claim (B):** b.\n\n  Notes\n  ---\n",
+            8,
+            _item("---", 7, "'@claim:b' (line 5)"),
+        ),
         # In an invalid document that declares an ID twice, the frame's own line.
         (
             "**Claim (A):** a.\n\n**Claim (A):** again.\n\nNotes\n---\n",

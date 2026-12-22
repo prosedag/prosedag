@@ -86,7 +86,7 @@ A node that another node contains gets a containment edge from it. The relation 
   - a typed citation in that prose has the declaration as its source;
   - a declared item in a later blockquote (`> - **Claim (Audit Log):** ...`) is its child too.
 
-  Items nested inside those items stay with their own item. A declaration in a list item does not end the paragraph's reach; inside the item, a declaration paragraph contains the list nested after it, up to the end of the item or a thematic break in it.
+  Items nested inside those items stay with their own item. A declaration in a list item does not end the paragraph's reach; inside the item, a later declaration paragraph contains the list nested after it, up to the next declaration in the item, a thematic break in it or its end. A break does not end the reach of the item's own declaration.
 
   To end the reach without a heading, put a thematic break after the content: write `---` on its own line, with a blank line above it. Right under the declaration line, with no blank line, `---` is a setext underline instead: it makes the declaration a level-2 heading, whose section holds what follows. `lint` reports that as `W_SETEXT_DECLARATION`. Right under a line of untyped text, `---` makes that text an untyped level-2 heading: it ends the lead, and also the section of a typed `##` (or deeper) heading above it; indented to a list item's text, it hides every lead and list item's node open before it, but not a typed heading outside the list, until the item ends. `lint` reports such a heading as `W_SETEXT_HEADING` when it ends something. Inside a list item, a `---` that is not indented to the item's text is a thematic break that ends the list, not a heading.
 

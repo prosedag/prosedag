@@ -496,7 +496,7 @@ In a blockquote paragraph, a lazy `[edge:` line after a valid edge line gives no
 }
 ```
 
-A lazy `[edge:` line in a blockquote inside a list item gives no edge and lints `W_MALFORMED_EDGE`, and the node declared in that blockquote has no edge, so `check` reports it as an orphan (S7 [edge-block-grammar]; S8 [scope-stack]).
+A lazy `[edge:` line in a blockquote inside a list item gives no edge and lints `W_MALFORMED_EDGE`, and the node declared in that blockquote has no edge, so `check` reports it as an orphan (S7 [edge-block-grammar]; S8 [scope-stack], list-item rule 2: the blockquote opens the item, so the node is the item's own).
 
 ```markdown
 - > **Claim (G):** g.
