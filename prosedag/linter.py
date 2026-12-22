@@ -1233,7 +1233,8 @@ _ATX_DECLARATION_OPENER_RE = re.compile(r"#{1,6}[ \t]")
 _QUOTE_RUN_RE = re.compile(r"[ \t]*(?:>[ \t]*)*")
 # A list marker as CommonMark reads one: a space, a tab or the line's end after it.
 _LIST_MARKER_RE = re.compile(r"(?:[-+*]|[0-9]{1,9}[.)])(?=[ \t]|$)")
-# A blank line for S20: spaces, tabs and '>' markers only.
+# A line that may be blank for S20: spaces, tabs and '>' only. _guard_blank_rows
+# decides.
 _GUARD_BLANK_RE = re.compile(r"[ \t>]*")
 # The tokens of the blocks a line can start (item 2); 'definition' is a link
 # reference definition (_lint_md).
@@ -1331,8 +1332,44 @@ def _container_marks(line: str) -> list[_Mark]:
         i, col = m.end(), col + width
 
 
+def _guard_blank_rows(tokens: list[Token], src_lines: list[str]) -> list[bool]:
+    """Whether each source line (from 0) is blank for S20 [indentation-guards].
+
+    *Columns and indentation*: only spaces, tabs and '>' markers, each '>' a
+    container marker of a blockquote open on the line before. So a line is not
+    blank when a blockquote opens on it, or when it holds more '>' than the
+    blockquotes that hold it: the others are content, in code, an HTML block or a
+    paragraph's text.
+    """
+    n = len(src_lines)
+    depth = [0] * (n + 1)  # blockquotes that hold each line, as differences
+    opens: set[int] = set()
+    for tok in tokens:
+        if tok.type != "blockquote_open" or not tok.map:
+            continue
+        first, end = tok.map[0], min(tok.map[1], n)
+        opens.add(first)
+        if first < end:
+            depth[first] += 1
+            depth[end] -= 1
+    blank: list[bool] = []
+    held = 0
+    for row, line in enumerate(src_lines):
+        held += depth[row]
+        blank.append(
+            _GUARD_BLANK_RE.fullmatch(line) is not None
+            and (">" not in line or (row not in opens and line.count(">") == held))
+        )
+    return blank
+
+
 def _list_item(
-    tok: Token, nth: int, src_lines: list[str], quotes: tuple[int, ...], parent: int
+    tok: Token,
+    nth: int,
+    src_lines: list[str],
+    blank: list[bool],
+    quotes: tuple[int, ...],
+    parent: int,
 ) -> _ListItem:
     """The _ListItem of a list_item_open token, the nth item that starts on its line.
 
@@ -1350,11 +1387,7 @@ def _list_item(
     base = next((mark.content for mark in reversed(marks[:k]) if mark.quote), 0)
     mark = marks[k]
     # An empty item: only its marker, and a blank next line, where it ends.
-    empty = (
-        mark.alone
-        and first + 1 < len(src_lines)
-        and _GUARD_BLANK_RE.fullmatch(src_lines[first + 1]) is not None
-    )
+    empty = mark.alone and first + 1 < len(blank) and blank[first + 1]
     return _ListItem(
         first, end, mark.col - base, mark.content - base, empty, quotes, parent
     )
@@ -1544,14 +1577,16 @@ def _misaligned_warnings(
     items: list[_ListItem],
     starts: dict[int, tuple[int, ...]],
     src_lines: list[str],
+    blank: list[bool],
     file_path: str,
 ) -> list[LintWarning]:
     """W_MISALIGNED_INDENT at each line that starts a block (S20 [indentation-guards] item 2).
 
-    starts maps each such line (from 0) to the blockquotes that hold it. The items
-    that hold the last non-blank line before it are the innermost one's chain of
-    parents; those that do not hold the line come first in it. At most one warning a
-    line: the innermost item that meets the rule.
+    starts maps each such line (from 0) to the blockquotes that hold it; blank says
+    which lines are blank (_guard_blank_rows). The items that hold the last non-blank
+    line before it are the innermost one's chain of parents; those that do not hold
+    the line come first in it. At most one warning a line: the innermost item that
+    meets the rule.
     """
     inner = [-1] * len(src_lines)
     for i, item in enumerate(items):  # an item comes before the items in it
@@ -1559,10 +1594,10 @@ def _misaligned_warnings(
             inner[row] = i
     warnings: list[LintWarning] = []
     for row in sorted(starts):
-        if _GUARD_BLANK_RE.fullmatch(src_lines[row]) is not None:
-            continue  # a blank line starts no block, also one that opens a blockquote
+        if blank[row]:
+            continue  # a blank line starts no block; a '>' that opens a blockquote does
         prev = row - 1
-        while prev >= 0 and _GUARD_BLANK_RE.fullmatch(src_lines[prev]) is not None:
+        while prev >= 0 and blank[prev]:
             prev -= 1
         i = inner[prev] if prev >= 0 else -1
         while i >= 0:
@@ -1589,11 +1624,14 @@ def _misaligned_warnings(
 
 def _misaligned_message(x: int, item: _ListItem) -> str:
     if item.empty:
+        # Below C, removing the blank lines alone leaves the block outside the item.
+        fix = "" if x >= item.content else f" and indent it {_columns(item.content)}"
         return (
             f"indented {_columns(x)}, past the marker ({item.marker}) of the list item "
             f"on line {item.first + 1}, which holds only its marker and ends at the blank "
             "line after it, so this block is not in that item. Remove the blank lines "
-            f"between them to put it in the item, or indent it {item.marker} to end the item."
+            f"between them{fix} to put it in the item, or indent it {item.marker} to end "
+            "the item."
         )
     return (
         f"indented {_columns(x)}, between the marker ({item.marker}) and the content "
@@ -1622,6 +1660,7 @@ def _indentation_guard_warnings(
     items: list[_ListItem] = []
     items_on_line: dict[int, int] = {}
     starts: dict[int, tuple[int, ...]] = {}
+    blank = _guard_blank_rows(tokens, src_lines)
     for idx, tok in enumerate(tokens):
         if tok.map and tok.type in _BLOCK_START_TOKENS:
             starts.setdefault(tok.map[0], tuple(quotes))
@@ -1634,7 +1673,7 @@ def _indentation_guard_warnings(
             items_on_line[tok.map[0]] = nth + 1
             parent = open_items[-1] if open_items else -1
             open_items.append(len(items))
-            items.append(_list_item(tok, nth, src_lines, tuple(quotes), parent))
+            items.append(_list_item(tok, nth, src_lines, blank, tuple(quotes), parent))
         elif tok.type == "list_item_close" and open_items:
             open_items.pop()
         elif tok.type == "code_block":
@@ -1651,7 +1690,10 @@ def _indentation_guard_warnings(
                         tok, (opener.map or [0])[0], len(quotes), types, env, file_path
                     )
                 )
-    found.extend((w.line, 0, w) for w in _misaligned_warnings(items, starts, src_lines, file_path))
+    found.extend(
+        (w.line, 0, w)
+        for w in _misaligned_warnings(items, starts, src_lines, blank, file_path)
+    )
     found.sort(key=lambda entry: (entry[0], entry[1]))
     return [w for _, _, w in found]
 

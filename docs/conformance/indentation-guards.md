@@ -2,7 +2,7 @@
 
 Conformance examples for S20 [`indentation-guards`] in the [ProseDAG specification](../specification.md). The spec shows one case of each warning, `indentation-guards-1` to `indentation-guards-3`; this file holds the others, from `indentation-guards-4`. Each example is an input, an optional config and the output a conforming implementation produces; [README.md](README.md) explains the format.
 
-The examples cover the perturbations of the containment evaluation that each warning is for: a list item indented four columns right after a paragraph line (`W_CONTINUATION_HEADER`), a tab after a list marker, a wider ordered marker and a sibling indented two columns (`W_MISALIGNED_INDENT`), and an item indented four columns after a blank line (`W_INDENTED_CODE_HEADER`). The last three sections, from `indentation-guards-28`, cover headings on continuation lines, the column frame in blockquotes, nested and empty items, and headings, typed citations, F6 and F7 lines in indented code. The negatives show what draws none of them. Where an input holds a tab, the line above the example says so.
+The examples cover the perturbations of the containment evaluation that each warning is for: a list item indented four columns right after a paragraph line (`W_CONTINUATION_HEADER`), a tab after a list marker, a wider ordered marker and a sibling indented two columns (`W_MISALIGNED_INDENT`), and an item indented four columns after a blank line (`W_INDENTED_CODE_HEADER`). The next three sections, from `indentation-guards-28`, cover headings on continuation lines, the column frame in blockquotes, nested and empty items, and headings, typed citations, F6 and F7 lines in indented code. The last, from `indentation-guards-51`, covers the empty item's advice and lines of only `>`. The negatives show what draws none of them. Where an input holds a tab, the line above the example says so.
 
 ## `W_CONTINUATION_HEADER`
 
@@ -953,5 +953,115 @@ See [-> @claim:a (supports)].
     "@claim:a": {"type": "Claim", "topic": "A", "line": 1}
   },
   "check": ["E_ORPHAN_NODE"]
+}
+```
+
+## `W_MISALIGNED_INDENT`: the empty item's advice and lines of only `>`
+
+Tests an empty item and a block indented less than C: line 1 holds only `1.` and line 2 is blank, so the item ends there (M 0, C 3), and line 3, indented 2 columns, is past the marker. Removing the blank line would not put it in the item, as 2 is less than C, so the message advises removing the blank lines and indenting it 3 columns. The claim follows the list at the top level (S20 [indentation-guards], *Columns and indentation*, the empty item, item 2).
+
+```markdown
+1.
+
+  **Claim (B):** b.
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:b": {"type": "Claim", "topic": "B", "line": 3}
+  },
+  "check": ["E_ORPHAN_NODE"],
+  "lint": ["W_MISALIGNED_INDENT"]
+}
+```
+
+Tests the same empty item and a block indented C columns: line 3, indented 3 columns, is not in the item either, and removing the blank line puts it in the item, so the message advises only that (S20 [indentation-guards], *Columns and indentation*, the empty item, item 2).
+
+```markdown
+1.
+
+   **Claim (B):** b.
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:b": {"type": "Claim", "topic": "B", "line": 3}
+  },
+  "check": ["E_ORPHAN_NODE"],
+  "lint": ["W_MISALIGNED_INDENT"]
+}
+```
+
+Negative: line 2 holds only `>`, and no blockquote is open on line 1, so the `>` opens one: line 2 is not blank, and its blockquote, at column 0, ends the item. The last non-blank line before line 3 is line 2, which the item does not hold, so line 3, indented 1 column, draws nothing. The claim follows the empty blockquote at the top level (S20 [indentation-guards], *Columns and indentation*, a blank line, item 2).
+
+```markdown
+- **Decision (D):** d.
+>
+ **Claim (C):** c.
+```
+
+```json expected
+{
+  "nodes": {
+    "@decision:d": {"type": "Decision", "topic": "D", "line": 1},
+    "@claim:c": {"type": "Claim", "topic": "C", "line": 3}
+  },
+  "check": ["E_ORPHAN_NODE", "E_ORPHAN_NODE"]
+}
+```
+
+Negative: the same with line 3 indented 2 columns, the item's C: the blockquote on line 2 has ended the item, so line 3 is not in it, and no advice would put it there; it draws nothing (S20 [indentation-guards], *Columns and indentation*, a blank line, item 2).
+
+```markdown
+- **Decision (D):** d.
+>
+  **Claim (C):** c.
+```
+
+```json expected
+{
+  "nodes": {
+    "@decision:d": {"type": "Decision", "topic": "D", "line": 1},
+    "@claim:c": {"type": "Claim", "topic": "C", "line": 3}
+  },
+  "check": ["E_ORPHAN_NODE", "E_ORPHAN_NODE"]
+}
+```
+
+Tests a line of only `>` in a blockquote open on the line before: the `>` continues it, so line 2 is a blank line of the blockquote. The item (M 0, C 2 in the blockquote) holds line 1, the last non-blank line before line 3, and line 3 is indented 1 column in the blockquote, between them. The claim's paragraph is in the blockquote after the list, with no parent (S20 [indentation-guards], *Columns and indentation*, a blank line, item 2).
+
+```markdown
+> - **Decision (D):** d.
+>
+>  **Claim (C):** c.
+```
+
+```json expected
+{
+  "nodes": {
+    "@decision:d": {"type": "Decision", "topic": "D", "line": 1},
+    "@claim:c": {"type": "Claim", "topic": "C", "line": 3}
+  },
+  "check": ["E_ORPHAN_NODE", "E_ORPHAN_NODE"],
+  "lint": ["W_MISALIGNED_INDENT"]
+}
+```
+
+Tests a line of only `>` that opens a blockquote under an item: no blockquote is open on line 1, so the `>` on line 2 opens one, and the line is not blank but starts a block. Indented 1 column, it is between the item's marker (0) and content (2), so the blockquote is not in the item: it ends the list and follows it (S20 [indentation-guards], *Columns and indentation*, a blank line, item 2).
+
+```markdown
+- **Decision (D):** d.
+ >
+```
+
+```json expected
+{
+  "nodes": {
+    "@decision:d": {"type": "Decision", "topic": "D", "line": 1}
+  },
+  "check": ["E_ORPHAN_NODE"],
+  "lint": ["W_MISALIGNED_INDENT"]
 }
 ```
