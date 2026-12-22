@@ -29,26 +29,6 @@ from prosedag.parsers.markdown_parser import load_config, parse
     strict=True,
     raises=AssertionError,
     reason=(
-        "markdown-it's maxNesting cap drops content from 10 nested list levels on, "
-        "from parse and lint, with no warning"
-    ),
-)
-def test_content_after_twelve_nested_list_levels_is_not_lost_silently(tmp_path: Path) -> None:
-    """A top-level declaration after 12 nested list levels is exported, or lint says
-    why it is not."""
-    text = "".join("  " * k + "- x\n" for k in range(12)) + "\n**Claim (Z):** z.\n"
-    doc = tmp_path / "deep.md"
-    doc.write_text(text, encoding="utf-8")
-    config = load_config()
-    exported = "@claim:z" in parse(str(doc), config).nodes
-    warned = bool(lint_text(text, config, file_path=str(doc)))
-    assert exported or warned
-
-
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason=(
         "after a tab in a blockquote three levels deep, markdown-it's columns differ "
         "from CommonMark's, so a block leaves its list item with no warning"
     ),

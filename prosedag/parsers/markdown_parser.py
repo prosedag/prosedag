@@ -30,7 +30,9 @@ from typing import Any, NamedTuple
 
 try:
     from markdown_it import MarkdownIt
+    from markdown_it.parser_block import ParserBlock
     from markdown_it.parser_inline import ParserInline
+    from markdown_it.rules_block import StateBlock
     from markdown_it.rules_inline import StateInline, autolink, backtick, image
     from markdown_it.token import Token
 except ImportError:
@@ -117,6 +119,10 @@ _BUNDLED_DEFAULTS: dict[str, Any] = {
 
 class ConfigError(ValueError):
     """A config is invalid, or an explicitly named config file is missing."""
+
+
+class NestingLimitError(ValueError):
+    """A document holds content nested too deeply to be read (S14 [immutable-syntax])."""
 
 
 def _is_qualifier_map(value: Any) -> bool:
@@ -1430,8 +1436,54 @@ def _keeping_source(
     return keeping
 
 
+# markdown-it's nesting limit, its option maxNesting (S14 [immutable-syntax]). A list and
+# its item are one level each, a blockquote one; the block parser does not read a
+# block inside this many. 100 is the value of markdown-it's default preset: the
+# commonmark preset has 20, and with no limit some hundreds of levels exhaust
+# Python's recursion limit.
+MAX_NESTING = 100
+
+# The env key under which _LimitedParserBlock keeps the lines it skips.
+_SKIPPED_ENV_KEY = "prosedag_skipped_lines"
+
+
+class _LimitedParserBlock(ParserBlock):
+    """ParserBlock that records in env the lines it skips at MAX_NESTING.
+
+    At the limit tokenize() drops, without a token, every line from the first
+    non-blank one of the container to the end of the range it was given. The test
+    here is the one tokenize() makes: a line that is blank or indented less than
+    the container's content is not in it, so nothing is lost.
+    """
+
+    def tokenize(self, state: StateBlock, start_line: int, end_line: int) -> None:
+        if state.level >= state.md.options.maxNesting:
+            line = state.skipEmptyLines(start_line)
+            if line < end_line and state.sCount[line] >= state.blkIndent:
+                state.env.setdefault(_SKIPPED_ENV_KEY, []).append(line)
+        super().tokenize(state, start_line, end_line)
+
+
+def commonmark_md(options: Mapping[str, Any] | None = None) -> MarkdownIt:
+    """A CommonMark parser with the nesting limit MAX_NESTING that records what it
+    skips (first_skipped_line). Every parser that reads a document is built here, so
+    the compiler and the linter read the same lines."""
+    md = MarkdownIt("commonmark", {**(options or {}), "maxNesting": MAX_NESTING})
+    block = _LimitedParserBlock()
+    block.ruler = md.block.ruler  # the preset's rules
+    md.block = block
+    return md
+
+
+def first_skipped_line(env: Mapping[str, Any]) -> int | None:
+    """The first line, from 1, that a commonmark_md() parse with *env* skipped at
+    the nesting limit; None when it read every line."""
+    skipped = env.get(_SKIPPED_ENV_KEY)
+    return min(skipped) + 1 if skipped else None
+
+
 def _prose_md() -> MarkdownIt:
-    md = MarkdownIt("commonmark").disable("text_join")
+    md = commonmark_md().disable("text_join")
     md.inline.ruler.at("image", _keeping_source(image, "image"))
     md.inline.ruler.at("backticks", _keeping_source(backtick, "code_inline"))
     md.inline.ruler.at("autolink", _keeping_source(autolink, "link_open"))
@@ -2128,9 +2180,16 @@ def _parse_text(text: str, doc_path: str, cfg: dict[str, Any]) -> GraphIR:
 
     raw_text = _frontmatter_blanked(text)
 
-    md = MarkdownIt("commonmark")
+    md = commonmark_md()
     md_env: dict = {}
     tokens = md.parse(raw_text, md_env)
+    skipped = first_skipped_line(md_env)
+    if skipped is not None:
+        raise NestingLimitError(
+            f"{doc_path}: line {skipped} is nested {MAX_NESTING} or more levels deep "
+            "(a list item counts 2, a blockquote 1), which is not read; "
+            "nest the lists or blockquotes less deeply"
+        )
 
     walker = _DocumentWalker(doc_path, tokens, md_env, raw_text, known_types, containment_rules)
     ir = walker.walk()
@@ -2148,7 +2207,7 @@ def lint_facts(text: str, config: str | dict | None = None) -> LintFacts:
     document that parse() would reject.
     """
     cfg = _config_in_use(config)
-    md = MarkdownIt("commonmark")
+    md = commonmark_md()
     md_env: dict = {}
     blanked = _frontmatter_blanked(text)
     tokens = md.parse(blanked, md_env)

@@ -49,7 +49,7 @@ _PACKAGE = _REPO_ROOT / "prosedag"
 
 # FR4 [invisible-breakage] reserves E_UNRESOLVED_TARGET (2026-10-18 note).
 RESERVED = frozenset({"E_UNRESOLVED_TARGET"})
-_CLI_FLAG_ONLY_CODES = frozenset(_UNNAMED_CODES) - RESERVED
+_CLI_ONLY_CODES = frozenset(_UNNAMED_CODES) - RESERVED
 
 _LITERAL_CODE = re.compile(r"[\"']([EWH]_[A-Z][A-Z0-9_]*)")
 _TABLE_ROW = re.compile(r"^\| `([EWH]_[A-Z0-9_]+)` \| (emitted|reserved)", re.MULTILINE)
@@ -160,9 +160,10 @@ _METADATA_CONFIG = {"graph_config.json": '{"metadata": {"Claim": {"due": {"kind"
 
 # Conformance examples (tests/meta/test_spec_conformance.py::test_spec_example) already
 # prove CLI reachability on both package and amalgam for every emitted code except the
-# CLI-flag-only codes listed in _CLI_FLAG_ONLY_CODES. Keep behavioural cases for those
-# flag-gated codes here so every emitted code remains proven reachable through the CLI.
+# codes the format cannot carry, listed in _CLI_ONLY_CODES. Keep behavioural cases for
+# those here so every emitted code remains proven reachable through the CLI.
 BEHAVIOURAL_CASES: dict[str, list[_Case]] = {
+    "E_NESTING_LIMIT": [_Case("lint", _doc(">" * 100 + " x\n"))],
     "E_UNKNOWN_QUALIFIER": [
         _Case(
             "check",
@@ -203,10 +204,10 @@ def _reported_codes(case: _Case, runner: str, tmp_path: Path) -> set[str]:
 
 
 def test_every_emitted_code_has_a_behavioural_case() -> None:
-    assert set(BEHAVIOURAL_CASES) == _CLI_FLAG_ONLY_CODES, (
-        f"CLI-flag-only codes without a case: {sorted(_CLI_FLAG_ONLY_CODES - set(BEHAVIOURAL_CASES))}; "
+    assert set(BEHAVIOURAL_CASES) == _CLI_ONLY_CODES, (
+        f"CLI-only codes without a case: {sorted(_CLI_ONLY_CODES - set(BEHAVIOURAL_CASES))}; "
         f"redundant cases already covered by spec conformance: "
-        f"{sorted(set(BEHAVIOURAL_CASES) - _CLI_FLAG_ONLY_CODES)}"
+        f"{sorted(set(BEHAVIOURAL_CASES) - _CLI_ONLY_CODES)}"
     )
 
 

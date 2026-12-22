@@ -27,6 +27,7 @@ Implements advisory validation rules:
   (a valid F7 line whose node already has its key)
 - S19 [metadata-policy]: W_UNKNOWN_METADATA_KEY (a key outside the node's schema),
   W_INVALID_METADATA_VALUE (a value its spec rejects)
+- S14 [immutable-syntax]: E_NESTING_LIMIT (content nested too deeply to be read)
 - S5 [compiler-linter-split]: W_EMPHASIS_HEADER (a declaration header in emphasis
   instead of Strong: single asterisks, single underscores or emphasis around Strong)
 - S20 [indentation-guards], from the token stream and the source lines, with no
@@ -65,6 +66,7 @@ from prosedag.parsers.markdown_parser import (
     _UNSPACED_HEADER_PREFIX_RE,
     CROSS_EDGE_LINE_RE,
     CROSS_EDGE_RE,
+    MAX_NESTING,
     META_LINE_RE,
     HeadingClosure,
     MetaSetting,
@@ -76,10 +78,12 @@ from prosedag.parsers.markdown_parser import (
     alias_is_well_formed,
     citation_clauses,
     citation_non_target_spans,
+    commonmark_md,
     cross_edge_matches,
     edge_block_inlines,
     edge_meta_inert_lines,
     extract_node_declaration,
+    first_skipped_line,
     header_shape,
     inline_prose_lines,
     inline_tokens,
@@ -185,7 +189,7 @@ def _lint_md() -> MarkdownIt:
     # inline_definitions: a link reference definition is a 'definition' token with
     # its lines, so the indentation guards see the block it starts (S20
     # [indentation-guards] item 2). No other check reads that token type.
-    md = MarkdownIt("commonmark", {"inline_definitions": True})
+    md = commonmark_md({"inline_definitions": True})
     md.inline.ruler.at("emphasis", _tagged_emphasis)
     return md
 
@@ -1027,12 +1031,34 @@ def lint_text(
     warnings = _merged_by_line(
         warnings, _indentation_guard_warnings(tokens, src_lines, md_env, types, file_path)
     )
+    warnings = _merged_by_line(warnings, _nesting_limit_errors(md_env, file_path))
 
     # Each warning on one line: a quote or suggestion holds a line break only as
     # written, an entity, not the character an entity or the source has.
     for w in warnings:
         w.message = _one_line(w.message)
     return warnings
+
+
+def _nesting_limit_errors(env: dict, file_path: str) -> list[LintWarning]:
+    """E_NESTING_LIMIT at the first line the parser skips at its nesting limit, once for
+    the document (S14 [immutable-syntax]); the parser rejects such a document."""
+    line = first_skipped_line(env)
+    if line is None:
+        return []
+    return [
+        LintWarning(
+            code="E_NESTING_LIMIT",
+            message=(
+                f"nested {MAX_NESTING} or more levels deep (a list item counts 2 levels, "
+                "a blockquote 1), which is not read: the parser skips from this line to "
+                "the end of the innermost blockquote around it, or of the document if "
+                "there is none. Nest the lists or blockquotes less deeply."
+            ),
+            line=line,
+            file=file_path,
+        )
+    ]
 
 
 def _inline_citation_warnings(

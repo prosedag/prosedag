@@ -4784,18 +4784,22 @@ _PACKAGE_PARSE_PLUGIN = "from prosedag.parsers.markdown_parser import parse  # n
 
 
 @pytest.mark.parametrize("run", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
-@pytest.mark.parametrize("case", ["config", "duplicate"])
+@pytest.mark.parametrize("case", ["config", "duplicate", "nesting"])
 def test_package_errors_raised_by_a_parser_plugin_are_reported(
     run: Callable[..., subprocess.CompletedProcess[str]], case: str, tmp_path: Path
 ) -> None:
     """Regression: a --parser module that delegates to the installed package's parser
-    raises the package's ConfigError or DuplicateNodeError, which the standalone
-    script's own classes are not; both runners print what the default parser gives
-    for the same input (the config error line, the E_DUPLICATE_NODE_ID message), exit
-    1, not a traceback."""
+    raises the package's ConfigError, DuplicateNodeError or NestingLimitError, which
+    the standalone script's own classes are not; both runners print what the default
+    parser gives for the same input (the config error line, the E_DUPLICATE_NODE_ID
+    message, the nesting line), exit 1, not a traceback."""
     (tmp_path / "pkgparse.py").write_text(_PACKAGE_PARSE_PLUGIN, encoding="utf-8")
     (tmp_path / "bad.json").write_text("{not json\n", encoding="utf-8")
-    doc = "**Claim (a):** One.\n\n**Claim (a):** Two.\n" if case == "duplicate" else "x\n"
+    doc = {
+        "config": "x\n",
+        "duplicate": "**Claim (a):** One.\n\n**Claim (a):** Two.\n",
+        "nesting": ">" * 100 + " x\n",
+    }[case]
     (tmp_path / "a.md").write_text(doc, encoding="utf-8")
     args = ["a.md"] + (["--config", "bad.json"] if case == "config" else [])
     env = {"PYTHONPATH": os.pathsep.join([str(tmp_path), str(ROOT)])}
@@ -4839,3 +4843,55 @@ def test_a_parser_plugins_own_value_error_propagates(
     with pytest.raises(ValueError, match="own error") as exc:
         run("a.md", "--parser", "ownerror", "check", cwd=tmp_path, env=env)
     assert type(exc.value).__name__ == error
+
+
+@pytest.mark.parametrize("run", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
+@pytest.mark.parametrize(
+    "command",
+    [
+        ["check"],
+        ["check", "--json"],
+        ["cycles"],
+        ["chain"],
+        ["edges"],
+        ["refs"],
+        ["ancestors", "@claim:a"],
+        ["descendants", "@claim:a"],
+        ["export"],
+    ],
+    ids=" ".join,
+)
+def test_graph_commands_reject_a_document_nested_past_the_limit(
+    run: Callable[..., subprocess.CompletedProcess[str]], command: list[str], tmp_path: Path
+) -> None:
+    """S14 [immutable-syntax] *Nesting limit*: one Error: line naming the file of the
+    workspace and the first line not read, exit 1, no output."""
+    (tmp_path / "ws").mkdir()
+    (tmp_path / "ws" / "a.md").write_text("**Claim (A):** a.\n", encoding="utf-8")
+    (tmp_path / "ws" / "b.md").write_text("x\n\n" + ">" * 100 + " x\n", encoding="utf-8")
+    _one_error_line(
+        run("ws", *command, cwd=tmp_path),
+        "Error: ws/b.md: line 3 is nested 100 or more levels deep (a list item counts 2, "
+        "a blockquote 1), which is not read; nest the lists or blockquotes less deeply",
+    )
+
+
+@pytest.mark.parametrize("run", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
+@pytest.mark.parametrize("strict", [[], ["--strict-lint"]], ids=["default", "strict"])
+def test_lint_fails_on_the_nesting_limit_and_reads_the_rest(
+    run: Callable[..., subprocess.CompletedProcess[str]], strict: list[str], tmp_path: Path
+) -> None:
+    """E_NESTING_LIMIT exits 1 with or without --strict-lint, once per document of a
+    workspace; a skip in a blockquote ends with it, so later lines are still linted."""
+    (tmp_path / "ws").mkdir()
+    deep = ">" * 100 + " x\n"
+    (tmp_path / "ws" / "a.md").write_text(
+        f"{deep}\n{deep}\n**Claim (A):** a [-> @claim:a (suports)].\n", encoding="utf-8"
+    )
+    proc = run("ws", "lint", *strict, cwd=tmp_path)
+    assert proc.returncode == 1
+    found = [line.split(" ", 2)[:2] for line in proc.stdout.splitlines() if line.startswith("ws")]
+    assert found == [
+        ["ws/a.md:1", "[E_NESTING_LIMIT]"],
+        ["ws/a.md:5", "[W_UNKNOWN_RELATION]"],
+    ]

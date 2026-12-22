@@ -446,7 +446,11 @@ COMMANDS: list[dict[str, Any]] = [
             "clause; its message gives the replacement, '[ref: @a, @b]' or "
             "'[-> @a (supports)] [ref: @b]'; printed on every run, never counted by "
             "--strict-lint), E_FILE_NOT_FOUND (input file "
-            "missing; always exit 1). Exit 1 on an error: E_FILE_NOT_FOUND, or an "
+            "missing; always exit 1), E_NESTING_LIMIT (content nested 100 or more "
+            "levels deep, a list item counting 2 and a blockquote 1: the parser does "
+            "not read it, so graph commands reject the document; reported once per "
+            "document, at the first skipped line; always exit 1). Exit 1 on an error: "
+            "E_FILE_NOT_FOUND, E_NESTING_LIMIT, or an "
             "'Error:' line (among others a path or directory that cannot be read, a "
             "found path that is not a regular file, a file that is not UTF-8 text, a "
             "missing or invalid --config, a --parser other than the default); with no "
@@ -520,7 +524,7 @@ NOTES = [
     "Usage: 'prosedag <document> [--config PATH] [--parser MODULE] <command> [command arguments]'. <document>, a Markdown file or a directory of them, is required except with --schema or --help.",
     "Node IDs use the format @type:slug (e.g. @argument:source-orthogonality). Aliases [@ALIAS] and file.md#@id targets resolve to that ID through one workspace-wide resolver.",
     "The 'nodes' field in check --json counts declared nodes only; edge endpoints that resolve to no declared node are not counted.",
-    "Exit codes: 0 = success; 1 = a check / cycles failure, lint --strict-lint warnings, or an error (missing input path, a path or directory that cannot be read, a found path that is not a regular file, a file that is not UTF-8 text, missing or invalid --config, parser import failure, a --parser result that is not a GraphIR, lint with a --parser other than the default, check --strict-qualifiers or --strict-metadata with a --parser other than the default, unknown or unloadable export format, a third-party formatter that raises, a mermaid label or relation that cannot be written, node not found); 2 = usage error (argparse: no command, unknown argument, missing node ID; or --schema followed by a word when no command name is given); 120 = stdout was closed before all output was written (for example by 'head'); the command's own exit code is lost.",
+    "Exit codes: 0 = success; 1 = a check / cycles failure, lint --strict-lint warnings, or an error (missing input path, a path or directory that cannot be read, a found path that is not a regular file, a file that is not UTF-8 text, a document with content nested 100 or more levels deep, missing or invalid --config, parser import failure, a --parser result that is not a GraphIR, lint with a --parser other than the default, check --strict-qualifiers or --strict-metadata with a --parser other than the default, unknown or unloadable export format, a third-party formatter that raises, a mermaid label or relation that cannot be written, node not found); 2 = usage error (argparse: no command, unknown argument, missing node ID; or --schema followed by a word when no command name is given); 120 = stdout was closed before all output was written (for example by 'head'); the command's own exit code is lost.",
     "Fatal, exit 1, message prefixed with the code: E_DUPLICATE_NODE_ID (two declarations produce one canonical ID, or an alias equals another node's canonical ID).",
     "Single-file variant: standalone/prosedag_cli.py — same parser and engine, no package install required.",
 ]

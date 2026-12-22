@@ -252,7 +252,11 @@ def test_manifest_lint_and_export_wording() -> None:
     kept = "E_FILE_NOT_FOUND (input file missing; always exit 1)"
     exit_words = lint[lint.index(kept) + len(kept) :]
     assert exit_words == (
-        ". Exit 1 on an error: E_FILE_NOT_FOUND, or an 'Error:' line (among others a "
+        ", E_NESTING_LIMIT (content nested 100 or more levels deep, a list item "
+        "counting 2 and a blockquote 1: the parser does not read it, so graph commands "
+        "reject the document; reported once per document, at the first skipped line; "
+        "always exit 1). Exit 1 on an error: E_FILE_NOT_FOUND, E_NESTING_LIMIT, or an "
+        "'Error:' line (among others a "
         "path or directory that cannot be read, a found path that is not a regular "
         "file, a file that is not UTF-8 text, a missing or invalid --config, a "
         "--parser other than the default); with no error, exit 0, or 1 with "
@@ -273,6 +277,7 @@ def test_manifest_lint_and_export_wording() -> None:
         "cannot be read",
         "a found path that is not a regular file",
         "a file that is not UTF-8 text",
+        "a document with content nested 100 or more levels deep",
         "missing or invalid --config",
         "parser import failure",
         "a --parser result that is not a GraphIR",

@@ -53,6 +53,7 @@ from prosedag.ir import (
 from prosedag.linter import _one_line
 from prosedag.parsers.markdown_parser import (
     ConfigError,
+    NestingLimitError,
     _explicit_config_path,
     _parse_text,
     _read_document,
@@ -1216,8 +1217,11 @@ def main() -> None:
     try:
         _main()
     except ValueError as e:
-        if _is_error(e, ConfigError, "prosedag.parsers.markdown_parser"):
-            # One line, whatever the --config name holds; the error keeps the raw name.
+        if any(
+            _is_error(e, cls, "prosedag.parsers.markdown_parser")
+            for cls in (ConfigError, NestingLimitError)
+        ):
+            # One line, whatever the file name holds; the error keeps the raw name.
             sys.exit(f"Error: {_one_line(str(e))}")
         if _is_error(e, DuplicateNodeError, "prosedag.ir"):
             sys.exit(str(e))
