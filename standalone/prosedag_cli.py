@@ -76,29 +76,31 @@ class GraphIR:
         default_factory=list
     )  # F6 [cross-boundary-edge] subset of edges
     relation_classes: dict[str, str] = field(default_factory=dict)  # relation → causal | flow
+    superseded: list[tuple[str, str, str]] = field(
+        default_factory=list
+    )  # discarded containment candidates (S9 [supersession]), read by merge()
 
     def to_json(self) -> str:
         # A value JSON cannot write, such as a set or a date in a NodeAttr's
         # free-form extra, is written as text (R6 [error-handling]).
-        return json.dumps(
-            {
-                "nodes": sorted(self.nodes),
-                "edges": self.edges,
-                "attrs": {k: _attr_json(v) for k, v in self.attrs.items()},
-                "refs": self.refs,
-                "cross_edges": self.cross_edges,
-                "relation_classes": dict(sorted(self.relation_classes.items())),
-            },
-            indent=2,
-            default=_json_default,
-        )
+        data: dict[str, Any] = {
+            "nodes": sorted(self.nodes),
+            "edges": self.edges,
+            "attrs": {k: _attr_json(v) for k, v in self.attrs.items()},
+            "refs": self.refs,
+            "cross_edges": self.cross_edges,
+            "relation_classes": dict(sorted(self.relation_classes.items())),
+        }
+        if self.superseded:  # written only when set: a merged or bound IR has none
+            data["superseded"] = self.superseded
+        return json.dumps(data, indent=2, default=_json_default)
 
     @classmethod
     def from_json(cls, text: str) -> GraphIR:
         """Read a GraphIR from *text*, the JSON that to_json writes.
 
         Raises ValueError for text that is not a JSON object, or for missing or malformed
-        nodes, edges, cross_edges or aliases (R7 [boundary-validation]). Other values are
+        nodes, edges, cross_edges, superseded or aliases (R7 [boundary-validation]). Other values are
         not checked; a malformed one may raise another exception. A --parser graph whose
         IDs, relations or aliases are of another type may not load back.
         """
@@ -119,6 +121,7 @@ class GraphIR:
             refs={k: [tuple(p) for p in v] for k, v in d.get("refs", {}).items()},
             cross_edges=[tuple(e) for e in d.get("cross_edges", [])],
             relation_classes=dict(d.get("relation_classes", {})),
+            superseded=[tuple(e) for e in d.get("superseded", [])],
         )
 
 def _edges_shape_error(name: str, edges: object) -> str | None:
@@ -150,7 +153,7 @@ def _json_shape_error(d: Any) -> str | None:
         return "'nodes' is not a list"
     if not all(isinstance(n, str) for n in d["nodes"]):
         return "'nodes' holds a node ID that is not a string"
-    for name in ("edges", "cross_edges"):
+    for name in ("edges", "cross_edges", "superseded"):
         edges = d.get(name, [])
         if not isinstance(edges, list):
             return f"'{name}' is not a list"
@@ -170,8 +173,8 @@ def _ir_shape_error(ir: object) -> str | None:
     reads, or None (R7 [boundary-validation]). The shape is checked, not the class,
     so any object with these fields will do, the standalone script's GraphIR and
     the package's alike: nodes is a set of str and edges a list of edges; attrs,
-    refs and relation_classes, when set, are mappings, and cross_edges a list of
-    edges. An unset or empty optional field is read as empty, as the IR code reads
+    refs and relation_classes, when set, are mappings, and cross_edges and
+    superseded lists of edges. An unset or empty optional field is read as empty, as the IR code reads
     it. The values inside attrs and refs are not checked."""
     if ir is None:
         return "parse() returned None"
@@ -186,11 +189,12 @@ def _ir_shape_error(ir: object) -> str | None:
     reason = _edges_shape_error("edges", ir.edges)
     if reason is not None:
         return reason
-    cross_edges = getattr(ir, "cross_edges", None)
-    if cross_edges:
-        reason = _edges_shape_error("cross_edges", cross_edges)
-        if reason is not None:
-            return reason
+    for name in ("cross_edges", "superseded"):
+        value = getattr(ir, name, None)
+        if value:
+            reason = _edges_shape_error(name, value)
+            if reason is not None:
+                return reason
     for name in ("attrs", "refs", "relation_classes"):
         value = getattr(ir, name, None)
         if value and not isinstance(value, Mapping):
@@ -250,6 +254,10 @@ def _cross_edges(ir: GraphIR) -> list[tuple[str, str, str]]:
     """ir.cross_edges, or [] for an IR object without the optional field."""
     return getattr(ir, "cross_edges", None) or []
 
+def _superseded(ir: GraphIR) -> list[tuple[str, str, str]]:
+    """ir.superseded, or [] for an IR object without the optional field."""
+    return getattr(ir, "superseded", None) or []
+
 def _attrs(ir: GraphIR) -> dict[str, NodeAttr]:
     """ir.attrs, or {} for an IR object without the optional field."""
     return getattr(ir, "attrs", None) or {}
@@ -298,6 +306,10 @@ def merge(irs: list[GraphIR]) -> GraphIR:
     kept as written, so cross_edges stays a sub-multiset of edges;
     bind_targets() makes them a set. relation_classes are unioned; where two
     files class one relation differently, causal wins.
+
+    A superseded candidate (S9 [supersession]) is committed again, after its
+    file's edges, when no edge of the workspace joins its parent and child as
+    bound over all files: an alias that another file also declares names neither.
     """
     merged = GraphIR()
     seen: dict[str, NodeAttr | None] = {}  # node_id → declaring attr
@@ -317,7 +329,29 @@ def merge(irs: list[GraphIR]) -> GraphIR:
         for rel, cls in _relation_classes(ir).items():
             if merged.relation_classes.get(rel) != "causal":
                 merged.relation_classes[rel] = cls  # causal wins a disagreement
+    if any(_superseded(ir) for ir in irs):
+        _commit_superseded(merged, irs)
     return merged
+
+def _commit_superseded(merged: GraphIR, irs: list[GraphIR]) -> None:
+    """Put into merged.edges each superseded candidate of irs whose pair no bound
+    edge joins, after the edges of its own file. A restored candidate blocks its
+    reverse, so two never make a 2-cycle."""
+    owners = _name_owners(merged)
+    resolver = _unique_owners(owners)
+    joined: set[tuple[str, str]] = set()
+    for edge in merged.edges:
+        u, v, _ = _bound_edge(owners, resolver, edge)
+        joined |= {(u, v), (v, u)}
+    edges: list[tuple[str, str, str]] = []
+    for ir in irs:
+        edges.extend(ir.edges)
+        for candidate in _superseded(ir):
+            u, v, _ = _bound_edge(owners, resolver, candidate)
+            if (u, v) not in joined:
+                edges.append(candidate)
+                joined.add((v, u))
+    merged.edges = edges
 
 @dataclass
 class ValidationResult:
@@ -527,7 +561,8 @@ def bind_targets(ir: GraphIR) -> GraphIR:
     names a declared node; any other source keeps its written form, never cut
     at a '#'. Bound edges are a set: each (source, target, relation) triple
     once, first occurrence first, and cross_edges likewise, so it stays a
-    subset of edges. ir is not modified; the result is a fixed point (binding
+    subset of edges. superseded is dropped: only merge(), which takes unbound
+    IRs, reads it. ir is not modified; the result is a fixed point (binding
     it again changes nothing). engine.build() calls this.
     """
     owners = _name_owners(ir)
@@ -1406,19 +1441,23 @@ class _ScopeStack:
         ):
             self.stack.pop()
 
-    def on_document_end(self) -> list[tuple[str, str, str]]:
-        """Commit the containment candidates (S9 [supersession]).
+    def on_document_end(
+        self,
+    ) -> tuple[list[tuple[str, str, str]], list[tuple[str, str, str]]]:
+        """Commit the containment candidates (S9 [supersession]); return the
+        committed edges and the superseded candidates.
 
         Nothing is committed earlier: a citation later in the document can still
         supersede a candidate, so the check runs once every citation is known.
+        This reads one file's aliases; merge() checks the superseded ones again.
         """
-        emitted = [
-            (c.parent_id, c.child_id, c.relation)
-            for c in self.pending
-            if (c.parent_id, c.child_id) not in self.explicit_pairs
-        ]
+        emitted: list[tuple[str, str, str]] = []
+        superseded: list[tuple[str, str, str]] = []
+        for c in self.pending:
+            explicit = (c.parent_id, c.child_id) in self.explicit_pairs
+            (superseded if explicit else emitted).append((c.parent_id, c.child_id, c.relation))
         self.pending = []
-        return emitted
+        return emitted, superseded
 
 # ---------------------------------------------------------------------------
 # AST Extraction Grammars (S4 [header-grammar], S6 [citation-grammar], S7 [edge-block-grammar])
@@ -2610,7 +2649,8 @@ class _DocumentWalker:
         check_alias_collisions(self.declared)
 
         # Flush remaining candidates at EOF (S8 [scope-stack])
-        ir.edges.extend(scope.on_document_end())
+        committed, ir.superseded = scope.on_document_end()
+        ir.edges.extend(committed)
 
         # Populate structural index on NodeAttr (S15 [data-model])
         children_map: dict[str, list[str]] = {}
