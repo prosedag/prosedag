@@ -277,12 +277,21 @@ def test_manifest_lint_and_export_wording() -> None:
         "parser import failure",
         "a --parser result that is not a GraphIR",
         "lint with a --parser other than the default",
+        "check --strict-qualifiers or --strict-metadata with a --parser other than the default",
         "unknown or unloadable export format",
         "a third-party formatter that raises",
         "a mermaid label or relation that cannot be written",
         "node not found",
     ):
         assert item in errors, item
+    check_flags = next(c for c in COMMANDS if c["name"] == "check")["flags"]
+    for flag in ("--strict-qualifiers", "--strict-metadata"):
+        assert check_flags[flag]["description"].endswith(
+            "A --parser other than the default is an error (exit 1)."
+        ), flag
+    assert GLOBAL_FLAGS["--parser"]["description"].endswith(
+        "lint and check's strict flags accept only the default."
+    )
     assert "2 = usage error (argparse: no command, unknown argument, missing node ID; " in note
     assert "120 = " in note
 

@@ -693,37 +693,30 @@ _EMPTY_WORKSPACE_AUDIT = (
 def test_strict_qualifiers_reports_a_file_it_cannot_decode(
     runner: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
 ) -> None:
-    """Regression (P7-11, qualifier-read-error): under check --strict-qualifiers, a file
-    the qualifier pass cannot decode, with a --parser module that does not open it, is
-    lint's line for it, exit 1, in text and --json; not a traceback. A dangling link is
-    still dropped; without --strict-qualifiers nothing changes."""
+    """Under check --strict-qualifiers, a file that is not UTF-8 is the parse's one error
+    line, exit 1, in text and --json; not a traceback. With a --parser module that opens no
+    file, the flag is rejected before any file is read; without it the module's audit is
+    printed, over a file it cannot decode and over a dangling link."""
     (tmp_path / "bad").mkdir()
     (tmp_path / "bad" / "x.md").write_bytes(b"**Claim (A):** a.\n\xff\n")
     line = "Error: 'bad/x.md' is not UTF-8 text: cannot decode at byte offset 18"
     for extra in ([], ["--json"]):
-        _one_error_line(
-            _empty_parser_run(runner, tmp_path, "bad", "check", "--strict-qualifiers", *extra),
-            line,
-        )
-        # The default parser fails at the parse first, with the same line.
+        # The default parser fails at the parse first, before the strict check.
         _one_error_line(runner("bad", "check", "--strict-qualifiers", *extra, cwd=tmp_path), line)
+    _one_error_line(
+        _empty_parser_run(runner, tmp_path, "bad", "check", "--strict-qualifiers"),
+        "Error: check --strict-qualifiers checks the default grammar only; "
+        "--parser 'empty_parser' is not supported "
+        "(drop the flag, omit --parser, or pass prosedag.parsers.markdown_parser)",
+    )
     proc = _empty_parser_run(runner, tmp_path, "bad", "check")
     assert (proc.returncode, proc.stdout) == (0, _EMPTY_AUDIT), proc.stderr
 
     (tmp_path / "dang").mkdir()
     (tmp_path / "dang" / "a.md").write_text("**Claim (A):** a.\n", encoding="utf-8")
     (tmp_path / "dang" / "x.md").symlink_to("gone.md")
-    proc = _empty_parser_run(runner, tmp_path, "dang", "check", "--strict-qualifiers")
+    proc = _empty_parser_run(runner, tmp_path, "dang", "check")
     assert (proc.returncode, proc.stdout) == (0, _EMPTY_WORKSPACE_AUDIT), proc.stderr
-
-    (tmp_path / "q").mkdir()
-    (tmp_path / "q" / "q.md").write_text(_USER_QUALIFIER_DOC, encoding="utf-8")
-    proc = _empty_parser_run(runner, tmp_path, "q", "check", "--strict-qualifiers")
-    assert proc.returncode == 1, proc.stderr
-    assert proc.stdout.endswith(
-        "Qualifiers:    [FAIL] 1\n"
-        "  q/q.md:5 Qualifier 'Speed' is not configured for type 'Requirement'.\n"
-    ), proc.stdout
 
 
 @pytest.mark.skipif(
@@ -733,9 +726,9 @@ def test_strict_qualifiers_reports_a_file_it_cannot_decode(
 def test_strict_qualifiers_reports_a_file_it_cannot_read(
     runner: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
 ) -> None:
-    """Regression (P7-11, qualifier-read-error): under check --strict-qualifiers, a file
-    the qualifier pass cannot read, with a --parser module that does not open it, is
-    lint's 'cannot read' line for it, exit 1, in text and --json; not a traceback."""
+    """Under check --strict-qualifiers, a file that cannot be read is the parse's one
+    'cannot read' line, exit 1, in text and --json; not a traceback. A --parser module that
+    opens no file, without the flag, prints its audit."""
     listed = tmp_path / "listed"
     listed.mkdir()
     (listed / "x.md").write_text("**Claim (A):** a.\n", encoding="utf-8")
@@ -752,10 +745,9 @@ def test_strict_qualifiers_reports_a_file_it_cannot_read(
             ("k/b.md", "k/b.md", _EMPTY_AUDIT),
         ):
             for extra in ([], ["--json"]):
+                # The default parser fails at the parse first, before the strict check.
                 _one_error_line(
-                    _empty_parser_run(
-                        runner, tmp_path, given, "check", "--strict-qualifiers", *extra
-                    ),
+                    runner(given, "check", "--strict-qualifiers", *extra, cwd=tmp_path),
                     f"Error: cannot read '{name}': Permission denied",
                 )
             proc = _empty_parser_run(runner, tmp_path, given, "check")

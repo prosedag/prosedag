@@ -3764,6 +3764,138 @@ def test_check_strict_metadata_over_a_workspace_names_each_file(
     assert "Metadata:      [FAIL] 2" in text
 
 
+@pytest.mark.parametrize("run", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
+@pytest.mark.parametrize(
+    ("parser", "flags", "drop"),
+    [
+        ("nosuch", "--strict-qualifiers", "drop the flag"),
+        ("nosuch", "--strict-metadata", "drop the flag"),
+        ("nosuch", "--strict-qualifiers --strict-metadata", "drop the flags"),
+        ("", "--strict-metadata", "drop the flag"),
+    ],
+    ids=["qualifiers", "metadata", "both", "empty-name"],
+)
+def test_check_strict_flags_with_non_default_parser_exit_1(
+    run: Callable[..., subprocess.CompletedProcess[str]],
+    parser: str,
+    flags: str,
+    drop: str,
+    tmp_path: Path,
+) -> None:
+    """The strict checks read the default grammar only, so another --parser is one error
+    line naming the flags given, as for lint: the plugin's own nodes would pass unchecked.
+    The module is not imported (neither name can be)."""
+    (tmp_path / "a.md").write_text("**Claim (A):** a.\n", encoding="utf-8")
+    # --json gives the same line; one case runs it.
+    for more in ([], ["--json"]) if flags == "--strict-qualifiers" else ([],):
+        proc = run("--parser", parser, "a.md", "check", *flags.split(), *more, cwd=tmp_path)
+        assert (proc.returncode, proc.stdout, proc.stderr) == (
+            1,
+            "",
+            f"Error: check {flags} checks the default grammar only; --parser '{parser}' is not "
+            f"supported ({drop}, omit --parser, or pass prosedag.parsers.markdown_parser)\n",
+        ), more
+
+
+@pytest.mark.parametrize("run", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
+def test_check_strict_flags_accept_the_default_parser_by_name(
+    run: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
+) -> None:
+    ws = _meta_workspace(tmp_path)
+    args = ("a.md", "check", "--strict-qualifiers", "--strict-metadata")
+    omitted = run(*args, cwd=ws)
+    named = run("--parser", "prosedag.parsers.markdown_parser", *args, cwd=ws)
+    assert "Metadata:      [FAIL] 3" in omitted.stdout
+    assert (named.returncode, named.stdout, named.stderr) == (1, omitted.stdout, "")
+
+
+@pytest.mark.parametrize("run", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
+def test_check_strict_qualifiers_skips_a_header_that_declares_no_node(
+    run: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
+) -> None:
+    """S12 [qualifier-policy] item 3: only a node's qualifier is checked. The header with the
+    bad alias tag '[@x#]' declares none; lint still warns."""
+    clean = "**Claim (A):** a. [-> @claim:b (supports)]\n\n**Claim (B):** b.\n\n"
+    no_node = "**Requirement [Bogus] (E) [@x#]:** e.\n"
+    ws = tmp_path
+    (ws / "a.md").write_text(clean + no_node, encoding="utf-8")
+    strict = ("check", "--json", "--strict-qualifiers")
+    proc = run("a.md", *strict, cwd=ws)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert json.loads(proc.stdout)["findings"] == []
+    assert "a.md:5 [W_UNKNOWN_QUALIFIER]" in run("a.md", "lint", cwd=ws).stdout
+
+    # A node is still reported beside it, on a header wrapped over two lines too, however
+    # the path is spelled ('./a.md' is the parser's file name, 'a.md' is lint's).
+    node = "\n**Requirement [Bogus]\n(F):** f. [-> @claim:b (supports)]\n"
+    (ws / "a.md").write_text(clean + no_node + node, encoding="utf-8")
+    for given in ("a.md", "./a.md"):
+        proc = run(given, *strict, cwd=ws)
+        assert proc.returncode == 1, (given, proc.stdout, proc.stderr)
+        report = json.loads(proc.stdout)
+        assert [ln for _, ln, _ in report["unknown_qualifiers"]] == [7], given
+        assert [f["code"] for f in report["findings"]] == ["E_UNKNOWN_QUALIFIER"], given
+
+    # The line is matched per file: b.md declares a node on the line of a.md's no-node header.
+    (ws / "a.md").write_text(clean + no_node, encoding="utf-8")
+    (ws / "b.md").write_text(
+        "# B\n\nb\n\n**Requirement [Bogus] (G):** g. [-> @claim:b (supports)]\n", encoding="utf-8"
+    )
+    report = json.loads(run(".", *strict, cwd=ws).stdout)
+    assert [(f, ln) for f, ln, _ in report["unknown_qualifiers"]] == [("b.md", 5)]
+
+
+_BAD_QUALIFIER = "**Requirement [Bogus] (E):**"
+
+
+@pytest.mark.parametrize("run", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
+@pytest.mark.parametrize(
+    ("doc", "line"),
+    [
+        (f"# D\n\n## {_BAD_QUALIFIER} e.\n", 3),
+        (f"# D\n\n{_BAD_QUALIFIER} e.\n---\n", 3),
+        (f"# D\n\n- x\n- {_BAD_QUALIFIER} e.\n", 4),
+        (f"# D\n\n-\n  {_BAD_QUALIFIER} e.\n", 4),
+        (f"# D\n\n> x\n>\n> {_BAD_QUALIFIER} e.\n", 5),
+        (f"---\ntitle: d\n---\n\n{_BAD_QUALIFIER} e.\n", 5),
+        (f"# D\r\n\r\nx\r\n\r\n{_BAD_QUALIFIER} e.\r\n", 5),
+    ],
+    ids=["atx", "setext", "list-item", "bare-list-marker", "blockquote", "frontmatter", "crlf"],
+)
+def test_check_strict_qualifiers_reports_a_node_in_every_block(
+    run: Callable[..., subprocess.CompletedProcess[str]], doc: str, line: int, tmp_path: Path
+) -> None:
+    """The strict check keeps a lint warning only on the line of a declared node, so the
+    parser and the linter must give a header the same line, whatever block holds it: a
+    difference would drop the finding and pass the run."""
+    (tmp_path / "a.md").write_bytes(doc.encode())
+    exported = json.loads(run("a.md", "export", "--format", "json", cwd=tmp_path).stdout)
+    assert exported["nodes"] == ["@requirement:e"]
+    assert exported["attrs"]["@requirement:e"]["qualifier"] == "Bogus"
+    proc = run("a.md", "check", "--json", "--strict-qualifiers", cwd=tmp_path)
+    assert proc.returncode == 1, proc.stdout + proc.stderr
+    report = json.loads(proc.stdout)
+    assert [(f, ln) for f, ln, _ in report["unknown_qualifiers"]] == [("a.md", line)]
+
+
+@pytest.mark.parametrize("run", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
+def test_check_strict_metadata_skips_a_header_that_declares_no_node(
+    run: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
+) -> None:
+    """S19 [metadata-policy] item 4: only a node's metadata is checked. A header with the bad
+    alias tag '[@x#]' declares no node, so the line under it sets no metadata; with a valid
+    tag the same line is reported."""
+    (tmp_path / "graph_config.json").write_text(
+        json.dumps({"metadata": {"Requirement": {"status": {}}}}), encoding="utf-8"
+    )
+    doc = "**Requirement (E) [@{}]:** e.\n\n> [meta: bogus] x\n"
+    for tag, want in (("x#", []), ("x", [("a.md", 3)])):
+        (tmp_path / "a.md").write_text(doc.format(tag), encoding="utf-8")
+        report = json.loads(run("a.md", "check", "--json", "--strict-metadata", cwd=tmp_path).stdout)
+        assert report["nodes"] == len(want), tag
+        assert [(f, ln) for f, ln, _ in report["unknown_metadata_keys"]] == want, tag
+
+
 _HINT_DOC = "**Claim (A):** a.\n\n**Claim (B):** b [-> @claim:a, @claim:a] [-> @claim:a (supports)].\n"
 
 
