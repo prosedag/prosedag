@@ -51,6 +51,8 @@ from prosedag.linter import _one_line
 from prosedag.parsers.markdown_parser import (
     ConfigError,
     _explicit_config_path,
+    _parse_text,
+    _read_document,
     _stat_found,
     load_config,
 )
@@ -236,6 +238,9 @@ class _Workspace:
     # root_relative_names(): each file's path as given to the parser → the name a
     # file part is matched against (EC6 [file-qualified-citation]).
     root_paths: dict[str, str]
+    # Each file's text as the default parser read it, in the order of files; empty
+    # for a --parser module. The strict checks lint these: a pipe reads only once.
+    texts: list[str]
 
 
 def _parser_config(args: argparse.Namespace) -> Any:
@@ -281,7 +286,7 @@ def root_relative_names(document: str, files: list[Path]) -> dict[str, str]:
     against (EC6 [file-qualified-citation]): its path from the workspace root
     *document*, or, for a single document (files == [Path(document)]), its file
     name. Never the path as typed, so findings do not depend on the working
-    directory. The keys are the paths _compile passes to parse(): *document*
+    directory. The keys are the paths _compile parses: *document*
     itself for a single document, str(f) for each workspace file.
     """
     root = Path(document)
@@ -316,11 +321,14 @@ def _read_error(path: str, e: OSError | UnicodeDecodeError) -> str:
     return f"Error: cannot read '{_one_line(path)}': {e.strerror or e}"
 
 
-def _parse_document(parser_mod: Any, path: str, config: Any, name: str) -> GraphIR:
-    """parser_mod.parse(path, config), parser_mod being the --parser module *name*;
-    a document the default parser cannot read is an error, not a traceback. A
-    --parser module's own exceptions propagate; a result without the GraphIR shape
-    is one error line, naming the module."""
+def _parse_document(
+    parser_mod: Any, path: str, config: Any, name: str, texts: list[str]
+) -> GraphIR:
+    """The GraphIR of the document at *path*, parser_mod being the --parser module
+    *name*. The default parser's document is read here, once, and its text appended
+    to *texts*; one that cannot be read is an error, not a traceback. A --parser
+    module gets parse(path, config), and its own exceptions propagate; a result
+    without the GraphIR shape is one error line, naming the module."""
     if name != _DEFAULT_PARSER:
         ir = parser_mod.parse(path, config)
         reason = _ir_shape_error(ir)
@@ -328,7 +336,9 @@ def _parse_document(parser_mod: Any, path: str, config: Any, name: str) -> Graph
             sys.exit(_one_line(f"Error: --parser '{name}' did not return a GraphIR: {reason}"))
         return ir
     try:
-        return parser_mod.parse(path, config)
+        text = _read_document(Path(path))
+        texts.append(text)
+        return _parse_text(text, path, config)
     except (OSError, UnicodeDecodeError) as e:
         sys.exit(_read_error(path, e))
 
@@ -348,6 +358,7 @@ def _compile(args: argparse.Namespace) -> _Workspace:
     if found is None:
         sys.exit(f"Error: path does not exist: '{_one_line(str(target))}'")
 
+    texts: list[str] = []
     if stat.S_ISDIR(found.st_mode):
         try:
             files = _discover_files(target)
@@ -355,15 +366,17 @@ def _compile(args: argparse.Namespace) -> _Workspace:
             sys.exit(_read_error(e.filename, e))
         if not files:
             sys.exit(f"No .md files found under '{_one_line(str(target))}'")
-        ir = merge([_parse_document(parser_mod, str(f), config, args.parser) for f in files])
+        ir = merge(
+            [_parse_document(parser_mod, str(f), config, args.parser, texts) for f in files]
+        )
     else:
         files = [target]
-        ir = _parse_document(parser_mod, args.document, config, args.parser)
+        ir = _parse_document(parser_mod, args.document, config, args.parser, texts)
 
     root_paths = root_relative_names(args.document, files)
     written_refs = {t: list(sites) for t, sites in _refs(ir).items()}
     ir, result, dag = compile_ir(ir, root_paths=root_paths)
-    return _Workspace(target, files, ir, result, dag, config, written_refs, root_paths)
+    return _Workspace(target, files, ir, result, dag, config, written_refs, root_paths, texts)
 
 
 # ---------------------------------------------------------------------------
@@ -465,18 +478,14 @@ def _strict_metadata_warnings(
 
 
 def _lint_warnings(ws: _Workspace, codes: set[str]) -> list[Any]:
-    """The lint warnings with a code in *codes*, over the workspace's files. Only for the
-    default parser (_require_default_parser)."""
-    from prosedag.linter import lint
+    """The lint warnings with a code in *codes*, over the text the parse read. Only for
+    the default parser (_require_default_parser)."""
+    from prosedag.linter import lint_text
 
     found: list[Any] = []
-    for f in ws.files:
-        try:
-            # The config the parser read, not a second discovery per file.
-            warnings = lint(str(f), ws.config)
-        except (OSError, UnicodeDecodeError) as e:
-            # The parse read this file, so only a change to it since then gets here.
-            sys.exit(_read_error(str(f), e))
+    for f, text in zip(ws.files, ws.texts, strict=True):
+        # The config the parser read, not a second discovery per file.
+        warnings = lint_text(text, ws.config, file_path=str(f))
         found.extend(w for w in warnings if w.code in codes)
     return found
 
