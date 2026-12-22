@@ -178,7 +178,9 @@ COMMANDS: list[dict[str, Any]] = [
         "description": (
             "Acyclicity test of the causal subgraph only. Verdict line. Exit 0 if "
             "acyclic, 1 if a causal cycle exists. Flow cycles (relations the config "
-            "classes 'flow') are listed after the verdict and never fail."
+            "classes 'flow') are listed after the verdict and never fail. When no "
+            "node is declared, a warning goes to stderr and the exit code is "
+            "unchanged."
         ),
         "positional_args": [],
         "flags": {},
