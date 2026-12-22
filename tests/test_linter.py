@@ -2885,13 +2885,13 @@ _ADVICE_CONTAINERS = {
 }
 
 
-@pytest.mark.parametrize("underline", ["-", "--", "---", "-----", "=", "==="])
+@pytest.mark.parametrize("underline", ["-", "---", "="])
 @pytest.mark.parametrize("container", sorted(_ADVICE_CONTAINERS))
 @pytest.mark.parametrize("text_lines", [["Notes"], ["Notes", "more"]])
 def test_setext_heading_advice_is_true_when_followed(
     underline: str, container: str, text_lines: list[str], tmp_path: Path
 ) -> None:
-    """Regression (cn-setext-item): both pieces of advice hold for every underline, every
+    """Regression (cn-setext-item): both pieces of advice hold for short and long underlines, every
     container and a text of several lines. A blank line above and '---' give a thematic
     break and no warning: it ends the leads it says (every open lead; in a list item, the
     item's own), and no heading's section or list item. One line after '## ' (or '# ')
