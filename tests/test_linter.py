@@ -2742,12 +2742,12 @@ def test_leading_bom_is_dropped_before_linting(tmp_path: Path, boms: int, text: 
 _SETEXT_DASH = (
     "the '{u}' on this line underlines '{span}' on line {first}, so it makes that "
     "declaration a level-2 heading and is no thematic break. Put a blank line above it "
-    "and write '---' to make it a thematic break, or remove it."
+    "and write '---' to make it a thematic break, or replace it with {blank}."
 )
 _SETEXT_EQUALS = (
     "the '{u}' on this line underlines '{span}' on line {first}, so it makes that "
-    "declaration a level-1 heading. Remove the '{u}'; if you mean a heading, also "
-    "write the declaration on one line after '# '."
+    "declaration a level-1 heading. Replace the '{u}' with {blank}; if you mean a "
+    "heading, also write the declaration on one line after '# '."
 )
 
 
@@ -2782,7 +2782,9 @@ def test_setext_declaration_warns_at_the_underline(
     """A typed heading with a setext underline draws W_SETEXT_DECLARATION at the
     underline's line, with the message of S8 [scope-stack] *Advisory (lint)*."""
     found = [w for w in lint_text(text, _CONFIG, file_path="t.md") if w.code == "W_SETEXT_DECLARATION"]
-    message = template.format(u=underline, span=span, first=first)
+    quoted = ">" in text.split("\n")[line - 1]
+    blank = "a blank line that keeps its '>'" if quoted else "a blank line"
+    message = template.format(u=underline, span=span, first=first, blank=blank)
     assert [(w.line, w.message) for w in found] == [(line, message)]
 
 
@@ -2814,6 +2816,93 @@ def test_setext_declaration_lint_cli(
         proc = runner(str(doc), "lint", *flags)
         assert proc.returncode == code, proc.stdout + proc.stderr
         assert f"{doc}:2 [W_SETEXT_DECLARATION] the '---' on this line" in proc.stdout
+
+
+# The lines before the declaration, what starts its line and what starts the lines
+# after it.
+_UNDERLINED_IN = {
+    "top level": ("", "", ""),
+    "blockquote": ("", "> ", "> "),
+    "two blockquotes": ("", "> > ", "> > "),
+    "list item": ("", "- ", "  "),
+    "blockquote in a list item": ("", "- > ", "  > "),
+    "list in a blockquote": ("", "> - ", ">   "),
+    "blockquote in a list in a blockquote": ("", "> - > ", ">   > "),
+}
+
+
+def _graph(text: str, tmp: Path) -> tuple[list[str], list[tuple[str, str, str]], dict[str, Any]]:
+    doc = tmp / "g.md"
+    doc.write_text(text, encoding="utf-8")
+    ir = parse(str(doc), config=_CONFIG)
+    return (
+        sorted(ir.nodes),
+        sorted(ir.edges),
+        {n: ir.attrs[n].metadata for n in ir.nodes},
+    )
+
+
+@pytest.mark.parametrize("underline", ["-", "---", "="])
+@pytest.mark.parametrize(
+    ("container", "beside"),
+    [
+        (container, beside)
+        for container, (_, start, _) in sorted(_UNDERLINED_IN.items())
+        for beside in ([], ["[meta: owner] bob"], ["[edge: supports] -> @risk:r"])
+        # F6 [cross-boundary-edge] and F7 [metadata-line] lines need a blockquote paragraph.
+        if not beside or start.endswith("> ")
+    ],
+)
+@pytest.mark.parametrize(
+    "after",
+    [
+        [],
+        ["**Claim (B):** b [-> @claim:a (supports)]."],
+        ["", "**Claim (B):** b [-> @claim:a (supports)]."],
+    ],
+    ids=["end of document", "text directly after", "blank line after"],
+)
+def test_setext_declaration_advice_is_true_when_followed(
+    underline: str, container: str, beside: list[str], after: list[str], tmp_path: Path
+) -> None:
+    """Each piece of advice, followed as written, keeps every node, edge and metadata
+    value: the underline replaced with a blank line, also with the declaration on one
+    line after '# '; for '-', also a blank line above and '---', which keeps every node."""
+    before, start, then = _UNDERLINED_IN[container]
+    head = "**Risk (R):** r.\n\n" + before
+    body = [f"{then}{t}" for t in beside]
+    tail = [f"{then}{t}".rstrip() for t in after]
+    decl = "**Claim (A):** a."
+
+    def doc(*lines: str) -> str:
+        return head + "".join(f"{line}\n" for line in lines)
+
+    text = doc(start + decl, *body, then + underline, *tail)
+    [found] = [
+        w for w in lint_text(text, _CONFIG, file_path="t.md") if w.code == "W_SETEXT_DECLARATION"
+    ]
+    assert (", or replace it with " if underline[0] == "-" else "Replace the ") in found.message
+    assert ("a blank line that keeps its '>'" in found.message) == (">" in then)
+    # The underline replaced with nothing: what stands before it, the '>' too, stays.
+    replaced = doc(start + decl, *body, then, *tail)
+    assert "W_SETEXT_DECLARATION" not in [
+        w.code for w in lint_text(replaced, _CONFIG, file_path="t.md")
+    ]
+    nodes, edges, metadata = _graph(replaced, tmp_path)
+    assert {"@claim:a", "@risk:r"} | ({"@claim:b"} if after else set()) == set(nodes)
+    assert (("@claim:b", "@claim:a", "supports") in edges) == bool(after)
+    assert (("@claim:a", "@risk:r", "supports") in edges) == ("edge" in "".join(beside))
+    assert metadata["@claim:a"] == ({"owner": "bob"} if "meta" in "".join(beside) else {})
+
+    if underline == "=":
+        atx = doc(start + "# " + decl, *body, then, *tail)
+        assert _graph(atx, tmp_path) == (nodes, edges, metadata)
+    else:
+        broken = doc(start + decl, *body, "", then + "---", *tail)
+        assert "W_SETEXT_DECLARATION" not in [
+            w.code for w in lint_text(broken, _CONFIG, file_path="t.md")
+        ]
+        assert _graph(broken, tmp_path)[0] == nodes
 
 
 # ===========================================================================
@@ -3145,6 +3234,89 @@ def test_lazy_line_advice_follows_its_markers_and_depth(
         f"'{line}' has {has} (a lazy continuation line), so it {lost}. "
         + hint.format(form=form)
     ]
+
+
+# What comes before the lazy line, and what the advice says it starts with.
+_IN_A_LIST_ITEM = {
+    "bullet": ("- > **Claim (A):** a.\n", "  > "),
+    "ordered": ("1. > **Claim (A):** a.\n", "   > "),
+    "wide ordered": ("12.  > **Claim (A):** a.\n", "     > "),
+    "nested list": ("- x\n\n  - > **Claim (A):** a.\n", "    > "),
+    "later paragraph": ("- x\n\n  > y\n  >\n  > **Claim (A):** a.\n", "  > "),
+    "two blockquotes": ("- > > **Claim (A):** a.\n", "  > > "),
+    "in a blockquote": ("> - > **Claim (A):** a.\n", ">   > "),
+    "lists and blockquotes": ("- > - > **Claim (A):** a.\n", "  >   > "),
+    # No space after the '>': the list marker's column does not count as that space.
+    "no space after the marker": (">- > **Claim (A):** a.\n", ">   > "),
+    "no space, ordered": ("> >1. >**Claim (A):** a.\n", "> >    > "),
+}
+
+
+@pytest.mark.parametrize("container", sorted(_IN_A_LIST_ITEM))
+@pytest.mark.parametrize(
+    ("line", "form"),
+    [
+        ("[meta: owner] bob", "[meta: <key>] <value>"),
+        ("[edge: supports] -> @risk:r", "[edge: <rel>] -> @target"),
+    ],
+    ids=["meta", "edge"],
+)
+def test_lazy_line_advice_in_a_list_item_is_true_when_followed(
+    container: str, line: str, form: str, tmp_path: Path
+) -> None:
+    """In a list item the '>' needs the item's indentation: the line written after what
+    the advice quotes is read."""
+    before, prefix = _IN_A_LIST_ITEM[container]
+    head = "**Risk (R):** r.\n\n" + before
+    lazy_at = head.count("\n") + 1
+    [found] = [
+        w for w in lint_text(f"{head}{line}\n", _CONFIG, file_path="t.md") if w.line == lazy_at
+    ]
+    quoted = f"and indent the line to the content of the list item: '{prefix}{form}'."
+    assert found.message.endswith(quoted)
+    followed = f"{head}{prefix}{line}\n"
+    assert lint_text(followed, _CONFIG, file_path="t.md") == []
+    _, edges, metadata = _graph(followed, tmp_path)
+    if form.startswith("[meta:"):
+        assert metadata["@claim:a"] == {"owner": "bob"}
+    else:
+        assert edges == [("@claim:a", "@risk:r", "supports")]
+
+
+@pytest.mark.parametrize(
+    ("head", "marker", "prefix"),
+    [
+        ("- > > C\n", "  > ", "  > > "),
+        ("> - > > C\n", ">   > ", ">   > > "),
+    ],
+)
+def test_lazy_line_with_some_markers_in_a_list_item_quotes_the_line(
+    head: str, marker: str, prefix: str
+) -> None:
+    [found] = _lint(f"**Claim (A):** a.\n\n{head}{marker}[meta: owner] bob\n")
+    assert found.message.endswith(
+        f"Write it {_AS_MANY} and indent the line to the content of the list item: "
+        f"'{prefix}[meta: <key>] <value>'."
+    )
+
+
+@pytest.mark.parametrize(
+    ("head", "marker", "needs", "prefix"),
+    [
+        ("- > C\n", "", "Adding the '>'", "  > "),
+        ("- > > C\n", "", f"Writing it {_AS_MANY}", "  > > "),
+        ("- > > C\n", "  > ", f"Writing it {_AS_MANY}", "  > > "),
+    ],
+)
+def test_lazy_invalid_line_in_a_list_item_says_to_indent(
+    head: str, marker: str, needs: str, prefix: str
+) -> None:
+    ws = _lint(f"**Claim (A):** a.\n\n{head}{marker}[meta: Owner] bob\n")
+    [found] = [w for w in ws if w.line == 4]
+    assert (
+        f"sets no metadata. {needs} and indenting the line to the content of the list "
+        f"item, as in '{prefix}', is not enough: '[meta: Owner] bob' is not a valid F7"
+    ) in found.message
 
 
 @pytest.mark.parametrize(

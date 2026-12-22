@@ -3006,6 +3006,7 @@ def _edge_line_warnings(
     lazy: set[int],
     inert: set[int],
     header_lines: int,
+    item_prefix: str | None,
     src_lines: list[str],
     file_path: str,
 ) -> list[LintWarning]:
@@ -3055,6 +3056,7 @@ def _edge_line_warnings(
                     "[edge: <rel>] -> @target",
                     valid,
                     malformed[0].message if malformed else "fix the line too.",
+                    item_prefix,
                 ),
                 line=line_no,
                 file=file_path,
@@ -3071,17 +3073,32 @@ def _lazy_line_message(
     form: str,
     valid: bool,
     problem: str,
+    item_prefix: str | None,
 ) -> str:
     """The message for line n of a paragraph, a lazy '[edge:' or '[meta:' line s.
 
     markers is quote_markers' list; lost says what the line does not do. valid: the
     line matches form once it has all its '>'; if not, problem says what else is wrong.
+    item_prefix: _item_prefix's, when a list item holds the blockquote, else None.
     """
     some = bool(markers[n])  # A lazy line with some '>' has fewer than its depth.
     depth = markers[0] or 1
     has = "fewer '>' than its blockquote depth" if some else "no '>' of its own"
     as_many = "with as many '>' as the blockquote's depth"
-    if valid:
+    if item_prefix is not None:
+        # The '>' alone is not enough: at the margin it starts a blockquote outside
+        # the item. The quoted prefix places each '>' and the indentation.
+        item = "to the content of the list item"
+        if valid:
+            add = f"Write it {as_many}" if some else "Add the '>'"
+            hint = f"{add} and indent the line {item}: '{item_prefix}{form}'."
+        else:
+            add = f"Writing it {as_many}" if some or depth > 1 else "Adding the '>'"
+            hint = (
+                f"{add} and indenting the line {item}, as in '{item_prefix}', "
+                f"is not enough: {problem}"
+            )
+    elif valid:
         # With some '>' already, the add-the-'>' hint repeats the form the author wrote.
         hint = f"Write it {as_many}." if some else f"Add the '>': '{'> ' * depth}{form}'."
     else:
@@ -3089,6 +3106,15 @@ def _lazy_line_message(
         needs = f"Writing it {as_many}" if some or depth > 1 else "Adding the '>'"
         hint = f"{needs} is not enough: {problem}"
     return f"'{s}' has {has} (a lazy continuation line), so it {lost}. {hint}"
+
+def _item_prefix(tok: Token, src_lines: list[str]) -> str:
+    """What a line of a paragraph in a blockquote in a list item starts with: the first
+    line's blockquote markers and indentation, a list marker as spaces. A '>' takes one
+    space after it, so one right before a list marker gets that space too."""
+    first = src_lines[tok.map[0] if tok.map else 0].rstrip()
+    before = first.removesuffix(tok.content.split("\n")[0].strip())
+    spaced = re.sub(r">(?=[^>\s])", "> ", before)
+    return re.sub(r"[^>\s]", " ", spaced).rstrip() + " "
 
 def _edge_line_own_warnings(s: str, line_no: int, file_path: str) -> list[LintWarning]:
     """The warnings for an `[edge:` line with all its '>' (S7 [edge-block-grammar])."""
@@ -3601,8 +3627,10 @@ def lint_text(
     # [cross-boundary-edge], the same set parse() uses.
     edge_inlines = edge_block_inlines(tokens)
     src_lines = source_lines(text)
+    open_items = 0
     for tok_idx, tok in enumerate(tokens):
         line = tok.map[0] + 1 if tok.map else 1
+        open_items += {"list_item_open": 1, "list_item_close": -1}.get(tok.type, 0)
 
         # FR6 [code-fence-isolation] rule 1: no check reads code for its content; the
         # one exception, W_INDENTED_CODE_HEADER, is in _indentation_guard_warnings.
@@ -3616,6 +3644,7 @@ def lint_text(
             _inline_citation_warnings(
                 tok,
                 tok_idx in edge_inlines,
+                open_items > 0,
                 src_lines,
                 md_env,
                 relations,
@@ -3650,6 +3679,7 @@ def lint_text(
 def _inline_citation_warnings(
     tok: Token,
     in_edge_block: bool,
+    in_list_item: bool,
     src_lines: list[str],
     md_env: dict,
     relations: set[str] | None,
@@ -3662,7 +3692,8 @@ def _inline_citation_warnings(
     """One inline's edge-line or unquoted-edge, metadata, relation, malformed-citation
     and unspaced-arrow warnings, in that order (lint_text).
 
-    in_edge_block: whether the inline is one of edge_block_inlines. A valid F7
+    in_edge_block: whether the inline is one of edge_block_inlines; in_list_item:
+    whether a list item holds it. A valid F7
     [metadata-line] line gets no citation warning: its value is text (S18
     [metadata-grammar] item 3).
     """
@@ -3677,8 +3708,11 @@ def _inline_citation_warnings(
         edge_lines = cross_edge_matches(tok.content, lazy, inert)
         meta_at = {n for n, _ in meta_line_matches(tok.content, lazy, inert)}
         header_lines = _header_line_count(tok, types)
+        item_prefix = _item_prefix(tok, src_lines) if in_list_item else None
         warnings.extend(
-            _edge_line_warnings(tok, lazy, inert, header_lines, src_lines, file_path)
+            _edge_line_warnings(
+                tok, lazy, inert, header_lines, item_prefix, src_lines, file_path
+            )
         )
         warnings.extend(
             _metadata_warnings(
@@ -3686,6 +3720,7 @@ def _inline_citation_warnings(
                 lazy,
                 inert,
                 header_lines,
+                item_prefix,
                 bool(edge_lines),
                 src_lines,
                 meta_by_line,
@@ -3742,6 +3777,7 @@ def _metadata_warnings(
     lazy: set[int],
     inert: set[int],
     header_lines: int,
+    item_prefix: str | None,
     has_edge: bool,
     src_lines: list[str],
     meta_by_line: dict[int, MetaSetting],
@@ -3804,6 +3840,7 @@ def _metadata_warnings(
                     "[meta: <key>] <value>",
                     META_LINE_RE.match(s) is not None,
                     _malformed_meta_text(s),
+                    item_prefix,
                 )
             else:
                 note = _malformed_meta_text(s)
@@ -3940,6 +3977,9 @@ def _setext_declaration_warnings(
     first_line, under_line = opener.map or (0, 0)
     # The underline line holds only the run, whitespace and blockquote markers.
     underline = src_lines[under_line - 1].strip(" \t>")
+    blank = "a blank line"
+    if ">" in src_lines[under_line - 1]:
+        blank += " that keeps its '>'"
     head = (
         f"the '{underline}' on this line underlines '{span}' on line {first_line + 1}, "
         "so it makes that declaration a "
@@ -3947,12 +3987,12 @@ def _setext_declaration_warnings(
     if opener.markup == "-":
         message = (
             f"{head}level-2 heading and is no thematic break. Put a blank line above it and "
-            "write '---' to make it a thematic break, or remove it."
+            f"write '---' to make it a thematic break, or replace it with {blank}."
         )
     else:
         message = (
-            f"{head}level-1 heading. Remove the '{underline}'; if you mean a heading, "
-            "also write the declaration on one line after '# '."
+            f"{head}level-1 heading. Replace the '{underline}' with {blank}; if you "
+            "mean a heading, also write the declaration on one line after '# '."
         )
     return [
         LintWarning(code="W_SETEXT_DECLARATION", message=message, line=under_line, file=file_path)
