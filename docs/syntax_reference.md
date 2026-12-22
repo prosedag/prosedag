@@ -186,5 +186,19 @@ Project rules, vocabularies, and containment mappings are defined in `graph_conf
 
 * **Code Fences:** Contents of fenced code blocks (```` ``` ````) and indented code blocks are completely invisible to the graph walker.
 * **Top-Level Backticks:** Syntax wrapped in backticks (e.g. `` `**Decision (Topic):**` `` or `` `[-> @node]` ``) is inert literal text.
-* **Alert Callouts:** Markdown alerts like `> [!NOTE]` and `> [!WARNING]` lack `Strong` delimiters and `(Topic)`; they are treated as ordinary blockquotes and never emit nodes or edges.
+* **Alert Callouts:** In a Markdown alert like `> [!NOTE]` or `> [!WARNING]`, only the marker line is ignored (EC7 [alert-in-blockquote]); the rest of the alert is an ordinary blockquote.
+
+  A citation in an alert gives its edge and ref, and a declaration after a blank `>` line declares a node. A declaration on the line right after the marker, in the same paragraph, declares no node and `lint` reports it as `W_CONTINUATION_HEADER`. Here the alert's citation gives the edge from `@claim:top`, and the claim after the blank `>` line is a node with an edge of its own:
+
+  <!-- example: nodes=3 edges=2 -->
+  ```markdown
+  **Claim (Base):** The base claim.
+
+  **Claim (Top):** The top claim.
+
+  > [!NOTE]
+  > The top claim rests on the base [-> @claim:base (supports)].
+  >
+  > **Claim (Inside):** A claim declared inside the alert [-> @claim:base (supports)].
+  ```
 * **Frontmatter Exclusion:** YAML frontmatter blocks (`--- ... ---`) are excluded from graph parsing; source line numbers in diagnostics maintain 1:1 parity with the file on disk.

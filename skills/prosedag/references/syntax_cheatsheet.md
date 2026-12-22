@@ -36,7 +36,7 @@ Both ASCII `->` and Unicode `→` work in F4–F6.
 1. **Untyped headings sever scope:** `# Heading` closes prior paragraph and list-item scopes (and same/deeper typed headings at top level). Never place a `> [edge: ...]` block after an untyped heading unless a new node is declared under it (otherwise `E_ORPHAN_EDGE`).
 2. **Paragraph lead persistence:** A paragraph node sets the active section lead; subsequent lists attach to it until a new top-level heading or paragraph node replaces it.
 3. **Loose list items:** A node declared in a second paragraph of a list item attaches to that list item's node, not the section heading.
-4. **Containment direction:** Structural containment edges are always stored `parent -> child (relation)` using the child type's entry in `containment_defaults`.
+4. **Containment relation:** Structural containment edges are always stored `parent -> child (relation)`. The relation is the `containment_defaults` rule that matches the (parent type, child type) pair, most specific first (exact pair, then `Parent`/`*`, then `*`/`Child`, then `*`/`*`; the first listed wins among rules of the same priority; S13 [containment-precedence]), else `contains`; the child type alone does not decide it. With the packaged config, a Risk under a Decision gets `threatened_by`, a Risk under a Goal gets `contains`.
 
 ## Canonical IDs
 
@@ -56,4 +56,5 @@ Allowed top-level keys:
 
 ## Isolation Guarantees
 
-- Code fences, indented code blocks, inline backticks, HTML comments, YAML frontmatter, and alert callouts (`> [!NOTE]`) are inert—they emit no nodes, edges, or refs, while line numbers stay 1:1 with the file on disk.
+- Code fences, indented code blocks, inline backticks, HTML comments, and YAML frontmatter are inert—they emit no nodes, edges, or refs, while line numbers stay 1:1 with the file on disk.
+- Alert callouts (`> [!NOTE]`): only the marker line is inert. The rest of the alert is an ordinary blockquote: a citation in it gives its edge and ref, and a declaration after a blank `>` line declares a node. A declaration on the line right after the marker declares nothing and draws `W_CONTINUATION_HEADER`.
