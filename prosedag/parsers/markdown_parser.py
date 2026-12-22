@@ -1933,12 +1933,17 @@ def parse(doc_path: str, config: str | dict | None = None) -> GraphIR:
     ir.validate_workspace() on the IR for its findings.
     """
     cfg = _config_in_use(config)  # a config load_config returned is not reloaded while unchanged
+    return _parse_text(_read_document(Path(doc_path)), doc_path, cfg)
+
+
+def _parse_text(text: str, doc_path: str, cfg: dict[str, Any]) -> GraphIR:
+    """parse() after its read, for a caller that needs the text again: a pipe can be
+    read only once. *text* is what _read_document gave for *doc_path*, and *cfg* a
+    config load_config returned: it is neither validated nor merged here."""
     known_types: set[str] = set(cfg.get("types", []))
     containment_rules: list[dict[str, str]] = cfg.get("containment_defaults", [])
 
-    raw_text = _read_document(Path(doc_path))
-
-    raw_text = _frontmatter_blanked(raw_text)
+    raw_text = _frontmatter_blanked(text)
 
     md = MarkdownIt("commonmark")
     md_env: dict = {}

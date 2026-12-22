@@ -1350,3 +1350,28 @@ def test_unencodable_handler_name_counts_as_none_named(
     assert stdout.errors == "strict"
 
 
+@pytest.mark.parametrize("runner", ["package", "amalgam"])
+def test_check_strict_flags_read_stdin_as_a_file(runner: str, tmp_path: Path) -> None:
+    """A pipe can be read only once: the strict checks give a piped document the
+    findings and exit code its file has (P2 [verdict-integrity], S12 [qualifier-policy],
+    S19 [metadata-policy])."""
+    doc = (
+        "**Claim (A):** a.\n\n> [meta: bogus] x\n\n"
+        "**Requirement [Bogus] (E):** e [-> @claim:a (supports)].\n"
+    )
+    (tmp_path / "d.md").write_text(doc, encoding="utf-8")
+    (tmp_path / "graph_config.json").write_text(
+        '{"metadata": {"Claim": {"status": {"values": ["open"]}}}}', encoding="utf-8"
+    )
+    assert _run_bounded(runner, "d.md", "check", cwd=tmp_path).returncode == 0
+    for flag, key in [
+        ("--strict-qualifiers", "unknown_qualifiers"),
+        ("--strict-metadata", "unknown_metadata_keys"),
+    ]:
+        command = ("check", "--json", flag)
+        file = _run_bounded(runner, "d.md", *command, cwd=tmp_path)
+        piped = _run_bounded(runner, "/dev/stdin", *command, cwd=tmp_path, input=doc)
+        assert [row[0] for row in json.loads(file.stdout)[key]] == ["d.md"]
+        assert (file.returncode, piped.returncode) == (1, 1), (flag, piped.stderr)
+        # The findings name the file as given; all else is the same.
+        assert piped.stdout.replace("/dev/stdin", "d.md") == file.stdout
