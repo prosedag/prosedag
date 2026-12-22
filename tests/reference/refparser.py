@@ -49,7 +49,8 @@ def slugify_capped(text: str, max_len: int = 64) -> str:
     slug = re.sub(r"[^a-z0-9]+", "-", text.lower())
     slug = re.sub(r"-{2,}", "-", slug).strip("-")
     if not slug:
-        digest = hashlib.sha256(text.strip().encode("utf-8")).hexdigest()
+        # [hash-id-trim-order] the caller gives the trimmed topic; no trim after NFKC
+        digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
         return "u-" + digest[:8]
     if len(slug) <= max_len:
         return slug

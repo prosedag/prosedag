@@ -1728,8 +1728,9 @@ def test_relation_only_clause_after_commas_keeps_the_parse(tmp_path: Path) -> No
 
 
 _DUPLICATE_HINT = (
-    "Hint: Topics longer than 64 chars must differ within the first "
-    "64 characters, or assign explicit aliases [@VAR-A] / [@VAR-B]."
+    "Hint: Rename one topic so that the two differ in letters or digits "
+    "within the first 64 characters of their slug; an alias does not change "
+    "a canonical ID. If the colliding ID is an alias, rename the alias."
 )
 
 
@@ -1990,6 +1991,46 @@ def test_slugify_capped_truncation_and_fallback_digest() -> None:
     assert s2.startswith("u-") and len(s2) == 10
     assert slugify_capped("!!! ???") == s2
     assert slugify_capped("@@@ ###") != s2
+
+
+# S1 [canonical-id] step 4: the characters trimmed from a topic's ends.
+_TRIMMED = frozenset(
+    (*range(0x09, 0x0E), *range(0x1C, 0x21), 0x85, 0xA0, 0x1680)
+    + (*range(0x2000, 0x200B), 0x2028, 0x2029, 0x202F, 0x205F, 0x3000)
+)
+
+
+def test_topic_trim_set_is_exactly_the_enumerated_one() -> None:
+    """S1 [canonical-id] step 4: of every code point, exactly the enumerated ones are
+    removed from a topic's ends, so another implementation derives the same IDs."""
+
+    def trimmed(code: int) -> bool:
+        header = markdown_parser._parse_header_payload(f"Claim ({chr(code)}x{chr(code)})")
+        return header is not None and header[2] == "x"
+
+    assert {code for code in range(0x110000) if trimmed(code)} == _TRIMMED
+
+
+@pytest.mark.parametrize(
+    ("written", "topic", "node_id"),
+    [
+        ("\u3000日\u3000", "日", "@claim:u-85217f7a"),
+        ("\x1f日", "日", "@claim:u-85217f7a"),
+        ("日\x85", "日", "@claim:u-85217f7a"),
+        ("\ufeff日", "\ufeff日", "@claim:u-094225f7"),
+        ("日\xa0本", "日\xa0本", "@claim:u-d19b9c72"),
+        ("日\n本", "日 本", "@claim:u-d19b9c72"),
+    ],
+)
+def test_hash_id_of_a_topic_with_unusual_whitespace(
+    tmp_path: Path, written: str, topic: str, node_id: str
+) -> None:
+    """S1 [canonical-id] step 4: an end character of the trimmed set leaves the digest,
+    U+FEFF stays in it, and inner characters are kept until NFKC."""
+    doc = tmp_path / "d.md"
+    doc.write_text(f"**Claim ({written}):** a.\n", encoding="utf-8")
+    ir = parse(str(doc), config=_TEST_CONFIG)
+    assert [(nid, ir.attrs[nid].topic) for nid in ir.nodes] == [(node_id, topic)]
 
 
 def test_lead_sentence_drops_a_ref_citation_and_keeps_a_prose_ref_bracket(tmp_path: Path) -> None:

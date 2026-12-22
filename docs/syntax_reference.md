@@ -161,7 +161,7 @@ $$\text{Canonical ID} = \texttt{@} + \text{slugify}(\text{Type}) + \texttt{:} + 
 3. Consecutive hyphens are collapsed; leading/trailing hyphens are stripped.
 4. If length $\le 64$, return string.
 5. If length $> 64$, slice to 64 chars. If a hyphen exists at index $\ge 32$, truncate before that hyphen (preserving word boundary). Otherwise, strictly truncate at 64 characters.
-6. **Non-Latin / Symbol Topics:** If the slug is empty (e.g., pure CJK or symbols), it returns `u-` followed by the first 8 characters of the lowercase SHA-256 hex digest of the topic's UTF-8 bytes, trimmed and NFKC-normalized but not lowercased (`日本語` gives `u-77710aed`), ensuring deterministic, distinct IDs.
+6. **Non-Latin / Symbol Topics:** If the slug is empty (e.g., pure CJK or symbols), it returns `u-` followed by the first 8 characters of the lowercase SHA-256 hex digest of the topic's UTF-8 bytes, trimmed first and then NFKC-normalized (no second trim; the trimmed set is in S1 [canonical-id], step 4) but not lowercased (`日本語` gives `u-77710aed`), ensuring deterministic, distinct IDs.
 
 ### Invariants
 * **No File Paths in IDs:** IDs contain only semantic type and topic slugs. Moving or renaming a file does not break incoming citations.
