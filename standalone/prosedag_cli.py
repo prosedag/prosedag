@@ -5927,10 +5927,11 @@ def _cmd_cycles(args: argparse.Namespace, ws: _Workspace) -> int:
 def _cmd_chain(args: argparse.Namespace, ws: _Workspace) -> int:
     path = ws.dag.longest_path()
     print(f"Longest path ({len(path)} nodes):")
-    # A node may be a '<file>:root' pseudo-node; its name is escaped.
+    # Each name (a node may be a '<file>:root' pseudo-node), type and topic goes through
+    # _one_line, so an entry stays one line; a plugin's type or topic need not be a str.
     for i, nid in enumerate(path, 1):
         a = ws.dag.nodes[nid]
-        print(f"  {i}. {_one_line(nid)} [{a.type}] — {a.topic}")
+        print(f"  {i}. {_one_line(nid)} [{_one_line(f'{a.type}')}] — {_one_line(f'{a.topic}')}")
     return 0
 
 def _cmd_edges(args: argparse.Namespace, ws: _Workspace) -> int:

@@ -2295,6 +2295,69 @@ def test_line_break_in_a_root_pseudo_node_stays_on_one_chain_line(
     ).encode()
 
 
+@pytest.mark.parametrize("breaks", list(_NAME_BREAKS))
+@pytest.mark.parametrize("runner", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
+def test_line_break_in_a_topic_stays_on_one_chain_line(
+    runner: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path, breaks: str
+) -> None:
+    """chain writes a line break in a topic, here from character references, as a
+    character reference."""
+    from prosedag.linter import _one_line
+
+    brk = _NAME_BREAKS[breaks]
+    refs = "".join(f"&#{ord(c)};" for c in brk)
+    (tmp_path / "doc.md").write_text(
+        f"**Claim (a{refs}b):** x [-> @claim:c (supports)].\n\n**Claim (C):** c.\n",
+        encoding="utf-8",
+    )
+    proc = _run_bytes_inproc(runner, "doc.md", "chain", cwd=tmp_path)
+    assert (proc.returncode, proc.stderr) == (0, b""), proc.stderr
+    assert proc.stdout == (
+        "Longest path (2 nodes):\n"
+        f"  1. @claim:a-b [Claim] — a{_one_line(brk)}b\n"
+        "  2. @claim:c [Claim] — C\n"
+    ).encode()
+
+
+_ODD_ATTR_PARSER = """\
+from prosedag.ir import GraphIR, NodeAttr
+
+
+class Odd:
+    def __str__(self):
+        return "od\\nd"
+
+
+def parse(doc_path, config=None):
+    attrs = {
+        "@claim:a": NodeAttr(type=Odd(), topic=Odd()),
+        "@claim:b": NodeAttr(type="Cl\\u2028aim", topic=7),
+        "@claim:c": NodeAttr(type=None, topic=("x\\ry",)),
+    }
+    edges = [("@claim:a", "@claim:b", "supports"), ("@claim:b", "@claim:c", "supports")]
+    return GraphIR(set(attrs), edges, attrs)
+"""
+
+
+@pytest.mark.parametrize("runner", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
+def test_chain_writes_a_plugin_type_and_topic_on_one_line(
+    runner: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
+) -> None:
+    """A --parser module's type or topic need not be a str, and either may hold a line
+    break: chain formats each, then writes it on the entry's line."""
+    (tmp_path / "odd_attr_parser.py").write_text(_ODD_ATTR_PARSER, encoding="utf-8")
+    (tmp_path / "doc.md").write_text("x\n", encoding="utf-8")
+    env = {"PYTHONPATH": os.pathsep.join([str(tmp_path), str(ROOT)])}
+    proc = runner("--parser", "odd_attr_parser", "doc.md", "chain", cwd=tmp_path, env=env)
+    assert (proc.returncode, proc.stderr) == (0, ""), proc.stderr
+    assert proc.stdout == (
+        "Longest path (3 nodes):\n"
+        "  1. @claim:a [od&#10;d] — od&#10;d\n"
+        "  2. @claim:b [Cl&#8232;aim] — 7\n"
+        "  3. @claim:c [None] — ('x\\ry',)\n"
+    )
+
+
 @pytest.mark.parametrize("cites", ["@claim:c, @claim:b", "@claim:b, @claim:c"])
 @pytest.mark.parametrize("runner", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
 def test_chain_tie_break_is_the_smallest_id_sequence(
