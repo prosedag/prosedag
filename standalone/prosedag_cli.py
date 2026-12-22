@@ -4377,15 +4377,28 @@ def _text(value: object, what: str) -> str:
         raise MermaidLabelError(f"cannot write {what}: " + _exception_text(e)) from e
 
 def format_mermaid(ir: GraphIR, **kwargs) -> str:
+    """The IR as a Mermaid graph TD block.
+
+    The CLI passes an IR whose targets are bound (bind_targets); a direct caller
+    binds first, or a cited alias is drawn as an endpoint of its own.
+    """
     lines: list[str] = ["```mermaid", "graph TD"]
     cache: dict[str, str] = {}
 
     # A missing attrs reads as empty. A node without
     # attrs still gets its line, labelled with its ID, after the others and in
     # sorted order, so the output does not depend on set order.
+    # A parser may also key attrs by alias (the Markdown parser does). Only an ID in
+    # nodes gets a line (S15 [data-model]), so an alias, ambiguous or not
+    # (FR2 [id-collision]), adds no box and lends no label.
     attrs = _attrs(ir)
-    labels = {nid: attr.topic or attr.lead_sentence or nid for nid, attr in attrs.items()}
-    labels.update((nid, nid) for nid in sorted(set(ir.nodes) - attrs.keys()))
+    nodes = set(ir.nodes)
+    labels = {
+        nid: attr.topic or attr.lead_sentence or nid
+        for nid, attr in attrs.items()
+        if nid in nodes
+    }
+    labels.update((nid, nid) for nid in sorted(nodes - attrs.keys()))
     for nid, raw in labels.items():
         mid = _sanitize_id(nid, cache)
         # str(): a --parser module's topic need not be a string.

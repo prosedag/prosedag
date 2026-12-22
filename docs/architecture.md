@@ -95,6 +95,7 @@ def format_name(ir: GraphIR, **kwargs) -> str:
 ```
 
 - **Invariant (formatters receive IR):** Formatters receive `GraphIR`, not `Graph`. They are visual serializers — they need node identities, display labels, and directed labeled edges. They do not need adjacency lists or algorithm state.
+- The CLI passes an IR whose targets are bound (`bind_targets`); a direct caller binds first.
 
 **Discovery cascade** (in `formatters/__init__.py`):
 1. Built-in name: `"json"` → `ir.to_json()`, `"mermaid"` → `format_mermaid`
