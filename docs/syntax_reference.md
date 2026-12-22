@@ -74,7 +74,7 @@ Hierarchical parent-child relationships are inferred directly from CommonMark in
 * **Containment Edge:** The parser automatically connects the active parent to the child (`@decision:storage-architecture` $\to$ `@risk:memory-preallocation`) using the relation defined in `containment_defaults`.
 * **Structural Index:** Every node records its lexical parent in `Node.parent_id` and all contained items in `Node.children_ids`.
 * **Explicit Supersession Rule (S9 [supersession]):** If a child contains an explicit typed citation back to its parent (e.g., `[-> @decision:storage-architecture (threatens)]`), the implicit containment edge is suppressed. This prevents 2-cycles ($P \leftrightarrow C$) by construction while preserving the structural index hierarchy.
-* **ScopeStack Lifecycle:** Paragraph declarations set the active `SECTION_LEAD`. Subsequent list items attach to the immediately preceding lead. Untyped explanatory prose paragraphs do not sever containment; a later declaration paragraph, a heading or a thematic break (`---` after a blank line) does. A `---` right under the declaration line is a setext underline, not a thematic break: it makes the declaration a heading, and `lint` reports `W_SETEXT_DECLARATION`.
+* **ScopeStack Lifecycle:** Paragraph declarations set the active `SECTION_LEAD`. Subsequent list items attach to the immediately preceding lead. Untyped explanatory prose paragraphs do not sever containment; a later declaration paragraph, a heading or a thematic break (such as `---` after a blank line) does, when it stands outside a list. A `---` right under the declaration line is a setext underline, not a thematic break: it makes the declaration a heading, and `lint` reports `W_SETEXT_DECLARATION`.
 
 ---
 

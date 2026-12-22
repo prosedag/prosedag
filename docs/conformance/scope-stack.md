@@ -773,7 +773,7 @@ A `===` right under a declaration line makes it a typed level-1 heading: it clos
 }
 ```
 
-Every spelling of a thematic break closes the lead: `***`, `___`, `- - -`, a longer indented run, a `***` right under the declaration line (it interrupts the paragraph, so it is no setext underline), and a break after prose, inside the lead's blockquote or a nested one, or before a list in a blockquote. No risk has a parent (S8 [scope-stack], *Thematic break*).
+Every spelling of a thematic break closes the lead: `***`, `___`, `- - -`, a longer indented run, a `***` right under the declaration line (it interrupts the paragraph, so it is no setext underline), and a break after prose, in the blockquote that holds the lead, in a nested blockquote after a lead outside it, or before a list in a blockquote. No risk has a parent (S8 [scope-stack], *Thematic break*).
 
 ```markdown
 **Claim (A):** a.
@@ -1110,5 +1110,53 @@ A declaration underlined inside another declaration's reach, or in a list item, 
   ],
   "check": ["E_ORPHAN_NODE"],
   "lint": ["W_SETEXT_DECLARATION", "W_SETEXT_DECLARATION"]
+}
+```
+
+A typed heading in a list item, other than the item's own declaration, is a declaration in that item, whatever its level. A thematic break in the item closes it like any lead, so the risk has no parent; a typed heading outside a list would stay open (S8 [scope-stack], *Thematic break*).
+
+```markdown
+- Notes.
+
+  # **Goal (H):** h.
+
+  ---
+
+  - **Risk (R):** r.
+```
+
+```json expected
+{
+  "nodes": {
+    "@goal:h": {"type": "Goal", "topic": "H", "line": 3},
+    "@risk:r": {"type": "Risk", "topic": "R", "line": 7}
+  },
+  "check": ["E_ORPHAN_NODE", "E_ORPHAN_NODE"]
+}
+```
+
+A heading in a blockquote outside a list closes what any heading of its level closes: here the claim's lead and the goal's `##` section, so the risk has no parent (S8 [scope-stack]).
+
+```markdown
+## **Goal (G):** g.
+
+**Claim (A):** a.
+
+> ## Notes
+
+- **Risk (R):** r.
+```
+
+```json expected
+{
+  "nodes": {
+    "@goal:g": {"type": "Goal", "topic": "G", "line": 1},
+    "@claim:a": {"type": "Claim", "topic": "A", "parent": "@goal:g", "line": 3},
+    "@risk:r": {"type": "Risk", "topic": "R", "line": 7}
+  },
+  "edges": [
+    ["@goal:g", "@claim:a", "supported_by"]
+  ],
+  "check": ["E_ORPHAN_NODE"]
 }
 ```

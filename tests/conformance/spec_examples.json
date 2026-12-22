@@ -26817,6 +26817,98 @@
     {
       "config": null,
       "expected": {
+        "check": [
+          "E_ORPHAN_NODE",
+          "E_ORPHAN_NODE"
+        ],
+        "edges": [],
+        "lint": [],
+        "nodes": {
+          "@goal:h": {
+            "aliases": [],
+            "line": 3,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "H",
+            "type": "Goal"
+          },
+          "@risk:r": {
+            "aliases": [],
+            "line": 7,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "R",
+            "type": "Risk"
+          }
+        },
+        "refs": {}
+      },
+      "files": {
+        "example.md": "- Notes.\n\n  # **Goal (H):** h.\n\n  ---\n\n  - **Risk (R):** r.\n"
+      },
+      "id": "scope-stack-41",
+      "line": 1118,
+      "rule": "S8 scope-stack",
+      "source": "docs/conformance/scope-stack.md"
+    },
+    {
+      "config": null,
+      "expected": {
+        "check": [
+          "E_ORPHAN_NODE"
+        ],
+        "edges": [
+          [
+            "@goal:g",
+            "@claim:a",
+            "supported_by"
+          ]
+        ],
+        "lint": [],
+        "nodes": {
+          "@claim:a": {
+            "aliases": [],
+            "line": 3,
+            "metadata": {},
+            "parent": "@goal:g",
+            "qualifier": null,
+            "topic": "A",
+            "type": "Claim"
+          },
+          "@goal:g": {
+            "aliases": [],
+            "line": 1,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "G",
+            "type": "Goal"
+          },
+          "@risk:r": {
+            "aliases": [],
+            "line": 7,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "R",
+            "type": "Risk"
+          }
+        },
+        "refs": {}
+      },
+      "files": {
+        "example.md": "## **Goal (G):** g.\n\n**Claim (A):** a.\n\n> ## Notes\n\n- **Risk (R):** r.\n"
+      },
+      "id": "scope-stack-42",
+      "line": 1140,
+      "rule": "S8 scope-stack",
+      "source": "docs/conformance/scope-stack.md"
+    },
+    {
+      "config": null,
+      "expected": {
         "check": [],
         "edges": [
           [

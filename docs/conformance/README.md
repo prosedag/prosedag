@@ -32,7 +32,7 @@ Each entry counts the examples in the file, besides the one in the spec.
 - [S6 [`citation-grammar`] - Compound Citation Grammar (Forms F4 [untyped-citation], F5 [typed-citation] & F8 [ref-citation])](citation-grammar.md) (108 more examples)
 - [S7 [`edge-block-grammar`] - Cross-Boundary Edge Grammar (F6 [cross-boundary-edge])](edge-block-grammar.md) (38 more examples)
 - [S18 [`metadata-grammar`] - Node Metadata Grammar (F7 [metadata-line])](metadata-grammar.md) (20 more examples)
-- [S8 [`scope-stack`] - Architecture](scope-stack.md) (37 more examples)
+- [S8 [`scope-stack`] - Architecture](scope-stack.md) (39 more examples)
 - [S9 [`supersession`] - The Explicit Supersession Rule](supersession.md) (7 more examples)
 - [S10 [`hierarchy-dag-separation`] - Structural Hierarchy vs. Causal DAG Separation](hierarchy-dag-separation.md) (4 more examples)
 - [S20 [`indentation-guards`] - Indentation Guards (lint)](indentation-guards.md) (53 more examples)
