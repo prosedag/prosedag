@@ -2,7 +2,8 @@
 Meta-test: packaged and sample configs use only the spec section 5 keys.
 
 S11 [config-contract]: a config file carries the keys in
-{$schema, types, qualifiers, relations, containment_defaults, relation_classes}.
+{$schema, types, qualifiers, relations, containment_defaults, relation_classes,
+metadata}.
 R7 [boundary-validation]: a qualifier or a containment parent / child that is
 not a configured type is an incoherent config, and it fails silently.
 
@@ -22,10 +23,14 @@ from typing import Any
 
 import pytest
 
+from prosedag.parsers.markdown_parser import _CONFIG_KEY_SHAPES, load_config
+
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _PARSERS = _REPO_ROOT / "prosedag" / "parsers"
 _SAMPLES = _REPO_ROOT / "samples"
-_ALLOWED_KEYS = frozenset({"$schema", "types", "qualifiers", "relations", "containment_defaults", "relation_classes"})
+_ALLOWED_KEYS = frozenset({
+    "$schema", "types", "qualifiers", "relations", "containment_defaults", "relation_classes", "metadata",
+})
 
 
 def _packaged() -> list[Path]:
@@ -91,6 +96,21 @@ def test_canary_detects_bad_config() -> None:
     assert _coherence_violations({"types": ["Claim"], "containment_defaults": [
         {"parent": "*", "child": "*", "relation": "contains"}
     ]}) == []
+
+
+def test_canary_accepts_metadata_key() -> None:
+    cfg = {"types": ["Decision"], "metadata": {"Decision": {"status": {"values": ["accepted"]}}}}
+    # Raises ConfigError if the metadata schema's shape is invalid (S11 [config-contract]).
+    load_config(cfg)
+    assert _key_violations(cfg) == []
+    assert _key_violations({**cfg, "metadatas": {}}) == [
+        "unknown key 'metadatas' (spec S11 [config-contract])"
+    ]
+
+
+def test_allowed_keys_are_the_loader_keys() -> None:
+    """Hand-written from S11 [config-contract]: a loader key change fails until the spec is checked."""
+    assert _ALLOWED_KEYS == _CONFIG_KEY_SHAPES.keys()
 
 
 # ---------------------------------------------------------------------------
