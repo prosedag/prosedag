@@ -298,6 +298,71 @@ def test_broken_alias_tag_hides_no_other_header_warning() -> None:
     assert [w.code for w in _lint("**Note (D) [@REQ#9]:** x.\n")] == []
 
 
+@pytest.mark.parametrize(
+    "header",
+    [
+        "> **Claim (A):**",
+        "> **Claim (A)**:",
+        "> **Claim (A)**\\:",
+        "> **Claim (A)&#58;**",
+        "> **Claim\n> (A):**",
+        "> **Claim (A)  \n> :**",
+        "> **Claim\\\n> (A)**:",
+        "> **Claim\n> (`a\n> b`)**:",
+    ],
+    ids=["inside", "after", "escape", "entity", "wrapped", "hard", "backslash", "code"],
+)
+@pytest.mark.parametrize(
+    ("line", "code"),
+    [
+        ("[edge: supports] -> @claim:a", "W_MALFORMED_EDGE"),
+        ("[meta: owner] bob", "W_MALFORMED_METADATA"),
+    ],
+    ids=["edge", "meta"],
+)
+def test_opening_header_lines_draw_no_warning_and_the_next_line_does(
+    header: str, line: str, code: str
+) -> None:
+    """Every line of the opening declaration's header is exempt; the line after it is
+    not, whether it ends the body or comes before the F6 or F7 line."""
+    text = f"{header} a\n> {line}\n"
+    assert [w for w in _lint(text) if w.code == code] == []
+    body = _lint(f"{header} a\n> prose\n> {line}\n")
+    assert [w.line for w in body if w.code == code] == [header.count("\n") + 2]
+
+
+@pytest.mark.parametrize("opener", ["**Note:** a.", "**Note (A):** a.", "**Claim (A)** a."])
+@pytest.mark.parametrize(
+    ("line", "code"),
+    [
+        ("[edge: supports] -> @claim:c", "W_MALFORMED_EDGE"),
+        ("[meta: owner] bob", "W_MALFORMED_METADATA"),
+    ],
+    ids=["edge", "meta"],
+)
+def test_opening_strong_span_that_declares_nothing_is_no_header(
+    opener: str, line: str, code: str
+) -> None:
+    ws = _lint(f"**Claim (C):** c.\n\n> {opener}\n> {line}\n")
+    assert [w.line for w in ws if w.code == code] == [3]
+
+
+@pytest.mark.parametrize(("markers", "quoted"), [(">", ">"), ("> >", "> >")])
+def test_line_before_a_metadata_line_is_said_to_be_beside_it(markers: str, quoted: str) -> None:
+    """A line before the first F7 line does not follow one; a later one does."""
+    lines = ["[!NOTE]", "**Claim (A):** a.", "[meta: owner] bob", "carol"]
+    ws = _lint("".join(f"{markers} {line}\n" for line in lines))
+    # Line 3 is the F7 line: no declaration opens the paragraph, so it has no node.
+    found = [(w.line, w.message) for w in ws if w.code == "W_MALFORMED_METADATA" and w.line != 3]
+    beside = (
+        "is beside a metadata line and sets no metadata: put it in a paragraph of its "
+        f"own, with a line '{quoted}' between them."
+    )
+    assert found[:2] == [(1, f"'[!NOTE]' {beside}"), (2, f"'**Claim (A):** a.' {beside}")]
+    assert found[2][0] == 4
+    assert found[2][1].startswith("'carol' follows a metadata line")
+
+
 def test_lazy_prose_line_with_no_valid_edge_line_gets_no_warning() -> None:
     """Regression (P5-47): a lazy line is reported when it is an '[edge:' line, not for
     being lazy; a lazy line of prose is reported only beside a valid edge line."""

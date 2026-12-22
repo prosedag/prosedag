@@ -831,3 +831,63 @@ An arrow split by a space (`- >`) is not an arrow: the line gives no edge and li
   "edges": [["@claim:b", "@claim:a", "supports"]]
 }
 ```
+
+The declaration that opens a blockquote paragraph may share it with its F6 [cross-boundary-edge] line: its header line draws no warning (S7 [edge-block-grammar], *header lines*; S5 [compiler-linter-split]).
+
+```markdown
+**Claim (B):** b.
+
+> **Claim (A):** a.
+> [edge: supports] -> @claim:b
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:a": {"type": "Claim", "topic": "A", "line": 3},
+    "@claim:b": {"type": "Claim", "topic": "B", "line": 1}
+  },
+  "edges": [["@claim:a", "@claim:b", "supports"]]
+}
+```
+
+A header that wraps, here with its terminal colon after the closing `**` on the second line, is two header lines, and neither draws a warning (S7 [edge-block-grammar], *header lines*).
+
+```markdown
+**Claim (B):** b.
+
+> **Claim
+> (A)**: a.
+> [edge: supports] -> @claim:b
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:a": {"type": "Claim", "topic": "A", "line": 3},
+    "@claim:b": {"type": "Claim", "topic": "B", "line": 1}
+  },
+  "edges": [["@claim:a", "@claim:b", "supports"]]
+}
+```
+
+A later line of the declaration's body is no header line: beside a valid F6 [cross-boundary-edge] line it is `W_MALFORMED_EDGE` (S7 [edge-block-grammar]).
+
+```markdown
+**Claim (B):** b.
+
+> **Claim (A):** a long
+> body.
+> [edge: supports] -> @claim:b
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:a": {"type": "Claim", "topic": "A", "line": 3},
+    "@claim:b": {"type": "Claim", "topic": "B", "line": 1}
+  },
+  "edges": [["@claim:a", "@claim:b", "supports"]],
+  "lint": ["W_MALFORMED_EDGE"]
+}
+```

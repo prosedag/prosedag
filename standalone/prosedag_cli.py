@@ -2864,8 +2864,28 @@ def lint(doc_path: str, config: str | dict | None = None) -> list[LintWarning]:
         ]
     return lint_text(_read_document(path), cfg, file_path=str(path))
 
+def _header_line_count(tok: Token, types: set[str]) -> int:
+    """How many lines the header of a paragraph's opening declaration takes, else 0.
+
+    The header is the Strong span and its terminal colon (S4 [header-grammar]); a
+    wrapped one takes more than one line. It opens a declaration only when the
+    parser reads one there.
+    """
+    children = tok.children or []
+    if extract_node_declaration(children, types) is None:
+        return 0
+    first = next(k for k, c in enumerate(children) if c.type != "text" or c.content.strip())
+    _, has_colon = _span_payload(children, first)
+    end = _span_end(children, first, has_colon, tok.content)
+    return tok.content.count("\n", 0, end) + 1
+
 def _edge_line_warnings(
-    tok: Token, lazy: set[int], inert: set[int], src_lines: list[str], file_path: str
+    tok: Token,
+    lazy: set[int],
+    inert: set[int],
+    header_lines: int,
+    src_lines: list[str],
+    file_path: str,
 ) -> list[LintWarning]:
     """F6 [cross-boundary-edge] checks for one blockquote paragraph (S7 [edge-block-grammar]).
 
@@ -2873,7 +2893,8 @@ def _edge_line_warnings(
     lazy line, which has fewer '>' than its blockquote depth. So is a prose
     line beside a valid edge line: each line counts on its own, so the
     prose line gives no F6 edge (a citation on it still gives its edge) and the
-    author should know. Each
+    author should know. The header_lines lines of the paragraph's opening declaration
+    (_header_line_count) are no such prose line. Each
     warning names the line it is about, not the paragraph's first line. A line in
     inert (edge_meta_inert_lines) is an inert line (S7 [edge-block-grammar]) and is
     not checked.
@@ -2889,7 +2910,7 @@ def _edge_line_warnings(
             continue
         if not s.startswith("[edge:"):
             # A line that starts with `[meta:` is F7's, valid or not (S18 [metadata-grammar]).
-            if has_edge and s and not s.startswith("[meta:"):
+            if has_edge and n >= header_lines and s and not s.startswith("[meta:"):
                 warnings.append(_malformed_edge_warning(s, line_no, file_path))
             continue
         own = _edge_line_own_warnings(s, line_no, file_path)
@@ -3333,20 +3354,13 @@ def _span_payload(children: list[Token], open_idx: int) -> tuple[str, bool]:
     )
     return span, has_colon
 
-def _written_span(
-    children: list[Token], open_idx: int, has_colon: bool, content: str
-) -> str:
-    """The span opened at children[open_idx] as written, for a message to quote.
+def _span_end(children: list[Token], open_idx: int, has_colon: bool, content: str) -> int:
+    """The offset in content just past the span opened at children[open_idx] and its colon.
 
-    Its source text in content, the inline's content: its own delimiters
-    ('**', '__', '*', '_' and any nested ones), its markup as written and the
-    terminal colon where the source has it: inside the span, between two closers or
-    after the span. Either line break is one space, as in _span_payload. The
-    delimiters' offsets are _tagged_emphasis's.
+    The colon stands inside the span or after its closer. An unclosed span ends
+    with content.
     """
     close_idx = span_close_index(children, open_idx)
-    opener = children[open_idx]
-    start = opener.meta["pos"] - len(opener.markup) + 1
     end = len(content)
     if close_idx < len(children):
         closer = children[close_idx]
@@ -3360,6 +3374,22 @@ def _written_span(
         # The colon after the closer, as written: also escaped or an entity.
         colon = _WRITTEN_COLON_RE.match(content, end)
         end = colon.end() if colon else end + 1
+    return end
+
+def _written_span(
+    children: list[Token], open_idx: int, has_colon: bool, content: str
+) -> str:
+    """The span opened at children[open_idx] as written, for a message to quote.
+
+    Its source text in content, the inline's content: its own delimiters
+    ('**', '__', '*', '_' and any nested ones), its markup as written and the
+    terminal colon where the source has it: inside the span, between two closers or
+    after the span. Either line break is one space, as in _span_payload. The
+    delimiters' offsets are _tagged_emphasis's.
+    """
+    opener = children[open_idx]
+    start = opener.meta["pos"] - len(opener.markup) + 1
+    end = _span_end(children, open_idx, has_colon, content)
     return _BREAK_RE.sub(_break_as_space, content[start:end])
 
 def _break_as_space(m: re.Match[str]) -> str:
@@ -3424,6 +3454,7 @@ def lint_text(
                 file_path,
                 meta_by_line,
                 metadata_schema,
+                types,
             )
         )
         warnings.extend(_header_warnings(tok, types, qualifiers, line, file_path))
@@ -3457,6 +3488,7 @@ def _inline_citation_warnings(
     file_path: str,
     meta_by_line: dict[int, MetaSetting],
     metadata_schema: dict[str, dict[str, Any]],
+    types: set[str],
 ) -> list[LintWarning]:
     """One inline's edge-line or unquoted-edge, metadata, relation, malformed-citation
     and unspaced-arrow warnings, in that order (lint_text).
@@ -3475,10 +3507,21 @@ def _inline_citation_warnings(
         lazy = lazy_lines(tok, src_lines)
         edge_lines = cross_edge_matches(tok.content, lazy, inert)
         meta_at = {n for n, _ in meta_line_matches(tok.content, lazy, inert)}
-        warnings.extend(_edge_line_warnings(tok, lazy, inert, src_lines, file_path))
+        header_lines = _header_line_count(tok, types)
+        warnings.extend(
+            _edge_line_warnings(tok, lazy, inert, header_lines, src_lines, file_path)
+        )
         warnings.extend(
             _metadata_warnings(
-                tok, lazy, inert, bool(edge_lines), meta_by_line, metadata_schema, file_path
+                tok,
+                lazy,
+                inert,
+                header_lines,
+                bool(edge_lines),
+                src_lines,
+                meta_by_line,
+                metadata_schema,
+                file_path,
             )
         )
     else:
@@ -3529,7 +3572,9 @@ def _metadata_warnings(
     tok: Token,
     lazy: set[int],
     inert: set[int],
+    header_lines: int,
     has_edge: bool,
+    src_lines: list[str],
     meta_by_line: dict[int, MetaSetting],
     schema: dict[str, dict[str, Any]],
     file_path: str,
@@ -3540,9 +3585,10 @@ def _metadata_warnings(
     lazy, or with no node), a valid line whose key the node already has, a kept
     line whose key or value the config's schema rejects, and, in a paragraph with a
     valid F7 line and no valid F6 line (has_edge), every other line that is not an
-    `[edge:` line. The node of each valid line is the parser's (meta_by_line). A
-    line in inert (edge_meta_inert_lines) is an inert line (S7 [edge-block-grammar])
-    and is not checked.
+    `[edge:` line nor one of the header_lines lines of the paragraph's opening
+    declaration (_header_line_count). The node of each valid line is the parser's
+    (meta_by_line). A line in inert (edge_meta_inert_lines) is an inert line (S7
+    [edge-block-grammar]) and is not checked.
     """
     warnings: list[LintWarning] = []
     first = tok.map[0] + 1 if tok.map else 1
@@ -3587,15 +3633,21 @@ def _metadata_warnings(
             else:
                 note = _malformed_meta_text(s)
             warnings.append(_malformed_metadata_warning(note, line_no, file_path))
-        elif s and valid and not has_edge and not s.startswith("[edge:"):
-            warnings.append(
-                _malformed_metadata_warning(
+        elif (
+            s and valid and not has_edge and n >= header_lines and not s.startswith("[edge:")
+        ):
+            if n > min(valid):
+                note = (
                     f"'{s}' follows a metadata line and sets no metadata: a value is "
-                    "one line, so write it on the line of its '[meta: <key>]'.",
-                    line_no,
-                    file_path,
+                    "one line, so write it on the line of its '[meta: <key>]'."
                 )
-            )
+            else:
+                depth = quote_markers(tok, src_lines)[0] or 1
+                note = (
+                    f"'{s}' is beside a metadata line and sets no metadata: put it in a "
+                    f"paragraph of its own, with a line '{' '.join('>' * depth)}' between them."
+                )
+            warnings.append(_malformed_metadata_warning(note, line_no, file_path))
     return warnings
 
 def _unquoted_meta_warnings(tok: Token, inert: set[int], file_path: str) -> list[LintWarning]:
@@ -5238,12 +5290,14 @@ COMMANDS: list[dict[str, Any]] = [
             "line that is not a valid F6 [cross-boundary-edge] edge, an '[edge:' lazy "
             "continuation line, with fewer '>' than its blockquote depth, and every "
             "other non-blank line "
-            "beside a valid edge line that does not start with '[meta:'; elsewhere any '[edge:' line, including one in a "
-            "heading or a list item inside a blockquote), "
+            "beside a valid edge line that does not start with '[meta:' and is not part of "
+            "the header of the declaration that opens the paragraph; elsewhere any "
+            "'[edge:' line, including one in a heading or a list item inside a blockquote), "
             "W_MALFORMED_METADATA (a line that starts with '[meta:' and gives no "
             "metadata: in a blockquote paragraph a line that is not a valid F7 "
             "[metadata-line] line, a lazy one, a valid one with no node, and, beside a valid F7 "
-            "line and no valid edge line, every other line that is not an '[edge:' line; "
+            "line and no valid edge line, every other line that is not an '[edge:' line "
+            "nor part of the header of the declaration that opens the paragraph; "
             "elsewhere any '[meta:' line), W_DUPLICATE_METADATA_KEY (a valid F7 line "
             "whose node already has its key), W_UNKNOWN_METADATA_KEY and "
             "W_INVALID_METADATA_VALUE (a key or value the config's 'metadata' schema "

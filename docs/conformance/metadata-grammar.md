@@ -394,3 +394,54 @@ An `[edge:` line with no arrow beside a valid F7 line and no valid F6 [cross-bou
   "lint": ["W_MALFORMED_EDGE"]
 }
 ```
+
+The declaration that opens a blockquote paragraph may share it with its F7 line: its header line is no wrapped value and draws no warning (S18 [metadata-grammar] *Advisory*; S7 [edge-block-grammar], *header lines*).
+
+```markdown
+> **Claim (A):** a.
+> [meta: owner] bob
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:a": {"type": "Claim", "topic": "A", "metadata": {"owner": "bob"}, "line": 1}
+  },
+  "check": ["E_ORPHAN_NODE"]
+}
+```
+
+A header that wraps is as many header lines as it takes, up to the one with its terminal colon: none is a wrapped value (S7 [edge-block-grammar], *header lines*).
+
+```markdown
+> **Claim
+> (A):** a.
+> [meta: owner] bob
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:a": {"type": "Claim", "topic": "A", "metadata": {"owner": "bob"}, "line": 1}
+  },
+  "check": ["E_ORPHAN_NODE"]
+}
+```
+
+A later line of the declaration's body is no header line: beside a valid F7 line it is `W_MALFORMED_METADATA` (S18 [metadata-grammar] *Advisory*).
+
+```markdown
+> **Claim (A):** a long
+> body.
+> [meta: owner] bob
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:a": {"type": "Claim", "topic": "A", "metadata": {"owner": "bob"}, "line": 1}
+  },
+  "check": ["E_ORPHAN_NODE"],
+  "lint": ["W_MALFORMED_METADATA"]
+}
+```
