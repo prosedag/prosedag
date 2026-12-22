@@ -364,7 +364,7 @@ def test_amalgam_build_fails_on_an_import_it_cannot_flatten(
 
 
 def test_amalgam_build_fails_on_missing_formatter_module_anchor() -> None:
-    """P6 (amalgam-parity): a reformatted module-path import in get_formatter
+    """P6 [amalgam-parity]: a reformatted module-path import in get_formatter
     fails the build."""
     build_amalgam: Any = _load_build_amalgam()
     with pytest.raises(SystemExit) as exc:

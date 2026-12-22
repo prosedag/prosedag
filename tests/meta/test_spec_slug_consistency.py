@@ -1,14 +1,17 @@
 """
-Meta-test: spec citations use registered `ID [slug]` pairs (T3).
+Meta-test: spec and audit-rule citations use registered `ID [slug]` pairs (T3).
 
 R12 [audit-searchability]: a citation that names a unit by ordinal alone goes
 stale on renumbering, and a bare section or form number cannot be grepped back
 to the unit it means.
 
-Registry: the spec itself. Every normative unit is defined once in
+Registry: the spec and the audit criteria. Every normative unit is defined once in
 docs/specification.md as `**S9 [`supersession`]**` (ordinal, then slug in
-backticks). Citations everywhere else write `S9 [supersession]`. The slug is the
-identity; the ordinal is a hint that must match the registry.
+backticks), and every audit rule (R and P) once in docs/code_audit_criteria.md as
+`**P2 [`verdict-integrity`] - Title.**` (the bold span goes on past the slug).
+Citations everywhere else write `ID [slug]`. The slug is the identity; the ordinal
+is a hint that must match the registry. An `R` or `P` label without a slug is not
+a citation and is not checked.
 
 Checks, per scanned file:
 - every `ORD [slug]` names a slug in the registry, with the ordinal the registry
@@ -31,6 +34,7 @@ import pytest
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _THIS_FILE = Path(__file__).resolve()
 _SPEC = _REPO_ROOT / "docs" / "specification.md"
+_AUDIT = _REPO_ROOT / "docs" / "code_audit_criteria.md"
 _EXCLUDED = frozenset({_REPO_ROOT / "standalone" / "prosedag_cli.py", _THIS_FILE})
 
 _SCAN_GLOBS = (
@@ -45,12 +49,14 @@ _SCAN_GLOBS = (
 
 # **S9 [`supersession`]**: a registry definition in the spec.
 _DEFINITION = re.compile(r"\*\*([A-Z]{1,2}\d+) \[`([a-z0-9-]+)`\]\*\*")
+# **P2 [`verdict-integrity`] ...**: a registry definition in the audit criteria.
+_AUDIT_DEFINITION = re.compile(r"^\*\*([RP]\d+) \[`([a-z0-9-]+)`\]", re.MULTILINE)
 # S9 [supersession] or S9 [`supersession`]: a citation, in the spec or anywhere else.
 # The slug may wrap to the next line: after the ID's line ends (optionally closing a
 # string literal), and after the next line's indent, an optional comment or quote
 # marker (`#`, `>`) and an optional string opening (`"`, `r"`, `f'`, ...).
 _CITATION = re.compile(
-    r"\b((?:FR|EC|F|S|X)\d+)"
+    r"\b((?:FR|EC|F|P|R|S|X)\d+)"
     r"(?: |[ \t]*[\"']?[ \t]*\n[ \t]*(?:[#>][ \t]*)?(?:[rfb]?[\"'])?)"
     r"\[`?([a-z0-9-]+)`?\]"
 )
@@ -96,7 +102,9 @@ def _scanned_files() -> list[Path]:
 
 _FILES = _scanned_files()
 _DEFS = _definitions(_SPEC.read_text(encoding="utf-8"))
-_REGISTRY = {slug: ordinal for ordinal, slug in _DEFS}
+_AUDIT_DEFS = _AUDIT_DEFINITION.findall(_AUDIT.read_text(encoding="utf-8"))
+_ALL_DEFS = _DEFS + _AUDIT_DEFS
+_REGISTRY = {slug: ordinal for ordinal, slug in _ALL_DEFS}
 
 
 def test_discovery_is_non_empty() -> None:
@@ -107,12 +115,14 @@ def test_discovery_is_non_empty() -> None:
 
 def test_registry_is_well_formed() -> None:
     assert len(_DEFS) >= 30, f"only {len(_DEFS)} registry definitions in the spec"
-    slugs = [slug for _, slug in _DEFS]
-    ordinals = [ordinal for ordinal, _ in _DEFS]
+    assert len(_AUDIT_DEFS) >= 21, f"only {len(_AUDIT_DEFS)} rule definitions in the audit criteria"
+    # Across both documents: the merged registry would hide a repeated slug.
+    slugs = [slug for _, slug in _ALL_DEFS]
+    ordinals = [ordinal for ordinal, _ in _ALL_DEFS]
     duplicate_slugs = sorted({s for s in slugs if slugs.count(s) > 1})
     duplicate_ordinals = sorted({o for o in ordinals if ordinals.count(o) > 1})
-    assert not duplicate_slugs, f"slug defined twice in the spec: {duplicate_slugs}"
-    assert not duplicate_ordinals, f"ordinal defined twice in the spec: {duplicate_ordinals}"
+    assert not duplicate_slugs, f"slug defined twice: {duplicate_slugs}"
+    assert not duplicate_ordinals, f"ordinal defined twice: {duplicate_ordinals}"
 
 
 @pytest.mark.parametrize(
@@ -162,6 +172,15 @@ def test_canary_bare_citation_allowed_in_spec() -> None:
 def test_canary_valid_citations_pass() -> None:
     text = "Per S9 [supersession], F5 [typed-citation] and FR2 [id-collision] hold."
     assert _violations(text, _REGISTRY, allow_bare=False) == []
+
+
+def test_canary_audit_rule_citations() -> None:
+    def problems(text: str) -> list[str]:
+        return [v.problem for v in _violations(text, _REGISTRY, allow_bare=False)]
+
+    assert problems("P2 [gate-soundness]") == ["unknown slug [gate-soundness]"]
+    assert problems("R2 [control-flow]") == ["R2 [control-flow] should be R1 [control-flow]"]
+    assert problems("R12 [audit-searchability] and P2 [`verdict-integrity`], case P1.") == []
 
 
 def test_canary_definition_parses() -> None:
