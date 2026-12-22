@@ -12,7 +12,10 @@ from typing import Any
 
 _FINDING = (
     "Each finding: {code, category, message, ...detail}. category names the "
-    "key that also lists it."
+    "key that also lists it. A dangling_edges finding has 'file' and 'line', where "
+    "the edge is first written; both are null when the parser records no certain "
+    "location, "
+    "and 'file' is null when it records no source file."
 )
 
 COMMANDS: list[dict[str, Any]] = [
@@ -349,7 +352,9 @@ COMMANDS: list[dict[str, Any]] = [
                 "GraphIR serialised as JSON (nodes, edges, attrs: each node's type, "
                 "topic, ... and metadata, the F7 key -> value strings with sorted keys, refs, "
                 "cross_edges: the edges written as cross-boundary blocks, "
-                "relation_classes: relation -> 'causal' or 'flow', keys sorted)."
+                "relation_classes: relation -> 'causal' or 'flow', keys sorted, "
+                "edge_sites: [source, target, relation, line] for each written edge, "
+                "repeats kept, none for a containment edge)."
             ),
             "mermaid": (
                 "Mermaid graph TD block (fenced code block). A flow edge is drawn "

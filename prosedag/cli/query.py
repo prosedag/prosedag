@@ -33,8 +33,10 @@ from prosedag.ir import (
     DuplicateNodeError,
     GraphIR,
     ValidationResult,
+    _bound_edge,
     _bound_endpoint,
     _cross_edges,
+    _edge_sites,
     _ir_shape_error,
     _name_owners,
     _provenance_matches,
@@ -246,6 +248,8 @@ class _Workspace:
     # (source, target, relation) as parsed → its edges not written as F6
     # [cross-boundary-edge] blocks: the ones that have a site in written_refs.
     typed_edges: Counter[tuple[str, str, str]]
+    # ir.edge_sites as parsed, each end as written (ir.edge_sites is bound).
+    written_edge_sites: list[tuple[str, str, str, int]]
 
 
 def _parser_config(args: argparse.Namespace) -> Any:
@@ -382,9 +386,20 @@ def _compile(args: argparse.Namespace) -> _Workspace:
     written_refs = {t: list(sites) for t, sites in _refs(ir).items()}
     typed_edges = Counter((u, v, rel) for u, v, rel in ir.edges)
     typed_edges -= Counter((u, v, rel) for u, v, rel in _cross_edges(ir))
+    written_edge_sites = list(_edge_sites(ir))
     ir, result, dag = compile_ir(ir, root_paths=root_paths)
     return _Workspace(
-        target, files, ir, result, dag, config, written_refs, root_paths, texts, typed_edges
+        target,
+        files,
+        ir,
+        result,
+        dag,
+        config,
+        written_refs,
+        root_paths,
+        texts,
+        typed_edges,
+        written_edge_sites,
     )
 
 
@@ -552,23 +567,34 @@ def _codes_of(targets: list[str], names: Collection[str]) -> list[tuple[str, str
     return list(seen.items())
 
 
-def _dangling_edge_findings(ws: _Workspace) -> list[tuple[str, str, str, str]]:
-    """(source, relation, code, target) for each dangling edge and distinct code:
-    one finding each (section 7), in check's text and --json alike. The source
-    and target are in their written form, not bound."""
-    result = ws.result
-    return [
-        (u, rel, code, v)
-        for (u, _, rel), targets in zip(
-            result.dangling_edges, _written_targets(result), strict=True
-        )
-        for code, v in _codes_of(targets, ws.root_paths.values())
-    ]
+def _dangling_edge_findings(ws: _Workspace) -> list[tuple[str, str, str, str, int | None]]:
+    """(source, relation, code, target, line) for each dangling edge and distinct
+    code: one finding each (section 7), in check's text and --json alike. The
+    source and target are in their written form, not bound.
+
+    line is the first one, in edge_sites, of the finding: a copy of the edge,
+    however its ends are written, with a target of that code. A declared source
+    is in one file, so the lowest line is the first. For an edge with no
+    edge_sites entry it is the refs site's (_refs_line), else None."""
+    result, names = ws.result, ws.root_paths.values()
+    owners = _name_owners(ws.ir)
+    resolver = _unique_owners(owners)
+    first: dict[tuple[tuple[str, str, str], str], int] = {}
+    for u, v, rel, line in ws.written_edge_sites:
+        key = (_bound_edge(owners, resolver, (u, v, rel)), _target_not_found(v, names))
+        first[key] = min(line, first.get(key, line))
+    findings = []
+    for (u, w, rel), targets in zip(result.dangling_edges, _written_targets(result), strict=True):
+        edge = _bound_edge(owners, resolver, (u, w, rel))
+        for code, v in _codes_of(targets, names):
+            at = first.get((edge, code))
+            findings.append((u, rel, code, v, _refs_line(ws, u, rel, v) if at is None else at))
+    return findings
 
 
-def _edge_site(ws: _Workspace, u: str, rel: str, v: str) -> tuple[int, str] | None:
-    """The first (line, source) site of the typed citation of v with relation rel
-    under u, all in written form; None when no site is known to be one.
+def _refs_line(ws: _Workspace, u: str, rel: str, v: str) -> int | None:
+    """The line of the first site, in refs, of the typed citation of v with relation
+    rel under u, all in written form; None when no site is known to be one.
 
     Each edge counted in typed_edges has a site; an F6 [cross-boundary-edge] edge has
     none. More sites than count means that some belong to another citation of v by u,
@@ -580,7 +606,7 @@ def _edge_site(ws: _Workspace, u: str, rel: str, v: str) -> tuple[int, str] | No
         return None
     if len(sites) > count and len({line for line, _ in sites}) > 1:
         return None
-    return sites[0]
+    return sites[0][0]
 
 
 def _orphan_edge_messages(result: ValidationResult) -> list[str]:
@@ -669,8 +695,10 @@ def _check_findings(
             source=u,
             target=v,
             relation=rel,
+            file=None if line is None else _site_file_text(u, ws.ir),
+            line=line,
         )
-        for u, rel, code, v in _dangling_edge_findings(ws)
+        for u, rel, code, v, line in _dangling_edge_findings(ws)
     ]
     # Untyped citations only: a typed one is the dangling_edges finding above, or,
     # with no source node, the E_ORPHAN_EDGE one (section 7, EC1 [root-level-citation]).
@@ -852,9 +880,8 @@ def _print_check_text(
     if result.dangling_edges or n_files > 1:
         de = _dangling_edge_findings(ws)
         print(f"Dangling edges:{'[PASS] 0' if not de else f'[FAIL] {len(de)}'}")
-        for u, rel, _, v in de:
-            site = _edge_site(ws, u, rel, v)
-            where = f"  ({_src_loc(site[1], site[0], ws.ir)})" if site else ""
+        for u, rel, _, v, line in de:
+            where = "" if line is None else f"  ({_src_loc(u, line, ws.ir)})"
             print(f"  {_one_line(u)} →({_rel_text(rel)})→ {_one_line(v)}{where}")
     if n_files > 1:
         # Untyped citations only, as check --json counts them: a typed one is a
@@ -979,6 +1006,12 @@ def _site_file(src: str, ir: GraphIR) -> str | None:
     if src.endswith(":root"):
         return src[: -len(":root")]
     return None
+
+
+def _site_file_text(src: str, ir: GraphIR) -> str | None:
+    """_site_file as a str: a plugin's source_file may be a Path."""
+    file = _site_file(src, ir)
+    return None if file is None else f"{file}"
 
 
 def _declared_at(attr: Any) -> dict[str, Any] | None:

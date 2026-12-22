@@ -16,7 +16,14 @@ from collections.abc import Callable
 from typing import Any, Protocol
 
 from prosedag.formatters.mermaid import _exception_text, format_mermaid
-from prosedag.ir import GraphIR, _attrs, _cross_edges, _refs, _relation_classes
+from prosedag.ir import (
+    GraphIR,
+    _attrs,
+    _cross_edges,
+    _edge_sites,
+    _refs,
+    _relation_classes,
+)
 
 
 class GraphFormatter(Protocol):
@@ -24,10 +31,16 @@ class GraphFormatter(Protocol):
 
 
 def _format_json(ir: GraphIR, **kwargs: Any) -> str:
-    """GraphIR.to_json(), with a missing attrs, refs, cross_edges or relation_classes
-    read as empty."""
+    """GraphIR.to_json(), with a missing attrs, refs, cross_edges, relation_classes
+    or edge_sites read as empty."""
     return GraphIR(
-        ir.nodes, ir.edges, _attrs(ir), _refs(ir), _cross_edges(ir), _relation_classes(ir)
+        ir.nodes,
+        ir.edges,
+        _attrs(ir),
+        _refs(ir),
+        _cross_edges(ir),
+        _relation_classes(ir),
+        edge_sites=_edge_sites(ir),
     ).to_json()
 
 

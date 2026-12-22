@@ -3657,9 +3657,31 @@ _REFUTES = "@claim:a →(refutes)→ @claim:ghost"
 _EDGE_BLOCK = "\n> [edge: supports] -> @claim:ghost"
 
 
+_NO_SITES_PARSER = """\
+from prosedag.parsers.markdown_parser import parse as default_parse
+
+
+def parse(doc_path, config=None):
+    ir = default_parse(doc_path, config)
+    ir.edge_sites = []
+    return ir
+"""
+
+_A2 = f"{_GHOST}  (ws/a.md:2 ← @claim:a)"
+_A3 = f"{_GHOST}  (ws/a.md:3 ← @claim:a)"
+
+
+def _located(line: str) -> tuple[str | None, int | None]:
+    """The (file, line) a 'Dangling edges:' line ends with."""
+    if "  (" not in line:
+        return None, None
+    file, at = line.split("  (")[1].split(" ← ")[0].rsplit(":", 1)
+    return file, int(at)
+
+
 @pytest.mark.parametrize("runner", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
 @pytest.mark.parametrize(
-    "files, lines",
+    "files, lines, without_sites",
     [
         # The first of several citations, and each source its own.
         (
@@ -3667,70 +3689,158 @@ _EDGE_BLOCK = "\n> [edge: supports] -> @claim:ghost"
                 "a.md": _claim("A", "[-> @claim:ghost (supports)]", "[-> @claim:ghost (supports)]"),
                 "b.md": _claim("B", "x", "[-> @claim:ghost (supports)]"),
             },
-            [
-                f"{_GHOST}  (ws/a.md:2 ← @claim:a)",
-                "@claim:b →(supports)→ @claim:ghost  (ws/b.md:3 ← @claim:b)",
-            ],
+            [_A2, "@claim:b →(supports)→ @claim:ghost  (ws/b.md:3 ← @claim:b)"],
+            None,
         ),
         (
             {"a.md": _claim("A", "[-> x.md#@claim:ghost (supports)]", "[-> @claim:ghost (supports)]")},
-            [
-                "@claim:a →(supports)→ x.md#@claim:ghost  (ws/a.md:2 ← @claim:a)",
-                f"{_GHOST}  (ws/a.md:3 ← @claim:a)",
-            ],
+            ["@claim:a →(supports)→ x.md#@claim:ghost  (ws/a.md:2 ← @claim:a)", _A3],
+            None,
         ),
-        # A site records no relation and no kind: on one line it is still right,
-        # on two lines none is given.
+        # One edge and code, written with two targets: the first of the two.
+        (
+            {
+                "a.md": _claim("A", "[-> b.md#@claim:ghost (supports)]", "[-> c.md#@claim:ghost (supports)]"),
+                "b.md": _claim("B"),
+                "c.md": _claim("C"),
+            },
+            ["@claim:a →(supports)→ b.md#@claim:ghost  (ws/a.md:2 ← @claim:a)"],
+            None,
+        ),
+        # Without edge_sites a refs site records no relation and no kind: on one
+        # line it is still right, on two lines none is given.
         (
             {"a.md": _claim("A", "[-> @claim:ghost (supports)] [-> @claim:ghost (refutes)]")},
-            [f"{_GHOST}  (ws/a.md:2 ← @claim:a)", f"{_REFUTES}  (ws/a.md:2 ← @claim:a)"],
+            [_A2, f"{_REFUTES}  (ws/a.md:2 ← @claim:a)"],
+            None,
         ),
         (
             {"a.md": _claim("A", "[-> @claim:ghost (supports)]", "[-> @claim:ghost (refutes)]")},
+            [_A2, f"{_REFUTES}  (ws/a.md:3 ← @claim:a)"],
             [_GHOST, _REFUTES],
         ),
-        ({"a.md": _claim("A", "[-> @claim:ghost]", "[-> @claim:ghost (supports)]")}, [_GHOST]),
-        # An F6 edge has no site: not another citation's of the same target.
-        ({"a.md": _claim("A", "[-> @claim:ghost]", _EDGE_BLOCK)}, [_GHOST]),
+        (
+            {"a.md": _claim("A", "[-> @claim:ghost]", "[-> @claim:ghost (supports)]")},
+            [_A3],
+            [_GHOST],
+        ),
+        # An F6 edge has no refs site: not another citation's of the same target.
+        (
+            {"a.md": _claim("A", "[-> @claim:ghost]", _EDGE_BLOCK)},
+            [f"{_GHOST}  (ws/a.md:4 ← @claim:a)"],
+            [_GHOST],
+        ),
         (
             {"a.md": _claim("A", "[-> @claim:ghost (refutes)]", _EDGE_BLOCK)},
+            [_REFUTES + "  (ws/a.md:2 ← @claim:a)", f"{_GHOST}  (ws/a.md:4 ← @claim:a)"],
             [_REFUTES + "  (ws/a.md:2 ← @claim:a)", _GHOST],
         ),
         (
             {"a.md": _claim("A", "[-> @claim:ghost (supports)]", _EDGE_BLOCK)},
-            [f"{_GHOST}  (ws/a.md:2 ← @claim:a)"],
+            [_A2],
+            None,
+        ),
+        # An edge line above a citation in one blockquote paragraph, and below it.
+        (
+            {"a.md": _claim("A", "", "> [-> @claim:ghost (supports)]", "> [edge: supports] -> @claim:ghost")},
+            [_A3],
+            None,
+        ),
+        # An F6 edge with a file-qualified target has no refs site to fall back on.
+        (
+            {
+                "a.md": _claim("A", "", "> [edge: supports] -> b.md#@claim:ghost"),
+                "b.md": _claim("B"),
+            },
+            ["@claim:a →(supports)→ b.md#@claim:ghost  (ws/a.md:3 ← @claim:a)"],
+            ["@claim:a →(supports)→ b.md#@claim:ghost"],
+        ),
+        # F6 lines in a list item and a deeper blockquote: the edge line, not the
+        # paragraph's or the quote's first.
+        (
+            {
+                "a.md": "- **Claim (A):** t.\n\n  > > Note.\n  > > [edge: supports] -> @claim:ghost\n"
+                "  > > [edge: refutes] -> @claim:ghost\n"
+            },
+            [f"{_GHOST}  (ws/a.md:4 ← @claim:a)", f"{_REFUTES}  (ws/a.md:5 ← @claim:a)"],
+            [_GHOST, _REFUTES],
+        ),
+        # One citation on two lines is its opener's line; so is each target of a clause.
+        (
+            {"a.md": _claim("A", "See [->", "@claim:ghost, @claim:gone (supports)].")},
+            [_A2, "@claim:a →(supports)→ @claim:gone  (ws/a.md:2 ← @claim:a)"],
+            None,
         ),
     ],
     ids=[
         "first-site-per-source",
         "file-qualified",
+        "two-targets-one-code",
         "two-relations-one-line",
         "two-relations-two-lines",
         "typed-and-untyped",
         "edge-block-and-untyped",
         "edge-block-and-other-relation",
         "edge-block-and-same-relation",
+        "edge-line-and-citation-in-one-paragraph",
+        "file-qualified-edge-block",
+        "edge-block-in-list-item",
+        "wrapped-citation",
     ],
 )
-def test_check_dangling_edge_lines_show_the_citation_site(
+def test_check_dangling_edge_lines_show_the_first_site(
     runner: Callable[..., subprocess.CompletedProcess[str]],
     files: dict[str, str],
     lines: list[str],
+    without_sites: list[str] | None,
     tmp_path: Path,
 ) -> None:
-    """A 'Dangling edges:' line ends with the file and line of its typed citation, when
-    that site is known; the --json findings carry no location."""
+    """Every 'Dangling edges:' line ends with the file and line that first write its
+    edge, which the --json finding holds too. A parser with no edge_sites gets a
+    location only where refs gives one for certain, else null."""
     (tmp_path / "ws").mkdir()
     for name, text in files.items():
         (tmp_path / "ws" / name).write_text(text, encoding="utf-8")
-    proc = runner("ws", "check", cwd=tmp_path)
-    assert (proc.returncode, proc.stderr) == (1, "")
-    block = proc.stdout.split("Dangling edges:")[1].split("Dangling refs:")[0]
-    assert block.splitlines() == [f"[FAIL] {len(lines)}", *(f"  {line}" for line in lines)]
-    proc = runner("ws", "check", "--json", cwd=tmp_path)
-    findings = [f for f in json.loads(proc.stdout)["findings"] if f["category"] == "dangling_edges"]
-    assert len(findings) == len(lines)
-    assert not any({"file", "line"} & f.keys() for f in findings)
+    (tmp_path / "nosites.py").write_text(_NO_SITES_PARSER, encoding="utf-8")
+    env = {"PYTHONPATH": os.pathsep.join([str(tmp_path), str(ROOT)])}
+    for parser, expected in (((), lines), (("--parser", "nosites"), without_sites or lines)):
+        proc = runner(*parser, "ws", "check", cwd=tmp_path, env=env)
+        assert (proc.returncode, proc.stderr) == (1, "")
+        block = proc.stdout.split("Dangling edges:")[1].split("Dangling refs:")[0]
+        assert block.splitlines() == [f"[FAIL] {len(expected)}", *(f"  {line}" for line in expected)]
+        proc = runner(*parser, "ws", "check", "--json", cwd=tmp_path, env=env)
+        findings = [f for f in json.loads(proc.stdout)["findings"] if f["category"] == "dangling_edges"]
+        assert [(f["file"], f["line"]) for f in findings] == [_located(line) for line in expected]
+
+
+_ALIASED_SITES_PARSER = """\
+from prosedag.ir import GraphIR, NodeAttr
+
+
+def parse(doc_path, config=None):
+    edges = [("@claim:a", "@claim:x", "supports"), ("@claim:a", "@claim:y", "supports")]
+    sites = [("@claim:a", "x.md#@claim:x", "supports", 7), ("@claim:a", "@claim:x", "supports", 5)]
+    attr = NodeAttr(type="Claim", topic="A", lead_sentence="a.")
+    return GraphIR({"@claim:a"}, edges, {"@claim:a": attr}, edge_sites=sites)
+"""
+
+
+def test_check_dangling_edge_location_of_a_partial_edge_sites(tmp_path: Path) -> None:
+    """A parser may record some edges only, in any order: the lowest line is the
+    first, a line with no source_file has a null file, and an edge with no site
+    and no refs has neither."""
+    (tmp_path / "partsites.py").write_text(_ALIASED_SITES_PARSER, encoding="utf-8")
+    (tmp_path / "one.md").write_text("one\n", encoding="utf-8")
+    env = {"PYTHONPATH": os.pathsep.join([str(tmp_path), str(ROOT)])}
+    proc = _run_package(
+        "one.md", "--parser", "partsites", "check", "--json", cwd=tmp_path, env=env
+    )
+    assert proc.returncode == 1, proc.stderr
+    findings = json.loads(proc.stdout)["findings"]
+    assert [(f["target"], f["file"], f["line"]) for f in findings if "line" in f] == [
+        ("@claim:x", None, 5),
+        ("@claim:y", None, None),
+    ]
 
 
 _SOURCE_BREAK_PARSER = """\
@@ -4449,6 +4559,13 @@ def parse(doc_path, config=None):
         "list-attrs": GraphIR(ok["nodes"], ok["edges"], attrs=[("@claim:a", None)]),
         "str-refs": GraphIR(ok["nodes"], ok["edges"], refs="x"),
         "list-classes": GraphIR(ok["nodes"], ok["edges"], relation_classes=["flow"]),
+        "str-sites": GraphIR(ok["nodes"], ok["edges"], edge_sites="abc"),
+        "3-tuple-site": GraphIR(ok["nodes"], ok["edges"], edge_sites=ok["edges"]),
+        "int-site": GraphIR(ok["nodes"], ok["edges"], edge_sites=[("a", 7, "r", 1)]),
+        "zero-line": GraphIR(
+            ok["nodes"], ok["edges"], edge_sites=[("a", "b", "r", 1), ("a", "b", "r", 0)]
+        ),
+        "str-line": GraphIR(ok["nodes"], ok["edges"], edge_sites=[("a", "b", "r", "3")]),
     }
     return bad[case]
 """
@@ -4474,6 +4591,11 @@ def parse(doc_path, config=None):
         ("list-attrs", "d/a.md", "'attrs' is not a dict"),
         ("str-refs", "d/a.md", "'refs' is not a dict"),
         ("list-classes", "d/a.md", "'relation_classes' is not a dict"),
+        ("str-sites", "d/a.md", "'edge_sites' is not a list"),
+        ("3-tuple-site", "d/a.md", "'edge_sites[0]' is not a (source, target, relation, line) tuple"),
+        ("int-site", "d/a.md", "'edge_sites[0]' has a source or target that is not a str"),
+        ("zero-line", "d/a.md", "'edge_sites[1]' has a line that is not a positive int"),
+        ("str-line", "d/a.md", "'edge_sites[0]' has a line that is not a positive int"),
         pytest.param(
             "int-endpoint", "d", "'edges[0]' has a source or target that is not a str",
             id="workspace",

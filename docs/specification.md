@@ -1318,7 +1318,7 @@ Tests a schema for one type and for `"*"`: the allowed value and the `"*"` key p
 
 ### 6.1 **S15 [`data-model`]** Data Types
 
-*This section describes the implemented model. Fields marked **planned** are not emitted yet (roadmap Phase 4, SARIF output needs edge line numbers). The provenance objects in the X2 [workspace-example] graph output illustrate the planned shape.*
+*This section describes the implemented model. Fields marked **planned** are not emitted yet (roadmap Phase 4, SARIF output). The provenance objects in the X2 [workspace-example] graph output illustrate the planned shape.*
 
 ```typescript
 interface Node {            // GraphIR: id in `nodes`, the rest in `attrs[id]` (NodeAttr)
@@ -1349,6 +1349,7 @@ type Edge = [
 
 cross_edges?: Edge[];       // GraphIR: the subset of `edges` written as F6 blocks, as written
 superseded?: Edge[];        // GraphIR, one file: discarded containment candidates [parent, child, relation]
+edge_sites?: [source: string, target: string, relation: string, line: number][];  // where each edge is written
 
 refs: Record<string, [line: number, source: string][]>;  // citation index: target -> sites
 ```
@@ -1356,6 +1357,8 @@ refs: Record<string, [line: number, source: string][]>;  // citation index: targ
 `cross_edges` is optional. It is used only to word the EC1 [`root-level-citation`] message: an orphan edge listed there is reported as `Cross-boundary edge`, any other as `Typed edge`. A parser that leaves it empty gets `Typed edge` for every orphan edge.
 
 `superseded` is optional. It holds the containment candidates that an explicit edge of the same file discarded (S9 [supersession]). The workspace merge reads it and leaves it empty in its result, and no export of a graph holds it. The JSON form of a one-file IR has the key only when the list is not empty. A parser that leaves it empty gets no candidate back.
+
+`edge_sites` is optional. It holds the line of every written edge: one entry `[source, target, relation, line]` for each target of an F5 [typed-citation] citation and for each F6 [cross-boundary-edge] line, repeats kept. A containment edge has no entry: it is not a citation and cannot dangle. A citation's line is the one of its `refs` site (*Refs are not a set*, below); an F6 entry's line is the edge line, not the first line of its blockquote. Lines are 1-based. The file is not stored: it follows from the source, as for `refs`. The workspace merge joins the lists, and binding changes the ends as it does in `edges`, but keeps the repeats. A parser that leaves it empty still works: `check` then locates a dangling edge only where `refs` shows its citation for certain (S16 [path-provenance]). `export --format json` writes the list, bound, under the key `edge_sites`.
 
 **Edges are a set.** After alias and file-qualifier binding, `edges` holds each `(source, target, relation)` triple once, in single-file and in workspace mode, so an alias citation and a canonical citation of the same target give one edge. An orphan edge (EC1 [root-level-citation]) has no source node; it is in `edges` and counts as an edge of its target.
 
@@ -1387,6 +1390,8 @@ Some prose.
 ### 6.2 **S16 [`path-provenance`]** File Paths as Provenance, Not Identity
 
 File paths MUST appear only in provenance fields (currently `Node.source_file`, S15 [data-model]), never in node IDs or edge sources/targets. Moving or renaming a file in a workspace does not change any ID or invalidate any citation. Provenance is used only for error reporting and workspace validation. Two places show a path that names no node: where a source node is missing (EC1 [root-level-citation]), the CLI writes the label `<file>:root`, which is not an ID; and the ref of a file-qualified citation that binds to no node keeps the target as written, file included (EC6 [file-qualified-citation]).
+
+The provenance of a written edge is its line in `edge_sites` (S15 [data-model]) with the source node's file. `check` puts it on a `Dangling edges:` line and in the `file` and `line` of a `dangling_edges` finding (§7).
 
 File paths appear only in provenance; an F6 [cross-boundary-edge] edge whose target is file-qualified yields an edge with canonical IDs only (S16 [path-provenance]; S7 [edge-block-grammar], target resolution).
 
@@ -1464,6 +1469,8 @@ Two nodes linked both ways by a relation the config classes `flow` form a cycle 
 | **FR6 [`code-fence-isolation`]** | **Code fence contamination:** Syntax inside code fences or inline code spans enters graph. | Zero | Four isolation rules: (1) *Block code isolation* — `FencedCodeBlock` and `IndentedCodeBlock` AST nodes are never traversed; their contents are entirely invisible to the graph walker: code declares no node and gives no edge, ref or metadata. `prosedag lint` reads no code for its content either, with one exception: it reads the lines of an `IndentedCodeBlock` for the shapes S20 [indentation-guards] item 3 names (a declaration, a heading, a typed citation, an F6 [cross-boundary-edge] or F7 [metadata-line] line) and reports each such line as `W_INDENTED_CODE_HEADER`, which changes no graph. No other warning or hint reads code: an untyped citation or a reference citation in code draws nothing. The content of a `FencedCodeBlock` is never read. A code block's first line still starts a block, so `W_MISALIGNED_INDENT` (S20 [indentation-guards] item 2) may report its indentation, not its content. (2) *Inline trigger immunity* — ProseDAG syntax appearing entirely inside a top-level backtick span (e.g., `` `**Decision (Topic):**` ``, `` `[-> @target]` `` or `` `[ref: @target]` ``) is inert literal text; it cannot initiate a node declaration, a citation edge or a ref. (3) *Header code payload extraction* — When a `Strong` span is evaluated as a candidate header, nested `CodeSpan` tokens are permitted; the parser extracts their raw inner text (backticks stripped) so technical identifiers in topic names (e.g., `` **Decision (`LMDB` Engine):** `` → topic `"LMDB Engine"`) are preserved in the topic string and canonical slug. (4) *Non-prose inline content* — Link destinations and titles, autolinks, images, and inline HTML tags and attributes are inert in the same way; see S6 [citation-grammar], *Inline prose stream*. |
 
 **Diagnostic reporting.** `prosedag check` reports findings by category in text mode (dangling edges, provenance, cycles, …). In `check --json`, every finding carries exactly one stable `code` from the codes named in this specification. A code that the tool does not emit yet is reserved. Fatal errors (`E_DUPLICATE_NODE_ID`) are printed with the code as the message prefix. Cycles and isolated nodes are findings like any other, coded `E_CYCLE` and `E_ORPHAN_NODE`; the `cycles` and `orphans` keys of `check --json` stay. There is one `E_CYCLE` per strongly connected component of the causal subgraph that contains a cycle (a self-loop included; S17 [causal-acyclicity]), and one `E_ORPHAN_NODE` per isolated node, in a deterministic order. An edge counts for its ends whether or not the other end is a declared node: a node whose only edge is dangling, or the target of an orphan edge, is not isolated. A typed citation whose target no node declares is one finding, under `dangling_edges`, in single-file and in workspace mode, not a second one under `dangling_refs` (several citations of one edge are counted as *What one finding is* says, below) (the `dangling_refs` key of `check --json` may still list its site); an untyped citation of the same target, from the same source or another, is still a finding of its own in workspace mode (*What one finding is*). An untyped citation of an undeclared target is a finding (`E_TARGET_NOT_FOUND`) only in workspace mode (more than one file); in a single document it stays in `refs` and `check --json` lists it under `dangling_refs`. A reference citation (F8 [ref-citation]) is an untyped citation here and in *What one finding is* below (S6 [citation-grammar], *Reference citation*). A lint hint (`H_UNTYPED_ARROW`, S5 [compiler-linter-split]) is never a `check` finding.
+
+**Where a dangling edge is written.** A `dangling_edges` finding of `check --json` has a `file` and a `line`, and its `Dangling edges:` line in text mode ends with both. They name the first place in `edge_sites` (S15 [data-model]) that writes the edge of that finding with a target of its code (*What one finding is*, below). With the default parser every such finding has one. With a parser that records no entry for the edge, they name a citation of it in `refs` when that is certain; otherwise `file` and `line` are `null` and the text line has none; a parser that records a line but no `source_file` gives a `line` with a `null` `file`.
 
 **What one finding is.** Each finding stands for one distinct problem:
 
@@ -2183,5 +2190,6 @@ This appendix is not normative. It maps each decision that changed the text abov
 | `workspace-supersession` | 2026-12-23 | S9 [supersession] (in a workspace, a citation of an alias that two files declare discards no containment candidate), S15 [data-model] (`superseded` optional) |
 | `config-warnings` | 2026-12-23 | S5 [compiler-linter-split] (only a configured type that is a `TypeName` is near a misspelt one), S11 [config-contract] (a config file's unknown key, a name the grammar cannot match and a name of no configured type are warned on stderr), S14 [immutable-syntax] (an unread key is no longer silent) |
 | `lint-advice-followed` | 2026-12-23 | S8 [scope-stack] *Advisory (lint)* (`W_SETEXT_DECLARATION` advice: replace the underline with a blank line, which in a blockquote keeps its `>`) |
+| `edge-sites` | 2026-12-23 | S15 [data-model] (`edge_sites` optional; `export --format json` writes it), S16 [path-provenance] (the provenance of a written edge), §7 (`file` and `line` of a `dangling_edges` finding) |
 
 The pass-1 fixes H14e (§4.3 step 3, the relation is resolved after the pop) and H14f (§4.2, candidates are committed only at document end) changed the illustrative code and walkthrough.

@@ -1835,6 +1835,7 @@ class _DocumentWalker:
             self.ir.refs.setdefault(tgt, []).append((line + offset, src))
             if rel:
                 self.ir.edges.append((src, tgt, rel))
+                self.ir.edge_sites.append((src, tgt, rel, line + offset))
                 self.scope.record_explicit_edge(src, self.resolve(tgt))
 
     def walk(self) -> GraphIR:
@@ -2014,8 +2015,9 @@ class _DocumentWalker:
         lazy = lazy_lines(tok, self.src_lines) if in_edge_block else set()
         inert = edge_meta_inert_lines(tok, self.md_env) if in_edge_block else set()
         edge_lines = cross_edge_matches(tok.content, lazy, inert) if in_edge_block else []
-        for _, m26 in edge_lines:
+        for n, m26 in edge_lines:
             rel26, raw_tgt26 = m26.group(1), m26.group(2)
+            ir.edge_sites.append((src, raw_tgt26, rel26, self._line(i) + n))
             ir.edges.append((src, raw_tgt26, rel26))
             ir.cross_edges.append((src, raw_tgt26, rel26))
             self.scope.record_explicit_edge(src, self.resolve(raw_tgt26))
