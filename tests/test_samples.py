@@ -211,11 +211,27 @@ def test_sample_lints_clean_under_strict_lint(
     assert re.search(r"^0 warnings?(\(s\))?[.,]", proc.stdout, re.M), proc.stdout
 
 
-def _quoted_cli_outputs() -> Iterator[tuple[str, list[str], list[str]]]:
+_FILE_MARKER = re.compile(r"<!-- file: (\S+) -->")
+
+
+def _quoted_cli_outputs() -> Iterator[tuple[str, list[str], list[str], dict[str, str]]]:
+    """A `<!-- file: NAME -->` line above a fence marks a file that the doc's later
+    commands read; each quote carries the marked files its command names, each as an
+    argument of its own. It goes above an `<!-- example: ... -->` line, which must stay
+    nearest to the fence (tests/meta/test_doc_examples.py)."""
     parser = MarkdownIt()
-    for doc in [ROOT / "README.md", *sorted(SAMPLES_DIR.rglob("*.md"))]:
+    docs = [ROOT / "README.md", *sorted((ROOT / "docs").glob("*.md")), *sorted(SAMPLES_DIR.rglob("*.md"))]
+    for doc in docs:
+        files: dict[str, str] = {}
+        name = None
         for block in parser.parse(doc.read_text(encoding="utf-8")):
-            if block.type != "fence" or block.info.strip() not in {"", "bash", "sh", "shell"}:
+            if block.type == "html_block" and (marker := _FILE_MARKER.match(block.content)):
+                name = marker[1]
+            if block.type != "fence":
+                continue
+            if name:
+                files[name], name = block.content, None
+            if block.info.strip() not in {"", "bash", "sh", "shell"}:
                 continue
             lines = re.sub(r"\\\n[ \t]*", " ", block.content).splitlines()
             for i, command in enumerate(lines):
@@ -225,14 +241,18 @@ def _quoted_cli_outputs() -> Iterator[tuple[str, list[str], list[str]]]:
                     line[2:] for line in takewhile(lambda s: s.startswith("# "), lines[i + 1 :])
                 ]
                 if quoted:
-                    yield f"{doc.relative_to(ROOT).as_posix()}: {command}", shlex.split(command)[1:], quoted
+                    argv = shlex.split(command)[1:]
+                    label = f"{doc.relative_to(ROOT).as_posix()}: {command}"
+                    yield label, argv, quoted, {a: files[a] for a in argv if a in files}
 
 
 def test_quoted_cli_outputs_are_found() -> None:
     """Pins which docs quote output and how often, so that a quote the scan no longer
     sees (removed, moved away from its command, another fence language) fails here."""
-    assert Counter(label.split(": ")[0] for label, _, _ in _quoted_cli_outputs()) == {
+    assert Counter(label.split(": ")[0] for label, *_ in _quoted_cli_outputs()) == {
         "README.md": 1,
+        "docs/getting_started.md": 1,
+        "docs/syntax_guide.md": 5,
         "samples/adr_agent_transduction.md": 1,
         "samples/db_migration.md": 2,
         "samples/postmortem.md": 3,
@@ -244,13 +264,20 @@ def test_quoted_cli_outputs_are_found() -> None:
 
 @pytest.mark.parametrize("run", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
 @pytest.mark.parametrize(
-    ("argv", "quoted"), [pytest.param(argv, quoted, id=label) for label, argv, quoted in _quoted_cli_outputs()]
+    ("argv", "quoted", "files"),
+    [pytest.param(*case, id=label) for label, *case in _quoted_cli_outputs()],
 )
 def test_quoted_cli_output_matches_real_output(
-    argv: list[str], quoted: list[str], run: Callable[..., subprocess.CompletedProcess[str]]
+    argv: list[str],
+    quoted: list[str],
+    files: dict[str, str],
+    run: Callable[..., subprocess.CompletedProcess[str]],
+    tmp_path: Path,
 ) -> None:
     """The comment lines immediately below a command quote its complete stdout."""
-    proc = run(*argv)
+    for name, content in files.items():
+        (tmp_path / name).write_text(content, encoding="utf-8")
+    proc = run(*argv, cwd=tmp_path if files else ROOT)
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert quoted == proc.stdout.splitlines()
 
