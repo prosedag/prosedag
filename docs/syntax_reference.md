@@ -57,6 +57,7 @@ Types can be further classified with a bracketed qualifier preceding the topic:
   **Decision (`LMDB` Engine):** Directly maps memory pages.
   ```
   *(Topic: `"LMDB Engine"`, ID: `@decision:lmdb-engine`)*
+* **Block Start:** A declaration on a paragraph's continuation line is prose and declares no node: a label at the start of the line after a text line, with no blank line between (in a list item or a blockquote too); a list item or heading line there indented four or more columns past its container's text (the left margin, the item's content column, or the text after `> `), which is no heading either; or an ordered item there that would start a new list at a number other than 1 (`2.`, `3)`). An ordered item that continues an open list, or starts one at `1.` or `1)`, starts a block. `lint` reports the line as `W_CONTINUATION_HEADER`.
 
 ---
 
@@ -75,6 +76,7 @@ Hierarchical parent-child relationships are inferred directly from CommonMark in
 * **Structural Index:** Every node records its lexical parent in `Node.parent_id` and all contained items in `Node.children_ids`.
 * **Explicit Supersession Rule (S9 [supersession]):** If a child contains an explicit typed citation back to its parent (e.g., `[-> @decision:storage-architecture (threatens)]`), the implicit containment edge is suppressed. This prevents 2-cycles ($P \leftrightarrow C$) by construction while preserving the structural index hierarchy.
 * **ScopeStack Lifecycle:** Paragraph declarations set the active `SECTION_LEAD`. Subsequent list items attach to the immediately preceding lead. Untyped explanatory prose paragraphs do not sever containment; a later declaration paragraph, a heading or a thematic break (such as `---` after a blank line) does, when it stands outside a list. A `---` right under the declaration line is a setext underline, not a thematic break: it makes the declaration a heading, and `lint` reports `W_SETEXT_DECLARATION`. Outside a list, a `---` right under a line of untyped text makes that text an untyped heading, which ends the lead and also the section of a typed `##` (or deeper) heading above it; `lint` reports such a heading as `W_SETEXT_HEADING` when it ends something.
+* **Content Column:** A nested block is in a list item only when indented at least to the item's content column (2 under `- `, 3 under `1. `, 4 under `10. ` or after `-` and a tab). A block indented past the marker but short of that column is not in the item: it is read at the list's own indentation, and its nodes are never the item's children. A list item there takes its parent from what encloses the list; any other block ends the list, and a declaration paragraph there is a new lead that ends the lead the list was under, if any, and takes the lists after it; its parent is the enclosing typed heading or list item, if any, not the lead it ends. An item that holds only its marker ends at the blank line after it. `lint` reports such a block as `W_MISALIGNED_INDENT`.
 
 ---
 
@@ -184,7 +186,7 @@ Project rules, vocabularies, and containment mappings are defined in `graph_conf
 
 ## 6. Syntax Isolation Guarantees (FR6 [code-fence-isolation], S14 [immutable-syntax])
 
-* **Code Fences:** Contents of fenced code blocks (```` ``` ````) and indented code blocks are completely invisible to the graph walker.
+* **Code Fences:** Contents of fenced code blocks (```` ``` ````) and indented code blocks are completely invisible to the graph walker. A block indented four or more columns past its container's text (the left margin, the item's content column, or the text after `> `) is indented code unless it continues a text line right above it: a declaration, heading, typed citation, `[edge:` or `[meta:` line in it gives nothing, and `lint` reports each such line as `W_INDENTED_CODE_HEADER` (remove the indentation, or fence real code). The content of fenced code is never read, by `lint` either (`W_MISALIGNED_INDENT` may still report where a fence starts).
 * **Top-Level Backticks:** Syntax wrapped in backticks (e.g. `` `**Decision (Topic):**` `` or `` `[-> @node]` ``) is inert literal text.
 * **Alert Callouts:** In a Markdown alert like `> [!NOTE]` or `> [!WARNING]`, only the marker line is ignored (EC7 [alert-in-blockquote]); the rest of the alert is an ordinary blockquote.
 

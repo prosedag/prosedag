@@ -69,6 +69,14 @@ A label in the middle of a sentence is not a declaration:
 Our choice is **Decision (Auth):** OAuth2 tokens. This produces no node.
 ```
 
+A label at the start of the line right after a line of text, with no blank line between them, does not start a block either: it continues that paragraph, so it declares no node and becomes part of that paragraph's text. `lint` reports the line as `W_CONTINUATION_HEADER`. The same goes in a list item or a blockquote, whether or not the line repeats the item's indentation or the `>`, and for a list item or a heading line indented four or more spaces past its container's text (the left margin, the item's content column, or the text after `> `) right after a line of text: it starts no block, so it declares nothing, and a heading there ends nothing. (A `-`, `*` or `+` item, a `>` or a `#` heading indented less than that does start a new block, and so does an ordered item that continues an open list or starts a new one at `1.` or `1)`; a new ordered list that starts at another number, such as `2.`, does not.) Put a blank line before each declaration and heading:
+
+<!-- example: invalid -->
+```markdown
+**Decision (Auth):** We will use OAuth2 tokens.
+**Risk (Token Theft):** No blank line above it: no node. `lint` reports `W_CONTINUATION_HEADER`.
+```
+
 ### Rule 3: Colon Placement
 
 The colon may sit inside the bold span or directly after it. Both forms are accepted:
@@ -157,6 +165,19 @@ prosedag reach.md edges
 - Start a child at its parent's content column, where the text after the list marker begins: indent it 2 spaces under `- `, 3 under `1. `, 4 under `10. `.
 - Put a space, not a tab, after a list marker. After `-` and a tab, the content column moves, and a child indented two spaces is no longer nested.
 - Indent the children of an ordered-list item to its content column: under `1. **Decision (D):** d.`, a child indented two spaces is not nested and gets no edge from it; indented three spaces, it is.
+- Do not indent a block four or more spaces past where its container's text starts (the left margin, the item's content column, or the text after `> `), unless it continues a line of text right above it: that makes it an indented code block, and a label, heading, typed citation, `> [edge: ...]` or `> [meta: ...]` line in code gives nothing. `lint` reports each such line as `W_INDENTED_CODE_HEADER`: remove the extra indentation, or put real code in a fenced block, whose content is never read.
+
+A block indented past a list marker but short of the item's content column is not in the item, though it looks nested: it is read at the list's own indentation. A list item there becomes the item's sibling, or starts a list of its own after the item's list, and takes its parent from what encloses the list. Any other block ends the list: a declaration paragraph there is a new lead, which ends the lead the list was under, if any, and takes the lists after it; its parent is the typed heading or list item that encloses it, if any, not the lead it ends. Either way its nodes are never the item's children. `lint` reports the line as `W_MISALIGNED_INDENT`, with the columns to indent it to. Here the requirement is a child of `Decision (Auth)`, not of the risk:
+
+<!-- example: invalid -->
+```markdown
+**Decision (Auth):** We will use OAuth2 tokens.
+
+1. **Risk (Token Theft):** Stolen bearer tokens grant full access.
+  - **Requirement (Token Rotation):** Indented 2, short of 3: `W_MISALIGNED_INDENT`.
+```
+
+An item that holds only its marker (`-` alone on its line) ends at the blank line after it, so no block after that blank line is in it, at any indentation; `lint` reports a block indented past such a marker too, and advises removing the blank lines, and indenting the block to the item's content column unless it already starts there or up to three columns past it.
 
 ### Rule 5: Typed Citations Create Edges; References Do Not
 

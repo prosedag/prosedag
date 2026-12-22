@@ -40,6 +40,9 @@ Before emitting Markdown:
 | `E_ORPHAN_EDGE` | Typed citation or `> [edge: ...]` has no enclosing node | Declare a node before it (beware untyped headings severing scope). |
 | `E_TARGET_NOT_FOUND` | Edge (or workspace ref) target matches no declared node | Run `prosedag <target> edges` / `refs --json` and fix the ID, alias, or `file.md#` qualifier. |
 | `W_EMPHASIS_HEADER` | Single-asterisk `*Type (Topic):*` instead of bold `**...**` | Change to double asterisks `**Type (Topic):**`. |
+| `W_CONTINUATION_HEADER` | A declaration or heading right after a line of text, with no blank line, is part of that paragraph | Put a blank line before it. |
+| `W_MISALIGNED_INDENT` | A block indented past a list marker but short of the item's text is not in that item | Indent it to the item's text (2 under `- `, 3 under `1. `), or to the marker to end the item. |
+| `W_INDENTED_CODE_HEADER` | A declaration, heading, citation, edge or metadata line indented four or more spaces past its container's text is code | Remove the extra indentation, or use a fenced block for real code. |
 | `W_SETEXT_DECLARATION` | `---` or `===` right under a declaration line makes it a heading | Put a blank line above `---` to end the lead, or remove the underline. |
 | `W_SETEXT_HEADING` | `---` or `===` right under untyped text makes it a heading that ends a lead or a typed heading's section, or hides one in a list item | Put a blank line above and write `---` for a thematic break, or write the heading on one line with `#` marks. |
 | `W_MALFORMED_CITATION` | Broken bracket, relation inside `[ref: ...]`, or unclosed citation | Use `[-> @id (rel)]` for edges and `[ref: @id]` (no relation, no `;`) for soft refs. |
