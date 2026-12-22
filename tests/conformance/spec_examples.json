@@ -3142,6 +3142,35 @@
       "source": "docs/conformance/canonical-id.md"
     },
     {
+      "config": null,
+      "expected": {
+        "check": [
+          "E_ORPHAN_NODE"
+        ],
+        "edges": [],
+        "lint": [],
+        "nodes": {
+          "@claim:i-x": {
+            "aliases": [],
+            "line": 1,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "İx",
+            "type": "Claim"
+          }
+        },
+        "refs": {}
+      },
+      "files": {
+        "example.md": "**Claim (İx):** body.\n"
+      },
+      "id": "canonical-id-13",
+      "line": 204,
+      "rule": "S1 canonical-id",
+      "source": "docs/conformance/canonical-id.md"
+    },
+    {
       "config": {
         "relation_classes": {
           "next_state": "flow"
