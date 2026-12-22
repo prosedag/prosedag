@@ -5430,6 +5430,19 @@ def _codes_of(targets: list[str], names: Collection[str]) -> list[tuple[str, str
         seen.setdefault(_target_not_found(v, names), v)
     return list(seen.items())
 
+def _dangling_edge_findings(ws: _Workspace) -> list[tuple[str, str, str, str]]:
+    """(source, relation, code, target) for each dangling edge and distinct code:
+    one finding each (section 7), in check's text and --json alike. The source
+    and target are in their written form, not bound."""
+    result = ws.result
+    return [
+        (u, rel, code, v)
+        for (u, _, rel), targets in zip(
+            result.dangling_edges, _written_targets(result), strict=True
+        )
+        for code, v in _codes_of(targets, ws.root_paths.values())
+    ]
+
 def _orphan_edge_messages(result: ValidationResult) -> list[str]:
     """The EC1 [root-level-citation] message for each orphan edge, by the form that wrote it."""
     cross = Counter(result.orphan_cross_edges)
@@ -5514,10 +5527,7 @@ def _check_findings(
             target=v,
             relation=rel,
         )
-        for (u, _, rel), targets in zip(
-            result.dangling_edges, _written_targets(result), strict=True
-        )
-        for code, v in _codes_of(targets, ws.root_paths.values())
+        for u, rel, code, v in _dangling_edge_findings(ws)
     ]
     # Untyped citations only: a typed one is the dangling_edges finding above, or,
     # with no source node, the E_ORPHAN_EDGE one (section 7, EC1 [root-level-citation]).
@@ -5679,13 +5689,14 @@ def _print_check_text(
         for tgt, ids in result.ambiguous_targets.items():
             print(f"  {_one_line(tgt)}: declared by {', '.join(map(_one_line, ids))}")
     if result.dangling_edges or n_files > 1:
-        de = result.dangling_edges
+        de = _dangling_edge_findings(ws)
         print(f"Dangling edges:{'[PASS] 0' if not de else f'[FAIL] {len(de)}'}")
-        # The source in its written form, not bound.
-        for u, v, rel in de:
+        for u, rel, _, v in de:
             print(f"  {_one_line(u)} →({_rel_text(rel)})→ {_one_line(v)}")
     if n_files > 1:
-        dc = result.dangling_cites
+        # Untyped citations only, as check --json counts them: a typed one is a
+        # dangling or orphan edge above (section 7, what one finding is).
+        dc = result.untyped_dangling_cites
         print(f"Dangling refs: {'[PASS] 0' if not dc else f'[FAIL] {len(dc)}'}")
         for tgt, sites in sorted(dc.items()):
             ln, src = sites[0]
@@ -5725,7 +5736,7 @@ def _cmd_check(args: argparse.Namespace, ws: _Workspace) -> int:
         or bool(result.orphan_edges)
         or bool(result.ambiguous_targets)
         or bool(result.provenance_mismatches)
-        or (len(ws.files) > 1 and bool(result.dangling_cites))
+        or (len(ws.files) > 1 and bool(result.untyped_dangling_cites))
         or bool(unknown_qualifiers)
         or bool(unknown_keys)
         or bool(invalid_values)
