@@ -385,8 +385,12 @@ def _provenance_matches(file_spec: str, source_file: str) -> bool:
     """True when source_file corresponds to file_spec (path-suffix match).
 
     'recipe.md' matches 'samples/recipe.md' but not 'samples/my-recipe.md'.
+    A file_spec that starts or ends with '/' names no file; elsewhere its '.'
+    and empty segments are dropped (EC6 [file-qualified-citation]).
     """
-    norm_spec = _Path(file_spec).as_posix()
+    if file_spec.startswith("/") or file_spec.endswith("/"):
+        return False
+    norm_spec = "/".join(s for s in file_spec.split("/") if s not in ("", "."))
     norm_actual = _Path(source_file).as_posix()
     return norm_actual == norm_spec or norm_actual.endswith("/" + norm_spec)
 
