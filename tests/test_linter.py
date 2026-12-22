@@ -2113,7 +2113,7 @@ def _between(line: int, x: int, marker: int, content: int, item: int) -> tuple[i
 
 def _past_empty(line: int, x: int, marker: int, item: int, also: str = "") -> tuple[int, str, str]:
     """The warning at line, indented x, past the marker of an empty item; also is the
-    advice to indent, given when x is less than C."""
+    advice to indent, given when x is less than C, or C+4 or more."""
     columns = "1 column" if x == 1 else f"{x} columns"
     return (
         line,
@@ -2207,18 +2207,9 @@ def test_misaligned_indent_empty_item_advises_the_indentation_at_c_plus_4(
     blank = quote + "\n"
     claim = "**Claim (B):** b.\n"
     text = head + blank + _in_frame(quote, x) + claim
-    fix = "" if past < 4 else f" and indent it {c} columns"
+    also = "" if past < 4 else f" and indent it {c} columns"
     misaligned = [g for g in _guards(text) if g[1] == "W_MISALIGNED_INDENT"]
-    assert misaligned == [
-        (
-            item_line + 2,
-            "W_MISALIGNED_INDENT",
-            f"indented {x} columns, past the marker ({m}) of the list item on line "
-            f"{item_line}, which holds only its marker and ends at the blank line after it, "
-            f"so this block is not in that item. Remove the blank lines between them{fix} "
-            f"to put it in the item, or indent it {m} to end the item.",
-        )
-    ]
+    assert misaligned == [_past_empty(item_line + 2, x, m, item_line, also)]
     later = blank + _in_frame(quote, c) + "**Claim (C):** c.\n"
     if past >= 4:
         # The blank lines removed alone: indented code in the item, no node.
