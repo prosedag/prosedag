@@ -65,7 +65,7 @@ JSON form (from `prosedag doc.md export --format json`, trimmed to one node):
     }
   },
   "refs": {
-    "@invariant:idempotency": [[5, "@service:order-gateway"]]
+    "@invariant:idempotency": [[6, "@service:order-gateway"]]
   },
   "cross_edges": [],
   "relation_classes": {}

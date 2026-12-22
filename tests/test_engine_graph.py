@@ -460,6 +460,36 @@ def test_bind_targets_is_idempotent() -> None:
     assert build(once).edges == build(ir).edges == once.edges
 
 
+def test_bind_targets_returns_a_copy_and_leaves_its_input_unchanged() -> None:
+    """bind_targets(ir) returns a new, bound GraphIR; ir deep-equals its state before the call."""
+    import copy
+
+    from prosedag.ir import GraphIR, NodeAttr, bind_targets
+
+    ir = GraphIR(
+        nodes={"@claim:a", "@claim:b"},
+        edges=[
+            ("@claim:a", "b.md#@claim:b", "supports"),
+            ("@claim:a", "@BETA", "supports"),
+            ("@claim:a", "@BETA", "supports"),
+        ],
+        attrs={
+            "@claim:a": NodeAttr(type="Claim", topic="A", source_file="a.md"),
+            "@claim:b": NodeAttr(type="Claim", topic="B", source_file="b.md", aliases=["@BETA"]),
+        },
+        refs={"b.md#@claim:b": [(3, "@claim:a")], "@BETA": [(4, "@claim:a")]},
+        cross_edges=[("@claim:a", "@BETA", "supports")],
+        relation_classes={"supports": "causal"},
+    )
+    before = copy.deepcopy(ir)
+    bound = bind_targets(ir)
+    assert bound is not ir
+    assert bound.edges == [("@claim:a", "@claim:b", "supports")]
+    assert bound.refs == {"@claim:b": [(3, "@claim:a"), (4, "@claim:a")]}
+    assert bound.cross_edges == [("@claim:a", "@claim:b", "supports")]
+    assert ir == before
+
+
 def test_topological_order_and_longest_path_on_cyclic_and_empty_graphs() -> None:
     """topological_order() returns None on a cycle; longest_path() returns [] on cyclic or empty graphs."""
     from prosedag.engine import build
