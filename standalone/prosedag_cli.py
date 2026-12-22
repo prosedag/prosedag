@@ -68,7 +68,7 @@ def _json_default(value: object) -> str:
 class GraphIR:
     nodes: set[str] = field(default_factory=set)  # identity
     edges: list[tuple[str, str, str]] = field(default_factory=list)  # (u, v, relation)
-    attrs: dict[str, NodeAttr] = field(default_factory=dict)  # optional display data
+    attrs: dict[str, NodeAttr] = field(default_factory=dict)  # optional; keys are not the node list
     refs: dict[str, list[tuple[int, str]]] = field(
         default_factory=dict
     )  # target → [(line, src)]

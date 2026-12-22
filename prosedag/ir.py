@@ -7,7 +7,11 @@ relation_classes are optional):
     attrs  — optional per-node data (NodeAttr), keyed by node id; a NodeAttr's
              ``metadata`` maps each key a F7 [metadata-line] line set on the node to its
              string value (S18 [metadata-grammar]), and is exported with sorted keys;
-             an attr object without the attribute exports {}
+             an attr object without the attribute exports {}.
+             The keys of attrs are not the node list: a node may have no entry, and
+             attrs may have keys that are not in nodes (the default parser also keys
+             each alias, and to_json writes those entries). Loop over nodes and look
+             each ID up in attrs.
     refs   — optional citation index, parser-specific
     cross_edges — optional: the edges written as F6 [cross-boundary-edge] blocks, also in
                   edges (EC1 [root-level-citation] names a sourceless one "Cross-boundary edge")
@@ -90,7 +94,7 @@ def _json_default(value: object) -> str:
 class GraphIR:
     nodes: set[str] = field(default_factory=set)  # identity
     edges: list[tuple[str, str, str]] = field(default_factory=list)  # (u, v, relation)
-    attrs: dict[str, NodeAttr] = field(default_factory=dict)  # optional display data
+    attrs: dict[str, NodeAttr] = field(default_factory=dict)  # optional; keys are not the node list
     refs: dict[str, list[tuple[int, str]]] = field(
         default_factory=dict
     )  # target → [(line, src)]
