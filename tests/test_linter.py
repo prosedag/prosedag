@@ -2113,7 +2113,7 @@ def _between(line: int, x: int, marker: int, content: int, item: int) -> tuple[i
 
 def _past_empty(line: int, x: int, marker: int, item: int, also: str = "") -> tuple[int, str, str]:
     """The warning at line, indented x, past the marker of an empty item; also is the
-    advice to indent, given when x is less than C."""
+    advice to indent, given when x is less than C, or C+4 or more."""
     columns = "1 column" if x == 1 else f"{x} columns"
     return (
         line,
@@ -2155,6 +2155,72 @@ def test_misaligned_indent_message_for_an_empty_item(
     # The advice followed puts the block in the item.
     fixed = text.replace("\n\n ", "\n ").replace("\n" + " " * x, "\n" + " " * max(x, c))
     assert _guards(fixed) == []
+
+
+# Each frame of an empty item: (the lines before its marker line, the blockquote prefix
+# of each line, the marker, M, C, the item's line, the parent of its declaration).
+_EMPTY_ITEM_FRAMES = {
+    "bullet": ("", "", "-", 0, 2, 1, None),
+    "ordered": ("", "", "1.", 0, 3, 1, None),
+    "blockquote": ("", ">", "-", 0, 2, 1, None),
+    "nested": ("- **Goal (A):** a.\n\n", "", "-", 2, 4, 3, "@goal:a"),
+}
+
+
+def _parents(text: str, tmp: Path) -> dict[str, str | None]:
+    doc = tmp / "d.md"
+    doc.write_text(text, encoding="utf-8")
+    ir = parse(str(doc), config=_CONFIG)
+    return {n: ir.attrs[n].parent_id for n in sorted(ir.nodes)}
+
+
+def _in_frame(quote: str, x: int) -> str:
+    """The start of a line indented x columns in the frame: after '> ' in a blockquote."""
+    return quote + " " * (x + 1) if quote else " " * x
+
+
+@pytest.mark.parametrize(
+    ("frame", "past"),
+    [
+        ("bullet", 3),
+        ("bullet", 4),
+        ("bullet", 6),
+        ("ordered", 3),
+        ("ordered", 4),
+        ("blockquote", 3),
+        ("blockquote", 4),
+        ("nested", 3),
+        ("nested", 4),
+    ],
+)
+def test_misaligned_indent_empty_item_advises_the_indentation_at_c_plus_4(
+    tmp_path: Path, frame: str, past: int
+) -> None:
+    """S20 item 2: with the blank lines removed, a line at C+3 is a paragraph in the
+    item, so the advice is that alone; at C+4 or more it would be an indented code
+    block in the item (item 3), so the advice adds the indentation C, as below C.
+    Following the advice puts the claim in the item: it is the item's declaration, and
+    a later block indented C in the item takes it as parent."""
+    lead, quote, marker, m, c, item_line, parent = _EMPTY_ITEM_FRAMES[frame]
+    x = c + past
+    head = lead + _in_frame(quote, m) + marker + "\n"
+    blank = quote + "\n"
+    claim = "**Claim (B):** b.\n"
+    text = head + blank + _in_frame(quote, x) + claim
+    also = "" if past < 4 else f" and indent it {c} columns"
+    misaligned = [g for g in _guards(text) if g[1] == "W_MISALIGNED_INDENT"]
+    assert misaligned == [_past_empty(item_line + 2, x, m, item_line, also)]
+    later = blank + _in_frame(quote, c) + "**Claim (C):** c.\n"
+    if past >= 4:
+        # The blank lines removed alone: indented code in the item, no node.
+        code = head + _in_frame(quote, x) + claim + later
+        assert [g[1] for g in _guards(code)] == ["W_INDENTED_CODE_HEADER"]
+        assert "@claim:b" not in _parents(code, tmp_path)
+    # The advice followed: no warning, and the claim is in the item.
+    fixed = head + _in_frame(quote, x if past < 4 else c) + claim + later
+    assert _guards(fixed) == []
+    parents = _parents(fixed, tmp_path)
+    assert (parents["@claim:b"], parents["@claim:c"]) == (parent, "@claim:b")
 
 
 def test_misaligned_indent_counts_in_the_items_blockquote() -> None:

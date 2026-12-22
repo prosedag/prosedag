@@ -4127,8 +4127,11 @@ def _misaligned_warnings(
 
 def _misaligned_message(x: int, item: _ListItem) -> str:
     if item.empty:
-        # Below C, removing the blank lines alone leaves the block outside the item.
-        fix = "" if x >= item.content else f" and indent it {_columns(item.content)}"
+        # Removing the blank lines alone is enough only for C <= X < C+4. Below C it
+        # leaves the block outside the item; at C+4 or more the block becomes an
+        # indented code block in the item (S20 [indentation-guards] item 3).
+        content = item.content
+        fix = "" if content <= x < content + 4 else f" and indent it {_columns(content)}"
         return (
             f"indented {_columns(x)}, past the marker ({item.marker}) of the list item "
             f"on line {item.first + 1}, which holds only its marker and ends at the blank "
