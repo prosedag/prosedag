@@ -1119,6 +1119,9 @@ def test_check_json_findings_carry_codes(
          [("dangling_edges", "E_TARGET_NOT_FOUND_IN_FILE")]),
         ("**Claim (B):** b [-> nofile.md#@claim:ghost (supports)].\n",
          [("dangling_edges", "E_FILE_NOT_FOUND")]),
+        # One edge, two codes: two findings (section 7, what one finding is).
+        ("**Claim (B):** b [-> @claim:ghost (supports)] [-> other.md#@claim:ghost (supports)].\n",
+         [("dangling_edges", "E_FILE_NOT_FOUND"), ("dangling_edges", "E_TARGET_NOT_FOUND")]),
         # Typed twice in one bracket: one edge, one finding.
         ("**Claim (B):** b [-> @claim:ghost, @claim:ghost (supports)].\n",
          [("dangling_edges", "E_TARGET_NOT_FOUND")]),
@@ -1131,7 +1134,8 @@ def test_check_json_findings_carry_codes(
         ("[-> @claim:ghost]\n\n**Claim (B):** b.\n",
          [("dangling_refs", "E_TARGET_NOT_FOUND")]),
     ],
-    ids=["bare", "in-file", "no-file", "typed-twice", "typed-and-untyped", "root-typed", "root-untyped"],
+    ids=["bare", "in-file", "no-file", "two-codes", "typed-twice", "typed-and-untyped", "root-typed",
+         "root-untyped"],
 )
 def test_typed_miss_is_one_finding_in_a_workspace(
     run: Callable[..., subprocess.CompletedProcess[str]],
@@ -1149,6 +1153,22 @@ def test_typed_miss_is_one_finding_in_a_workspace(
     report = json.loads(proc.stdout)
     assert sorted((f["category"], f["code"]) for f in report["findings"]) == expected
     assert report["dangling_refs"]
+    # The text output counts the same findings, with the same verdict (P2 [verdict-integrity]):
+    # a typed miss shows under 'Dangling edges:' or 'Orphan edges:', never again under
+    # 'Dangling refs:'.
+    text = run(str(tmp_path), "check")
+    assert text.returncode == 1
+    labels = {
+        "orphan_edges": "Orphan edges:  ",
+        "dangling_edges": "Dangling edges:",
+        "dangling_refs": "Dangling refs: ",
+    }
+    categories = [category for category, _ in expected]
+    assert [line for line in text.stdout.splitlines() if "[FAIL]" in line] == [
+        f"{labels[c]}[FAIL] {categories.count(c)}" for c in labels if c in categories
+    ], text.stdout
+    if "other.md#@claim:ghost" in b_text:
+        assert "  @claim:b →(supports)→ other.md#@claim:ghost\n" in text.stdout, text.stdout
 
 
 @pytest.mark.parametrize("run", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
