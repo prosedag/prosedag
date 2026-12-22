@@ -34,6 +34,7 @@ from prosedag.ir import (
     GraphIR,
     ValidationResult,
     _bound_endpoint,
+    _cross_edges,
     _ir_shape_error,
     _name_owners,
     _provenance_matches,
@@ -93,13 +94,13 @@ def _discover_files(root: Path) -> list[Path]:
 
 
 def _src_loc(src: str, line: int, ir: GraphIR) -> str:
-    """Human-readable provenance string for a ref site, a line break in the file name
-    as a character reference."""
+    """Human-readable provenance string for a ref site, a line break in the file or
+    source name as a character reference. A plugin's source_file may be missing or no str."""
     if src.endswith(":root"):
         return f"{_one_line(src[:-5])}:{line}"
-    attr = ir.attrs.get(src)
-    prefix = f"{_one_line(attr.source_file)}:" if attr and attr.source_file else ""
-    return f"{prefix}{line} ← {src}"
+    file = getattr(ir.attrs.get(src), "source_file", "")
+    prefix = f"{_one_line(f'{file}')}:" if file else ""
+    return f"{prefix}{line} ← {_one_line(src)}"
 
 
 # ---------------------------------------------------------------------------
@@ -241,6 +242,9 @@ class _Workspace:
     # Each file's text as the default parser read it, in the order of files; empty
     # for a --parser module. The strict checks lint these: a pipe reads only once.
     texts: list[str]
+    # (source, target, relation) as parsed → its edges not written as F6
+    # [cross-boundary-edge] blocks: the ones that have a site in written_refs.
+    typed_edges: Counter[tuple[str, str, str]]
 
 
 def _parser_config(args: argparse.Namespace) -> Any:
@@ -375,8 +379,12 @@ def _compile(args: argparse.Namespace) -> _Workspace:
 
     root_paths = root_relative_names(args.document, files)
     written_refs = {t: list(sites) for t, sites in _refs(ir).items()}
+    typed_edges = Counter((u, v, rel) for u, v, rel in ir.edges)
+    typed_edges -= Counter((u, v, rel) for u, v, rel in _cross_edges(ir))
     ir, result, dag = compile_ir(ir, root_paths=root_paths)
-    return _Workspace(target, files, ir, result, dag, config, written_refs, root_paths, texts)
+    return _Workspace(
+        target, files, ir, result, dag, config, written_refs, root_paths, texts, typed_edges
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -555,6 +563,23 @@ def _dangling_edge_findings(ws: _Workspace) -> list[tuple[str, str, str, str]]:
         )
         for code, v in _codes_of(targets, ws.root_paths.values())
     ]
+
+
+def _edge_site(ws: _Workspace, u: str, rel: str, v: str) -> tuple[int, str] | None:
+    """The first (line, source) site of the typed citation of v with relation rel
+    under u, all in written form; None when no site is known to be one.
+
+    Each edge counted in typed_edges has a site; an F6 [cross-boundary-edge] edge has
+    none. More sites than count means that some belong to another citation of v by u,
+    untyped or with another relation. A site does not say which, so one is given then
+    only if all are on one line."""
+    count = ws.typed_edges[(u, v, rel)]
+    sites = [site for site in ws.written_refs.get(v, []) if site[1] == u]
+    if not count or not sites:
+        return None
+    if len(sites) > count and len({line for line, _ in sites}) > 1:
+        return None
+    return sites[0]
 
 
 def _orphan_edge_messages(result: ValidationResult) -> list[str]:
@@ -815,7 +840,9 @@ def _print_check_text(
         de = _dangling_edge_findings(ws)
         print(f"Dangling edges:{'[PASS] 0' if not de else f'[FAIL] {len(de)}'}")
         for u, rel, _, v in de:
-            print(f"  {_one_line(u)} →({_rel_text(rel)})→ {_one_line(v)}")
+            site = _edge_site(ws, u, rel, v)
+            where = f"  ({_src_loc(site[1], site[0], ws.ir)})" if site else ""
+            print(f"  {_one_line(u)} →({_rel_text(rel)})→ {_one_line(v)}{where}")
     if n_files > 1:
         # Untyped citations only, as check --json counts them: a typed one is a
         # dangling or orphan edge above (section 7, what one finding is).
