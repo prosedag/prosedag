@@ -1208,7 +1208,8 @@ def test_typed_miss_is_one_finding_in_a_workspace(
         f"{labels[c]}[FAIL] {categories.count(c)}" for c in labels if c in categories
     ], text.stdout
     if "other.md#@claim:ghost" in b_text:
-        assert "  @claim:b →(supports)→ other.md#@claim:ghost\n" in text.stdout, text.stdout
+        line = f"  @claim:b →(supports)→ other.md#@claim:ghost  ({tmp_path}/b.md:1 ← @claim:b)\n"
+        assert line in text.stdout, text.stdout
 
 
 @pytest.mark.parametrize("run", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
@@ -3576,6 +3577,126 @@ def test_check_edges_refs_write_names_on_one_line(
         "    line 5  ← @claim:a\n",
         "",
     )
+
+
+def _claim(name: str, *body: str) -> str:
+    return "\n".join([f"**Claim ({name}):** t.", *body]) + "\n\n"
+
+
+_GHOST = "@claim:a →(supports)→ @claim:ghost"
+_REFUTES = "@claim:a →(refutes)→ @claim:ghost"
+_EDGE_BLOCK = "\n> [edge: supports] -> @claim:ghost"
+
+
+@pytest.mark.parametrize("runner", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
+@pytest.mark.parametrize(
+    "files, lines",
+    [
+        # The first of several citations, and each source its own.
+        (
+            {
+                "a.md": _claim("A", "[-> @claim:ghost (supports)]", "[-> @claim:ghost (supports)]"),
+                "b.md": _claim("B", "x", "[-> @claim:ghost (supports)]"),
+            },
+            [
+                f"{_GHOST}  (ws/a.md:2 ← @claim:a)",
+                "@claim:b →(supports)→ @claim:ghost  (ws/b.md:3 ← @claim:b)",
+            ],
+        ),
+        (
+            {"a.md": _claim("A", "[-> x.md#@claim:ghost (supports)]", "[-> @claim:ghost (supports)]")},
+            [
+                "@claim:a →(supports)→ x.md#@claim:ghost  (ws/a.md:2 ← @claim:a)",
+                f"{_GHOST}  (ws/a.md:3 ← @claim:a)",
+            ],
+        ),
+        # A site records no relation and no kind: on one line it is still right,
+        # on two lines none is given.
+        (
+            {"a.md": _claim("A", "[-> @claim:ghost (supports)] [-> @claim:ghost (refutes)]")},
+            [f"{_GHOST}  (ws/a.md:2 ← @claim:a)", f"{_REFUTES}  (ws/a.md:2 ← @claim:a)"],
+        ),
+        (
+            {"a.md": _claim("A", "[-> @claim:ghost (supports)]", "[-> @claim:ghost (refutes)]")},
+            [_GHOST, _REFUTES],
+        ),
+        ({"a.md": _claim("A", "[-> @claim:ghost]", "[-> @claim:ghost (supports)]")}, [_GHOST]),
+        # An F6 edge has no site: not another citation's of the same target.
+        ({"a.md": _claim("A", "[-> @claim:ghost]", _EDGE_BLOCK)}, [_GHOST]),
+        (
+            {"a.md": _claim("A", "[-> @claim:ghost (refutes)]", _EDGE_BLOCK)},
+            [_REFUTES + "  (ws/a.md:2 ← @claim:a)", _GHOST],
+        ),
+        (
+            {"a.md": _claim("A", "[-> @claim:ghost (supports)]", _EDGE_BLOCK)},
+            [f"{_GHOST}  (ws/a.md:2 ← @claim:a)"],
+        ),
+    ],
+    ids=[
+        "first-site-per-source",
+        "file-qualified",
+        "two-relations-one-line",
+        "two-relations-two-lines",
+        "typed-and-untyped",
+        "edge-block-and-untyped",
+        "edge-block-and-other-relation",
+        "edge-block-and-same-relation",
+    ],
+)
+def test_check_dangling_edge_lines_show_the_citation_site(
+    runner: Callable[..., subprocess.CompletedProcess[str]],
+    files: dict[str, str],
+    lines: list[str],
+    tmp_path: Path,
+) -> None:
+    """A 'Dangling edges:' line ends with the file and line of its typed citation, when
+    that site is known; the --json findings carry no location."""
+    (tmp_path / "ws").mkdir()
+    for name, text in files.items():
+        (tmp_path / "ws" / name).write_text(text, encoding="utf-8")
+    proc = runner("ws", "check", cwd=tmp_path)
+    assert (proc.returncode, proc.stderr) == (1, "")
+    block = proc.stdout.split("Dangling edges:")[1].split("Dangling refs:")[0]
+    assert block.splitlines() == [f"[FAIL] {len(lines)}", *(f"  {line}" for line in lines)]
+    proc = runner("ws", "check", "--json", cwd=tmp_path)
+    findings = [f for f in json.loads(proc.stdout)["findings"] if f["category"] == "dangling_edges"]
+    assert len(findings) == len(lines)
+    assert not any({"file", "line"} & f.keys() for f in findings)
+
+
+_SOURCE_BREAK_PARSER = """\
+import os
+from pathlib import Path
+
+from prosedag.ir import GraphIR, NodeAttr
+
+
+def parse(doc_path, config=None):
+    src = "@claim:a\\nA"
+    file = {"str": doc_path, "path": Path(doc_path), "none": None}[os.environ["FILE_KIND"]]
+    attr = NodeAttr(type="Claim", topic="T", lead_sentence="t.", source_file=file)
+    if file is None:
+        del attr.source_file
+    edges = [(src, "@claim:ghost", "supports")]
+    return GraphIR({src}, edges, {src: attr}, {"@claim:ghost": [(4, src)]})
+"""
+
+
+@pytest.mark.parametrize("runner", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
+@pytest.mark.parametrize("kind, file", [("str", "one.md:"), ("path", "one.md:"), ("none", "")])
+def test_check_dangling_edge_location_of_a_plugin_node(
+    runner: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path, kind: str, file: str
+) -> None:
+    """The location stays on the edge's line, whatever the source's name; a plugin's
+    source_file need not be a str, or be there."""
+    (tmp_path / "srcbreak.py").write_text(_SOURCE_BREAK_PARSER, encoding="utf-8")
+    (tmp_path / "one.md").write_text("one\n", encoding="utf-8")
+    env = {"PYTHONPATH": os.pathsep.join([str(tmp_path), str(ROOT)]), "FILE_KIND": kind}
+    proc = runner("--parser", "srcbreak", "one.md", "check", cwd=tmp_path, env=env)
+    assert (proc.returncode, proc.stderr) == (1, "")
+    assert (
+        f"  @claim:a&#10;A →(supports)→ @claim:ghost  ({file}4 ← @claim:a&#10;A)\n" in proc.stdout
+    ), proc.stdout
 
 
 _RC_CONFIG = {"relation_classes": {"next_state": "flow"}}
