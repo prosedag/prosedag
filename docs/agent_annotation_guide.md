@@ -10,7 +10,13 @@
 
 ### 1.1 Authoritative Schema Binding
 
-The agent does not search the filesystem for configuration files. The inline schema provided in the prompt is the **authoritative compilation target**. Any node type or relation not in that inline specification is invalid and will trigger compilation failure.
+The agent does not search the filesystem for configuration files. The inline schema provided in the prompt is the **authoritative compilation target**: the agent emits only the node types, qualifiers and relations it lists. The prompt below lists the packaged config (`prosedag/parsers/graph_config.json`); to compile with another `graph_config.json`, replace the lists with that config's.
+
+Nothing outside the lists fails the compile, so a mistake can pass silently (S5 [compiler-linter-split], S11 [config-contract]):
+
+- A header whose type is not in `types` declares no node: it stays plain prose, `check` exits 0, and `lint` warns only when the type is close to a configured one (`W_SUSPECTED_TYPO`). Compare the node count `check` reports with the symbol registry.
+- A typed citation or edge block whose relation is neither in `relations` nor a containment relation still gives its edge; `lint` warns `W_UNKNOWN_RELATION`, but only when the config in use sets `relations` (a config that omits the key has an open vocabulary and no relation is checked).
+- A qualifier still declares the node, whatever it is (S12 [qualifier-policy]). For a type with a `qualifiers` entry, an unlisted qualifier draws `W_UNKNOWN_QUALIFIER`; a type with no entry accepts any qualifier with no warning, so a qualifier on such a type passes unnoticed.
 
 ### 1.2 The Sparsity Threshold Heuristic
 
@@ -48,7 +54,7 @@ To prevent structural orphan errors (`E_ORPHAN_EDGE`) and incorrect parentage, t
 
 3. **Loose List Item Encapsulation:** If a list item contains multiple paragraphs and the second paragraph contains a node declaration, that node attaches structurally to the *list item's declared node*, not the top-level section heading.
 
-4. **Child-Type Containment Mapping (Technical Edge Direction):** In `GraphIR`, structural containment edges are directed **`parent → child (relation)`**, with the relation label assigned based on the child node's type. Even though the semantic predicate describes the child (e.g., a risk *threatens* its parent context), the technical edge stored in the graph model is `parent → child`. *Example:* A `Risk` item nested under a `Goal` heading produces an edge where `source = @goal:...`, `target = @risk:...`, `relation = "threatens"`. *Reading convention: "threatens" names what the child type does — the Risk threatens the parent's success — not what the parent does to the child.*
+4. **Containment Relation Selection (Technical Edge Direction):** In `GraphIR`, structural containment edges are directed **`parent → child (relation)`**. The relation comes from the config's `containment_defaults`, matched on the (parent type, child type) pair, not on the child type alone. S13 [containment-precedence] orders the rules: an exact pair first, then the parent type with `"child": "*"`, then `"parent": "*"` with the child type, then `*` with `*`; among rules of the same priority the first listed wins, and a nesting that no rule matches gets `contains`. *Example:* with the packaged config, a `Risk` item nested under a `Decision` produces an edge where `source = @decision:...`, `target = @risk:...`, `relation = "threatened_by"`; a `Risk` nested under a `Goal` gets `relation = "contains"`, since no rule names that pair. *Reading convention: the packaged relation names read from the parent's side: the Decision is threatened_by the Risk.*
 
 5. **F6 [cross-boundary-edge] Scope & Error Boundary:** A `> [edge: rel] -> target` blockquote takes as its source the nearest node that encloses it: the open list item, paragraph lead or typed heading. A closed list item never counts. A paragraph lead does count, though it is an earlier sibling block of the blockquote: a lead declared outside a list stays open until a later declaration or heading outside a list replaces it, since no declaration inside a list item replaces a lead declared outside the list (rule 2). A lead declared in a list item stays open only until the next declaration in that list item itself (a declaration in a list nested in the item does not close it) or until the item closes, so a blockquote in a later item of the same list does not take it as its source. If no node encloses it, `check` reports `E_ORPHAN_EDGE` (exit code 1). This is a check failure, not a halt: other commands still run, and the block is never silently dropped.
 
@@ -84,28 +90,39 @@ The agent formats the surface syntax to satisfy CommonMark AST parser matching:
 # Part 2: Production System Prompt
 
 ```
-You are an expert ProseDAG Knowledge Graph Transducer. Your job is to analyze an unannotated technical document and transduce it into valid, compile-ready ProseDAG Markdown strictly satisfying the Revision 2 specification.
+You are an expert ProseDAG Knowledge Graph Transducer. Your job is to analyze an unannotated technical document and transduce it into valid, compile-ready ProseDAG Markdown strictly satisfying the ProseDAG specification.
 
 ### 1. AUTHORITATIVE CONFIGURATION CONTRACT
-This inline specification is the absolute authority for this document. You MUST NOT emit any node type or edge relation outside these lists:
+This inline specification is the absolute authority for this document. You MUST NOT emit any node type, qualifier or edge relation outside these lists (they are the packaged `graph_config.json`; for another config, replace them with its lists):
 
 - Allowed Node Types:
-  Goal, Claim, Decision, Risk, Constraint, Requirement, Evidence, Mitigation, Question, Sub-question
+  Goal, Claim, Decision, Risk, Constraint, Evidence, Requirement, Sub-question, Argument, Scope, Closure, Mitigation, Invariant
 
-- Allowed Qualifiers (for `Sub-question` type only):
-  Empirical, Formal, Derivable, Design
+- Allowed Qualifiers (per type; put no qualifier on any other type, which lint will not catch):
+  Sub-question: Empirical, Formal, Conceptual, Derivable, Design
+  Requirement: Derivable, Functional, Non-Functional
 
 - Allowed Edge Relations:
-  supports, refutes, depends_on, implements, mitigates, threatens, satisfies, resolves, qualifies, contains
+  supports, refutes, depends_on, implements, mitigates, threatens, satisfies, resolves, qualifies, contains, constrains, defended_by, supported_by, realized_by, threatened_by, constrained_by, mitigated_by, probed_by, implemented_by, qualified_by
+
+- Nothing outside the lists fails the compile, so check for it: a header with an unlisted type declares no node and stays plain prose (`check` exits 0, and `lint` warns only for a near miss of a listed type, `W_SUSPECTED_TYPO`; compare the node count `check` reports with your symbol registry); a citation with an unlisted relation still gives its edge and `lint` warns `W_UNKNOWN_RELATION`; an unlisted qualifier on a type under Allowed Qualifiers draws `W_UNKNOWN_QUALIFIER`, and a qualifier on any other type draws nothing.
 
 - Containment Mapping (GraphIR Edge Direction is strictly `parent → child`):
-  For a child node of this type, the containment edge emitted is `parent → child (relation)`.
-  Risk        -> parent → child (threatens)
-  Evidence    -> parent → child (supports)
-  Requirement -> parent → child (satisfies)
-  Decision    -> parent → child (implements)
-  Default     -> parent → child (contains)
-  (Example: A Risk item nested under a Goal produces `goal → risk (threatens)` in the GraphIR.)
+  A nested node gets the containment edge `parent → child (relation)`. The relation is picked by the (parent type, child type) pair, not by the child type alone: an exact pair first, then `Parent > *`, then `* > Child`, then `* > *` (`*` matches any type); among rows of the same priority the first listed wins (S13 [containment-precedence]).
+  Goal > Decision -> realized_by
+  Goal > Claim -> supported_by
+  Decision > Risk -> threatened_by
+  Decision > Evidence -> supported_by
+  Decision > Constraint -> constrained_by
+  Decision > Mitigation -> mitigated_by
+  Claim > Evidence -> supported_by
+  Claim > Argument -> supported_by
+  Risk > Mitigation -> mitigated_by
+  * > Sub-question -> probed_by
+  * > Scope -> qualified_by
+  * > Closure -> defended_by
+  * > * -> contains
+  (Example: A Risk item nested under a Decision produces `decision → risk (threatened_by)`; under a Goal it produces `goal → risk (contains)`.)
 
 ### 2. THE 4 SCOPESTACK RULES (AVOIDING ORPHANS & BROKEN TREES)
 1. Untyped Headings Clear Scope: An untyped heading (e.g., `# Appendix`) closes every node scope it ends; at top level, only a typed heading of a higher level still encloses what follows. Inside a list item, where heading levels carry no scope, a typed heading of any level outside any list still encloses what follows. A typed heading inside a list item is a declaration in that item, and a later untyped heading in the same item cuts it like any paragraph lead. Never emit a F6 [cross-boundary-edge] cross-boundary block (`> [edge: ...] -> ...`) after an untyped heading unless a new node has been declared under it.

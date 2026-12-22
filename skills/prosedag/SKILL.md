@@ -38,7 +38,7 @@ Discover the exact CLI contract at runtime with `prosedag --schema`.
 
 ## Workflow: Annotating Prose into proseDAG Markdown
 
-1. **Bind the ontology first.** Inspect the active `graph_config.json` (or `--config` file) before writing. Emit only configured `types`, `qualifiers`, and `relations`.
+1. **Bind the ontology first.** Inspect the active `graph_config.json` (or `--config` file) before writing. Emit only configured `types`, `qualifiers`, and `relations`. Nothing outside them fails `check`: a header with an unconfigured type is plain prose (no node, exit `0`, so compare the node count `check` reports with your plan), and an unconfigured relation still gives its edge (`lint` warns `W_UNKNOWN_RELATION`).
 2. **Apply the sparsity threshold.** Annotate a sentence only if removing it would disconnect or invalidate a downstream node. Leave background, framing, and narrative prose as plain Markdown.
 3. **Keep topics short and deterministic.** Use 2–4 words (<30 characters) in `**Type (Topic):**` so canonical IDs (`@type:slug`) never hit word-boundary truncation. Assign short aliases (`[@DEC-01]`) to hub nodes.
 4. **Separate edges from references.**

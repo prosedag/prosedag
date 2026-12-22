@@ -7,7 +7,11 @@ not read are examples, not an exhaustive list.
 
 - docs/agent_annotation_guide.md names only diagnostic codes with a row in the
   spec's section 7.1 table (annotation-guide-trim; its slugs and form IDs are
-  checked by test_spec_slug_consistency.py, which scans docs/).
+  checked by test_spec_slug_consistency.py, which scans docs/). Its production
+  prompt lists exactly the node types, qualifiers per type, relations and
+  containment rows (in order) of the packaged config,
+  prosedag/parsers/graph_config.json loaded by path, so the prompt cannot drift
+  from the config it names.
 - docs/syntax_reference.md names every form the spec defines, with its slug
   (syntax-forms-once), so a form added to the spec fails until the reference
   covers it.
@@ -123,6 +127,7 @@ from prosedag.parsers.markdown_parser import (
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _SPEC = _REPO_ROOT / "docs" / "specification.md"
 _ANNOTATION_GUIDE = _REPO_ROOT / "docs" / "agent_annotation_guide.md"
+_PACKAGED_CONFIG = _REPO_ROOT / "prosedag" / "parsers" / "graph_config.json"
 _SYNTAX_REFERENCE = _REPO_ROOT / "docs" / "syntax_reference.md"
 _SPEC_TEXT = _SPEC.read_text(encoding="utf-8")
 _README = _REPO_ROOT / "README.md"
@@ -541,6 +546,52 @@ def _s11_config_problems(spec: str) -> list[str]:
     return [f"S11 example has unknown key '{k}'" for k in raw if k not in _CONFIG_KEY_SHAPES]
 
 
+_PROMPT_LIST = re.compile(r"^- (Allowed Node Types|Allowed Qualifiers|Allowed Edge Relations)\b.*:\n((?:  \S.*\n)+)", re.M)
+_PROMPT_CONTAINMENT_ROW = re.compile(r"^  (\S+) > (\S+) -> (\S+)$", re.M)
+
+
+def _words(text: str) -> list[str]:
+    return sorted(w.strip() for w in text.split(",") if w.strip())
+
+
+def _packaged_config() -> dict[str, Any]:
+    """The packaged config, loaded by its path: load_config() with no argument would
+    read a graph_config.json in the working directory first."""
+    return load_config(str(_PACKAGED_CONFIG))
+
+
+def _prompt_config_problems(guide: str, config: dict[str, Any]) -> list[str]:
+    """How the production prompt's configuration contract in *guide* differs from
+    *config*: its node types, its qualifiers per type and its relations, each as a
+    sorted list (each qualifier type on one line only), and its containment rows as
+    the ordered list of the config's containment_defaults (among rules of the same
+    priority the first listed wins, S13 [containment-precedence])."""
+    prompt = _section(guide, "# Part 2: Production System Prompt")
+    contract = _section(prompt, "### 1. AUTHORITATIVE CONFIGURATION CONTRACT")
+    if not contract:
+        return ["no '### 1. AUTHORITATIVE CONFIGURATION CONTRACT' in the production prompt"]
+    lists = {m.group(1): m.group(2) for m in _PROMPT_LIST.finditer(contract)}
+    problems = [f"no '{name}' list" for name in ("Allowed Node Types", "Allowed Qualifiers",
+                                                 "Allowed Edge Relations") if name not in lists]
+    types = _words(lists.get("Allowed Node Types", ""))
+    if types != sorted(config["types"]):
+        problems.append(f"node types {types} != config {sorted(config['types'])}")
+    qualifiers = sorted(
+        (t.strip(), _words(q)) for t, _, q in (ln.partition(":") for ln in lists.get("Allowed Qualifiers", "").splitlines())
+    )
+    expected_qualifiers = sorted((t, sorted(q)) for t, q in config["qualifiers"].items())
+    if qualifiers != expected_qualifiers:
+        problems.append(f"qualifiers {qualifiers} != config {expected_qualifiers}")
+    relations = _words(lists.get("Allowed Edge Relations", ""))
+    if relations != sorted(config["relations"]):
+        problems.append(f"relations {relations} != config {sorted(config['relations'])}")
+    rows = _PROMPT_CONTAINMENT_ROW.findall(contract)
+    expected_rows = [(r["parent"], r["child"], r["relation"]) for r in config["containment_defaults"]]
+    if rows != expected_rows:
+        problems.append(f"containment rows {rows} != config {expected_rows}")
+    return problems
+
+
 def _unindexed_docs(readme: str, docs: list[str]) -> list[str]:
     """Names in *docs* that the README "Docs" section does not link as (docs/<name>)."""
     index = _section(readme, "## Docs")
@@ -772,6 +823,36 @@ def test_annotation_guide_names_codes() -> None:
 def test_annotation_guide_codes_are_in_spec() -> None:
     unknown = _unknown_codes(_ANNOTATION_GUIDE.read_text(encoding="utf-8"), _SPEC_TEXT)
     assert not unknown, f"docs/agent_annotation_guide.md names codes the spec does not: {unknown}"
+
+
+def test_annotation_prompt_lists_match_packaged_config() -> None:
+    problems = _prompt_config_problems(_ANNOTATION_GUIDE.read_text(encoding="utf-8"), _packaged_config())
+    assert not problems, f"docs/agent_annotation_guide.md prompt vs the packaged config: {problems}"
+
+
+def test_canary_prompt_list_problem_fires() -> None:
+    guide = _ANNOTATION_GUIDE.read_text(encoding="utf-8")
+    assert _prompt_config_problems(guide, _packaged_config()) == []
+    for old, new in (
+        ("Goal, Claim, Decision,", "Goal, Claim, Question, Decision,"),  # a type the config lacks
+        (", Invariant\n", "\n"),  # a configured type left out
+        ("Empirical, Formal, Conceptual,", "Empirical, Formal,"),
+        ("  Requirement: Derivable, Functional, Non-Functional\n", ""),
+        (  # a qualifier type listed twice
+            "  Requirement: Derivable, Functional, Non-Functional\n",
+            "  Requirement: Derivable, Functional, Non-Functional\n  Requirement: Derivable, Functional, Non-Functional\n",
+        ),
+        (", qualified_by\n", "\n"),
+        ("Decision > Risk -> threatened_by", "Goal > Risk -> threatens"),  # a child-keyed relation
+        ("  Goal > Claim -> supported_by\n", ""),
+        ("### 1. AUTHORITATIVE", "### 1. CONFIG"),
+    ):
+        assert guide.count(old) == 1, old
+        assert _prompt_config_problems(guide.replace(old, new), _packaged_config()), old
+    reordered = guide.replace("  Goal > Claim -> supported_by\n", "").replace(
+        "  Goal > Decision -> realized_by\n", "  Goal > Claim -> supported_by\n  Goal > Decision -> realized_by\n", 1
+    )
+    assert _prompt_config_problems(reordered, _packaged_config()), "row order is not checked"
 
 
 def test_spec_defines_forms() -> None:
