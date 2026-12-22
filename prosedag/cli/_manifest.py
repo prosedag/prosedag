@@ -389,7 +389,7 @@ COMMANDS: list[dict[str, Any]] = [
             "reference citation, a '[ref:' bracket with a valid target and a relation or "
             "a ';' anywhere in it, '[ref: @a (supports)]', which gives no ref and no edge), "
             "W_UNQUOTED_PATH_WITH_SPACES (F6 [cross-boundary-edge] "
-            "path with spaces), W_MALFORMED_EDGE (a line that gives no F6 "
+            "path with whitespace), W_MALFORMED_EDGE (a line that gives no F6 "
             "[cross-boundary-edge] edge, a citation on it still gives its edge: in a "
             "paragraph whose nearest enclosing container is a blockquote, an '[edge:' "
             "line that is not a valid F6 [cross-boundary-edge] edge, an '[edge:' lazy "

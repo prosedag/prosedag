@@ -80,6 +80,45 @@ Negative: a file path with a space is not an `EdgePath`; no edge, and `W_UNQUOTE
 }
 ```
 
+A tab in the file path is whitespace too: no edge, and `W_UNQUOTED_PATH_WITH_SPACES` (S7 [edge-block-grammar], the normative path constraint).
+
+```markdown
+**Claim (A):** a.
+
+> [edge: supports] -> my	file.md#@claim:a
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:a": {"type": "Claim", "topic": "A", "line": 1}
+  },
+  "check": ["E_ORPHAN_NODE"],
+  "lint": ["W_UNQUOTED_PATH_WITH_SPACES"]
+}
+```
+
+A line that does not end in `#@Target` has no file path: a `#` in text after the target gives `W_MALFORMED_EDGE`, not the path warning (S7 [edge-block-grammar]).
+
+```markdown
+**Claim (A):** a.
+
+**Claim (B):** b.
+
+> [edge: supports] -> @claim:a  # see issue #12
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:a": {"type": "Claim", "topic": "A", "line": 1},
+    "@claim:b": {"type": "Claim", "topic": "B", "line": 3}
+  },
+  "check": ["E_ORPHAN_NODE", "E_ORPHAN_NODE"],
+  "lint": ["W_MALFORMED_EDGE"]
+}
+```
+
 Two F6 [cross-boundary-edge] lines in one blockquote paragraph each give an edge from the same source node, here with two packaged relations (S7 [edge-block-grammar]).
 
 ```markdown
