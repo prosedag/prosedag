@@ -14654,6 +14654,134 @@
       "config": null,
       "expected": {
         "check": [],
+        "edges": [
+          [
+            "@claim:a",
+            "@claim:b",
+            "supports"
+          ]
+        ],
+        "lint": [],
+        "nodes": {
+          "@claim:a": {
+            "aliases": [],
+            "line": 3,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "A",
+            "type": "Claim"
+          },
+          "@claim:b": {
+            "aliases": [],
+            "line": 1,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "B",
+            "type": "Claim"
+          }
+        },
+        "refs": {}
+      },
+      "files": {
+        "example.md": "**Claim (B):** b.\n\n> **Claim (A):** a.\n> [edge: supports] -> @claim:b\n"
+      },
+      "id": "edge-block-grammar-40",
+      "line": 837,
+      "rule": "S7 edge-block-grammar",
+      "source": "docs/conformance/edge-block-grammar.md"
+    },
+    {
+      "config": null,
+      "expected": {
+        "check": [],
+        "edges": [
+          [
+            "@claim:a",
+            "@claim:b",
+            "supports"
+          ]
+        ],
+        "lint": [],
+        "nodes": {
+          "@claim:a": {
+            "aliases": [],
+            "line": 3,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "A",
+            "type": "Claim"
+          },
+          "@claim:b": {
+            "aliases": [],
+            "line": 1,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "B",
+            "type": "Claim"
+          }
+        },
+        "refs": {}
+      },
+      "files": {
+        "example.md": "**Claim (B):** b.\n\n> **Claim\n> (A)**: a.\n> [edge: supports] -> @claim:b\n"
+      },
+      "id": "edge-block-grammar-41",
+      "line": 856,
+      "rule": "S7 edge-block-grammar",
+      "source": "docs/conformance/edge-block-grammar.md"
+    },
+    {
+      "config": null,
+      "expected": {
+        "check": [],
+        "edges": [
+          [
+            "@claim:a",
+            "@claim:b",
+            "supports"
+          ]
+        ],
+        "lint": [
+          "W_MALFORMED_EDGE"
+        ],
+        "nodes": {
+          "@claim:a": {
+            "aliases": [],
+            "line": 3,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "A",
+            "type": "Claim"
+          },
+          "@claim:b": {
+            "aliases": [],
+            "line": 1,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "B",
+            "type": "Claim"
+          }
+        },
+        "refs": {}
+      },
+      "files": {
+        "example.md": "**Claim (B):** b.\n\n> **Claim (A):** a long\n> body.\n> [edge: supports] -> @claim:b\n"
+      },
+      "id": "edge-block-grammar-42",
+      "line": 876,
+      "rule": "S7 edge-block-grammar",
+      "source": "docs/conformance/edge-block-grammar.md"
+    },
+    {
+      "config": null,
+      "expected": {
+        "check": [],
         "edges": [],
         "lint": [],
         "nodes": {},
@@ -20747,6 +20875,101 @@
       },
       "id": "metadata-grammar-21",
       "line": 378,
+      "rule": "S18 metadata-grammar",
+      "source": "docs/conformance/metadata-grammar.md"
+    },
+    {
+      "config": null,
+      "expected": {
+        "check": [
+          "E_ORPHAN_NODE"
+        ],
+        "edges": [],
+        "lint": [],
+        "nodes": {
+          "@claim:a": {
+            "aliases": [],
+            "line": 1,
+            "metadata": {
+              "owner": "bob"
+            },
+            "parent": null,
+            "qualifier": null,
+            "topic": "A",
+            "type": "Claim"
+          }
+        },
+        "refs": {}
+      },
+      "files": {
+        "example.md": "> **Claim (A):** a.\n> [meta: owner] bob\n"
+      },
+      "id": "metadata-grammar-22",
+      "line": 400,
+      "rule": "S18 metadata-grammar",
+      "source": "docs/conformance/metadata-grammar.md"
+    },
+    {
+      "config": null,
+      "expected": {
+        "check": [
+          "E_ORPHAN_NODE"
+        ],
+        "edges": [],
+        "lint": [],
+        "nodes": {
+          "@claim:a": {
+            "aliases": [],
+            "line": 1,
+            "metadata": {
+              "owner": "bob"
+            },
+            "parent": null,
+            "qualifier": null,
+            "topic": "A",
+            "type": "Claim"
+          }
+        },
+        "refs": {}
+      },
+      "files": {
+        "example.md": "> **Claim\n> (A):** a.\n> [meta: owner] bob\n"
+      },
+      "id": "metadata-grammar-23",
+      "line": 416,
+      "rule": "S18 metadata-grammar",
+      "source": "docs/conformance/metadata-grammar.md"
+    },
+    {
+      "config": null,
+      "expected": {
+        "check": [
+          "E_ORPHAN_NODE"
+        ],
+        "edges": [],
+        "lint": [
+          "W_MALFORMED_METADATA"
+        ],
+        "nodes": {
+          "@claim:a": {
+            "aliases": [],
+            "line": 1,
+            "metadata": {
+              "owner": "bob"
+            },
+            "parent": null,
+            "qualifier": null,
+            "topic": "A",
+            "type": "Claim"
+          }
+        },
+        "refs": {}
+      },
+      "files": {
+        "example.md": "> **Claim (A):** a long\n> body.\n> [meta: owner] bob\n"
+      },
+      "id": "metadata-grammar-24",
+      "line": 433,
       "rule": "S18 metadata-grammar",
       "source": "docs/conformance/metadata-grammar.md"
     },
