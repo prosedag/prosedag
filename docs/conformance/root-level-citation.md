@@ -203,3 +203,28 @@ Two copies of one orphan edge are one edge and one `E_ORPHAN_EDGE` (the spec's *
   ]
 }
 ```
+
+An F6 [cross-boundary-edge] block after a thematic break with no enclosing node is an orphan edge: the lead before the break is not its source (EC1 [root-level-citation], third bullet; S8 [scope-stack], *Thematic break*).
+
+```markdown
+**Claim (A):** a.
+
+**Claim (B):** b.
+
+---
+
+> [edge: supports] -> @claim:a
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:a": {"type": "Claim", "topic": "A", "line": 1},
+    "@claim:b": {"type": "Claim", "topic": "B", "line": 3}
+  },
+  "edges": [
+    [null, "@claim:a", "supports"]
+  ],
+  "check": ["E_ORPHAN_EDGE", "E_ORPHAN_NODE"]
+}
+```

@@ -2599,3 +2599,84 @@ def test_leading_bom_is_dropped_before_linting(tmp_path: Path, boms: int, text: 
     after_signature = _BOM.decode("utf-8") * (boms - 1) + text
     assert lint(str(doc), _CONFIG) == lint_text(after_signature, _CONFIG, file_path=str(doc))
 
+
+
+# ===========================================================================
+# W_SETEXT_DECLARATION (S8 [scope-stack], *Advisory (lint)*)
+# ===========================================================================
+
+_SETEXT_DASH = (
+    "the '{u}' on this line underlines '{span}' on line {first}, so it makes that "
+    "declaration a level-2 heading and is no thematic break. Put a blank line above it "
+    "and write '---' to make it a thematic break, or remove it."
+)
+_SETEXT_EQUALS = (
+    "the '{u}' on this line underlines '{span}' on line {first}, so it makes that "
+    "declaration a level-1 heading. Remove the '{u}', or write '# ' before the "
+    "declaration if you mean a heading."
+)
+
+
+@pytest.mark.parametrize(
+    ("text", "line", "template", "underline", "span", "first"),
+    [
+        ("**Claim (A):** a.\n---\n\n- **Risk (R):** r.\n", 2, _SETEXT_DASH, "---", "**Claim (A):**", 1),
+        ("**Claim (A):** a.\n===\n", 2, _SETEXT_EQUALS, "===", "**Claim (A):**", 1),
+        # The underline without its whitespace; the span as written, colon outside.
+        ("Intro.\n\n**Claim (A)**: a\nmore text.\n  -----  \n", 5, _SETEXT_DASH, "-----",
+         "**Claim (A)**:", 3),
+        ("__Sub-question [Formal] (Q) [@Q1]:__ q.\n=\n", 2, _SETEXT_EQUALS, "=",
+         "__Sub-question [Formal] (Q) [@Q1]:__", 1),
+        # An underline of one or two characters: the advice still names '---'.
+        ("**Claim (A):** a.\n-\n", 2, _SETEXT_DASH, "-", "**Claim (A):**", 1),
+        ("**Claim (A):** a.\n--\n", 2, _SETEXT_DASH, "--", "**Claim (A):**", 1),
+        # Tabs around the underline and after the '>' are not quoted.
+        (">\t**Claim (A):** a.\n>\t---\n", 2, _SETEXT_DASH, "---", "**Claim (A):**", 1),
+        ("**Claim (A):** a.\n---\t\n", 2, _SETEXT_DASH, "---", "**Claim (A):**", 1),
+        # Decoded whitespace before the span (S4 [header-grammar]) is not quoted.
+        ("&#32;**Claim (A):** a.\n---\n", 2, _SETEXT_DASH, "---", "**Claim (A):**", 1),
+        # In a blockquote and in a list item.
+        ("> **Claim (A):** a.\n> ---\n", 2, _SETEXT_DASH, "---", "**Claim (A):**", 1),
+        ("- **Goal (G):** g.\n\n  **Claim (A):** a.\n  ---\n", 4, _SETEXT_DASH, "---",
+         "**Claim (A):**", 3),
+        ("- **Claim (A):** a.\n  ===\n", 2, _SETEXT_EQUALS, "===", "**Claim (A):**", 1),
+    ],
+)
+def test_setext_declaration_warns_at_the_underline(
+    text: str, line: int, template: str, underline: str, span: str, first: int
+) -> None:
+    """A typed heading with a setext underline draws W_SETEXT_DECLARATION at the
+    underline's line, with the message of S8 [scope-stack] *Advisory (lint)*."""
+    found = [w for w in lint_text(text, _CONFIG, file_path="t.md") if w.code == "W_SETEXT_DECLARATION"]
+    message = template.format(u=underline, span=span, first=first)
+    assert [(w.line, w.message) for w in found] == [(line, message)]
+
+
+def test_setext_declaration_once_per_heading_in_line_order() -> None:
+    """One warning per heading, merged in line order with the other warnings."""
+    text = (
+        "**Claim (A):** a.\n---\n\n**Claimm (B):** b.\n\n**Claim (C):** c\nmore\n===\n"
+        "**Claim (D):** d.\n"
+    )
+    found = [(w.line, w.code) for w in lint_text(text, _CONFIG, file_path="t.md")]
+    assert found == [
+        (2, "W_SETEXT_DECLARATION"),
+        (4, "W_SUSPECTED_TYPO"),
+        (8, "W_SETEXT_DECLARATION"),
+    ]
+
+
+@pytest.mark.parametrize(
+    "runner", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"]
+)
+def test_setext_declaration_lint_cli(
+    runner: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
+) -> None:
+    """Through the CLI: the code at the underline's line, a warning, exit 0 without
+    --strict-lint and 1 with it."""
+    doc = tmp_path / "d.md"
+    doc.write_text("**Claim (A):** a.\n---\n", encoding="utf-8")
+    for flags, code in (([], 0), (["--strict-lint"], 1)):
+        proc = runner(str(doc), "lint", *flags)
+        assert proc.returncode == code, proc.stdout + proc.stderr
+        assert f"{doc}:2 [W_SETEXT_DECLARATION] the '---' on this line" in proc.stdout

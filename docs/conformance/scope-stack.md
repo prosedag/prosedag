@@ -1,6 +1,6 @@
 # S8 [`scope-stack`] - Architecture
 
-Conformance examples for S8 [`scope-stack`] in the [ProseDAG specification](../specification.md). The spec shows the plain case, `scope-stack-1`; this file holds the others, from `scope-stack-2`. Each example is an input, an optional config and the output a conforming implementation produces; [README.md](README.md) explains the format.
+Conformance examples for S8 [`scope-stack`] in the [ProseDAG specification](../specification.md). The spec shows the plain case, `scope-stack-1`, a thematic break that closes a lead, `scope-stack-2`, and `W_SETEXT_DECLARATION`, `scope-stack-3`; this file holds the others, from `scope-stack-4`. Each example is an input, an optional config and the output a conforming implementation produces; [README.md](README.md) explains the format.
 
 An untyped heading closes the SECTION_LEAD frame but not a heading of a lower level (a heading with more `#` marks does not close a shallower one), so the next item is a child of the Goal heading (S8 [scope-stack]; *Architecture*, *State Machine Implementation* `on_heading`).
 
@@ -532,6 +532,631 @@ A thematic break before the declaration in a list item does not stop the declara
   "nodes": {
     "@claim:x": {"type": "Claim", "topic": "X", "line": 6}
   },
+  "check": ["E_ORPHAN_NODE"]
+}
+```
+
+A thematic break in a list item closes the lead declared in that item, not the item: the nested list after the break goes to the item's node (S8 [scope-stack], *Thematic break*: in a list item, the leads declared in that item; no list item).
+
+```markdown
+- **Goal (G):** g.
+
+  **Claim (A):** a.
+
+  ---
+
+  - **Risk (R):** r.
+```
+
+```json expected
+{
+  "nodes": {
+    "@goal:g": {"type": "Goal", "topic": "G", "line": 1},
+    "@claim:a": {"type": "Claim", "topic": "A", "parent": "@goal:g", "line": 3},
+    "@risk:r": {"type": "Risk", "topic": "R", "parent": "@goal:g", "line": 7}
+  },
+  "edges": [
+    ["@goal:g", "@claim:a", "supported_by"],
+    ["@goal:g", "@risk:r", "contains"]
+  ]
+}
+```
+
+A thematic break between two lists after a lead: the first list is the lead's, the second is not (S8 [scope-stack], *Thematic break*).
+
+```markdown
+**Claim (A):** a.
+
+- **Risk (R1):** r1.
+
+---
+
+- **Risk (R2):** r2.
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:a": {"type": "Claim", "topic": "A", "line": 1},
+    "@risk:r1": {"type": "Risk", "topic": "R1", "parent": "@claim:a", "line": 3},
+    "@risk:r2": {"type": "Risk", "topic": "R2", "line": 7}
+  },
+  "edges": [
+    ["@claim:a", "@risk:r1", "contains"]
+  ],
+  "check": ["E_ORPHAN_NODE"]
+}
+```
+
+A `---` right under an untyped paragraph is a setext underline, not a thematic break: the paragraph is an untyped heading, which closes the lead as any heading does. No warning: only a declaration underlined so is reported (S8 [scope-stack], *Thematic break* and *Advisory (lint)*).
+
+```markdown
+**Claim (A):** a.
+
+Some text.
+---
+
+- **Risk (R):** r.
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:a": {"type": "Claim", "topic": "A", "line": 1},
+    "@risk:r": {"type": "Risk", "topic": "R", "line": 6}
+  },
+  "check": ["E_ORPHAN_NODE", "E_ORPHAN_NODE"]
+}
+```
+
+A typed citation after a thematic break, outside any heading, has no enclosing node: it is an orphan edge, and the lead before the break is not its source (S8 [scope-stack], *Thematic break*; EC1 [root-level-citation], second bullet).
+
+```markdown
+**Claim (A):** a.
+
+**Claim (B):** b.
+
+---
+
+After the break [-> @claim:a (supports)].
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:a": {"type": "Claim", "topic": "A", "line": 1},
+    "@claim:b": {"type": "Claim", "topic": "B", "line": 3}
+  },
+  "edges": [
+    [null, "@claim:a", "supports"]
+  ],
+  "refs": {
+    "@claim:a": [[7, null]]
+  },
+  "check": ["E_ORPHAN_EDGE", "E_ORPHAN_NODE"]
+}
+```
+
+An F7 [metadata-line] line after a thematic break, outside any heading, has no node to set: the lead before the break keeps no metadata, and lint reports the line (S8 [scope-stack], *Thematic break*; S18 [metadata-grammar] item 4 and *Advisory (lint)*).
+
+```markdown
+**Claim (A):** a.
+
+---
+
+> [meta: status] open
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:a": {"type": "Claim", "topic": "A", "line": 1}
+  },
+  "check": ["E_ORPHAN_NODE"],
+  "lint": ["W_MALFORMED_METADATA"]
+}
+```
+
+A thematic break closes no heading's scope: under a typed heading, the break closes the lead, and the list after it goes to the heading (S8 [scope-stack], *Thematic break*).
+
+```markdown
+## **Goal (G):** g.
+
+**Claim (A):** a.
+
+---
+
+- **Risk (R):** r.
+```
+
+```json expected
+{
+  "nodes": {
+    "@goal:g": {"type": "Goal", "topic": "G", "line": 1},
+    "@claim:a": {"type": "Claim", "topic": "A", "parent": "@goal:g", "line": 3},
+    "@risk:r": {"type": "Risk", "topic": "R", "parent": "@goal:g", "line": 7}
+  },
+  "edges": [
+    ["@goal:g", "@claim:a", "supported_by"],
+    ["@goal:g", "@risk:r", "contains"]
+  ]
+}
+```
+
+A spaced `* * *` is a thematic break, not a list item, and closes the lead like `---` (S8 [scope-stack], *Thematic break*: CommonMark's thematic break and its spaced forms).
+
+```markdown
+**Claim (A):** a.
+
+* * *
+
+- **Risk (R):** r.
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:a": {"type": "Claim", "topic": "A", "line": 1},
+    "@risk:r": {"type": "Risk", "topic": "R", "line": 5}
+  },
+  "check": ["E_ORPHAN_NODE", "E_ORPHAN_NODE"]
+}
+```
+
+A thematic break in a blockquote outside a list closes the lead too (S8 [scope-stack], *Thematic break*: "a thematic break in a blockquote included").
+
+```markdown
+**Claim (A):** a.
+
+> ---
+
+- **Risk (R):** r.
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:a": {"type": "Claim", "topic": "A", "line": 1},
+    "@risk:r": {"type": "Risk", "topic": "R", "line": 5}
+  },
+  "check": ["E_ORPHAN_NODE", "E_ORPHAN_NODE"]
+}
+```
+
+Negative: a thematic break in a list item closes only the leads declared in that item, so a lead declared outside the list stays open, and the declaration nested in the item after the break is its child (S8 [scope-stack], *Thematic break*; list-item rule 3).
+
+```markdown
+**Claim (A):** a.
+
+- Plain item.
+
+  ---
+
+  - **Risk (R):** r.
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:a": {"type": "Claim", "topic": "A", "line": 1},
+    "@risk:r": {"type": "Risk", "topic": "R", "parent": "@claim:a", "line": 7}
+  },
+  "edges": [
+    ["@claim:a", "@risk:r", "contains"]
+  ]
+}
+```
+
+A `===` right under a declaration line makes it a typed level-1 heading: it closes the level-2 section above it, so the claim has no parent, and its own scope holds the list. Lint reports the underline (S8 [scope-stack], *Advisory (lint)*).
+
+```markdown
+## **Goal (G):** g.
+
+**Claim (A):** a.
+===
+
+- **Risk (R):** r.
+```
+
+```json expected
+{
+  "nodes": {
+    "@goal:g": {"type": "Goal", "topic": "G", "line": 1},
+    "@claim:a": {"type": "Claim", "topic": "A", "line": 3},
+    "@risk:r": {"type": "Risk", "topic": "R", "parent": "@claim:a", "line": 6}
+  },
+  "edges": [
+    ["@claim:a", "@risk:r", "contains"]
+  ],
+  "check": ["E_ORPHAN_NODE"],
+  "lint": ["W_SETEXT_DECLARATION"]
+}
+```
+
+Every spelling of a thematic break closes the lead: `***`, `___`, `- - -`, a longer indented run, a `***` right under the declaration line (it interrupts the paragraph, so it is no setext underline), and a break after prose, in the blockquote that holds the lead, in a nested blockquote after a lead outside it, or before a list in a blockquote. No risk has a parent (S8 [scope-stack], *Thematic break*).
+
+```markdown
+**Claim (A):** a.
+
+***
+
+- **Risk (R1):** r.
+
+**Claim (B):** b.
+
+___
+
+- **Risk (R2):** r.
+
+**Claim (C):** c.
+
+Prose.
+
+   ------
+
+- **Risk (R3):** r.
+
+**Claim (D):** d.
+***
+
+- **Risk (R4):** r.
+
+**Claim (E):** e.
+___
+
+- **Risk (R5):** r.
+
+**Claim (F):** f.
+- - -
+
+- **Risk (R6):** r.
+
+> **Claim (H):** h.
+>
+> ---
+>
+> - **Risk (R7):** r.
+
+**Claim (I):** i.
+
+> > ***
+
+- **Risk (R8):** r.
+
+**Claim (J):** j.
+
+- - -
+
+> - **Risk (R9):** r.
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:a": {"type": "Claim", "topic": "A", "line": 1},
+    "@risk:r1": {"type": "Risk", "topic": "R1", "line": 5},
+    "@claim:b": {"type": "Claim", "topic": "B", "line": 7},
+    "@risk:r2": {"type": "Risk", "topic": "R2", "line": 11},
+    "@claim:c": {"type": "Claim", "topic": "C", "line": 13},
+    "@risk:r3": {"type": "Risk", "topic": "R3", "line": 19},
+    "@claim:d": {"type": "Claim", "topic": "D", "line": 21},
+    "@risk:r4": {"type": "Risk", "topic": "R4", "line": 24},
+    "@claim:e": {"type": "Claim", "topic": "E", "line": 26},
+    "@risk:r5": {"type": "Risk", "topic": "R5", "line": 29},
+    "@claim:f": {"type": "Claim", "topic": "F", "line": 31},
+    "@risk:r6": {"type": "Risk", "topic": "R6", "line": 34},
+    "@claim:h": {"type": "Claim", "topic": "H", "line": 36},
+    "@risk:r7": {"type": "Risk", "topic": "R7", "line": 40},
+    "@claim:i": {"type": "Claim", "topic": "I", "line": 42},
+    "@risk:r8": {"type": "Risk", "topic": "R8", "line": 46},
+    "@claim:j": {"type": "Claim", "topic": "J", "line": 48},
+    "@risk:r9": {"type": "Risk", "topic": "R9", "line": 52}
+  },
+  "check": ["E_ORPHAN_NODE", "E_ORPHAN_NODE", "E_ORPHAN_NODE", "E_ORPHAN_NODE", "E_ORPHAN_NODE", "E_ORPHAN_NODE", "E_ORPHAN_NODE", "E_ORPHAN_NODE", "E_ORPHAN_NODE", "E_ORPHAN_NODE", "E_ORPHAN_NODE", "E_ORPHAN_NODE", "E_ORPHAN_NODE", "E_ORPHAN_NODE", "E_ORPHAN_NODE", "E_ORPHAN_NODE", "E_ORPHAN_NODE", "E_ORPHAN_NODE"]
+}
+```
+
+Negative: no thematic break in frontmatter, fenced code, indented code, an HTML block or the text of a paragraph, so the lead stays open (S8 [scope-stack], *Thematic break*).
+
+````markdown
+---
+**Claim (X):** x.
+---
+**Claim (A):** a, and --- is a dash.
+
+```
+**Claim (X):** x.
+---
+```
+
+    ---
+
+<div>
+**Claim (X):** x.
+---
+</div>
+
+- **Risk (R):** r.
+````
+
+```json expected
+{
+  "nodes": {
+    "@claim:a": {"type": "Claim", "topic": "A", "line": 4},
+    "@risk:r": {"type": "Risk", "topic": "R", "parent": "@claim:a", "line": 18}
+  },
+  "edges": [
+    ["@claim:a", "@risk:r", "contains"]
+  ]
+}
+```
+
+A thematic break closes no heading's scope and no list item, and one with nothing open (here at the top) closes nothing. After it, an F6 line, an F7 line or a typed citation takes its source from the typed heading (here one in a blockquote) or the item, not from the closed lead; in an item without a lead the break closes nothing (S8 [scope-stack], *Thematic break*).
+
+```markdown
+***
+
+> ## **Goal (G):** g.
+
+**Claim (B):** b.
+
+---
+
+> [edge: supports] -> @claim:b
+> [meta: status] open
+
+- **Decision (D):** d.
+
+  **Claim (C):** c.
+
+  ---
+
+  See [-> @claim:b (refutes)].
+
+- **Decision (E):** e.
+
+  ---
+
+  - **Risk (R):** r.
+```
+
+```json expected
+{
+  "nodes": {
+    "@goal:g": {"type": "Goal", "topic": "G", "metadata": {"status": "open"}, "line": 3},
+    "@claim:b": {"type": "Claim", "topic": "B", "parent": "@goal:g", "line": 5},
+    "@decision:d": {"type": "Decision", "topic": "D", "parent": "@goal:g", "line": 12},
+    "@claim:c": {"type": "Claim", "topic": "C", "parent": "@decision:d", "line": 14},
+    "@decision:e": {"type": "Decision", "topic": "E", "parent": "@goal:g", "line": 20},
+    "@risk:r": {"type": "Risk", "topic": "R", "parent": "@decision:e", "line": 24}
+  },
+  "edges": [
+    ["@goal:g", "@claim:b", "supports"],
+    ["@decision:d", "@claim:b", "refutes"],
+    ["@goal:g", "@decision:d", "realized_by"],
+    ["@decision:d", "@claim:c", "contains"],
+    ["@goal:g", "@decision:e", "realized_by"],
+    ["@decision:e", "@risk:r", "threatened_by"]
+  ],
+  "refs": {"@claim:b": [[18, "@decision:d"]]}
+}
+```
+
+Which leads a break in a list item closes: those of that item, a lead in a blockquote and a break in a blockquote included, also in an undeclared item and after an untyped heading in the item. A lead of an enclosing item and a lead outside the list stay open (S8 [scope-stack], *Thematic break*).
+
+```markdown
+- Plain.
+
+  **Claim (A):** a.
+
+  ---
+
+  - **Risk (R1):** r.
+
+- **Goal (G):** g.
+
+  **Claim (B):** b.
+
+  > ---
+
+  - **Risk (R2):** r.
+
+  > **Claim (C):** c.
+
+  ---
+
+  - **Risk (R3):** r.
+
+  **Claim (D):** d.
+
+  - Plain.
+
+    ---
+
+  - **Risk (R4):** r.
+
+  - Plain.
+
+    **Claim (E):** e.
+
+    ---
+
+    - **Risk (R5):** r.
+
+  ## Notes
+
+  **Claim (F):** f.
+
+  ---
+
+  - **Risk (R6):** r.
+
+**Claim (H):** h.
+
+- **Goal (I):** i.
+
+  ---
+
+- **Risk (R7):** r.
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:a": {"type": "Claim", "topic": "A", "line": 3},
+    "@risk:r1": {"type": "Risk", "topic": "R1", "line": 7},
+    "@goal:g": {"type": "Goal", "topic": "G", "line": 9},
+    "@claim:b": {"type": "Claim", "topic": "B", "parent": "@goal:g", "line": 11},
+    "@risk:r2": {"type": "Risk", "topic": "R2", "parent": "@goal:g", "line": 15},
+    "@claim:c": {"type": "Claim", "topic": "C", "parent": "@goal:g", "line": 17},
+    "@risk:r3": {"type": "Risk", "topic": "R3", "parent": "@goal:g", "line": 21},
+    "@claim:d": {"type": "Claim", "topic": "D", "parent": "@goal:g", "line": 23},
+    "@risk:r4": {"type": "Risk", "topic": "R4", "parent": "@claim:d", "line": 29},
+    "@claim:e": {"type": "Claim", "topic": "E", "parent": "@claim:d", "line": 33},
+    "@risk:r5": {"type": "Risk", "topic": "R5", "parent": "@claim:d", "line": 37},
+    "@claim:f": {"type": "Claim", "topic": "F", "line": 41},
+    "@risk:r6": {"type": "Risk", "topic": "R6", "line": 45},
+    "@claim:h": {"type": "Claim", "topic": "H", "line": 47},
+    "@goal:i": {"type": "Goal", "topic": "I", "parent": "@claim:h", "line": 49},
+    "@risk:r7": {"type": "Risk", "topic": "R7", "parent": "@claim:h", "line": 53}
+  },
+  "edges": [
+    ["@goal:g", "@claim:b", "supported_by"],
+    ["@goal:g", "@risk:r2", "contains"],
+    ["@goal:g", "@claim:c", "supported_by"],
+    ["@goal:g", "@risk:r3", "contains"],
+    ["@goal:g", "@claim:d", "supported_by"],
+    ["@claim:d", "@risk:r4", "contains"],
+    ["@claim:d", "@claim:e", "contains"],
+    ["@claim:d", "@risk:r5", "contains"],
+    ["@claim:h", "@goal:i", "contains"],
+    ["@claim:h", "@risk:r7", "contains"]
+  ],
+  "check": ["E_ORPHAN_NODE", "E_ORPHAN_NODE", "E_ORPHAN_NODE", "E_ORPHAN_NODE"]
+}
+```
+
+A setext underline under untyped text makes an untyped heading, which closes the lead. Text that declares no node draws no warning when underlined: an unconfigured type, a `Strong` span that is not first, a header without its colon; nor does an ATX heading (S8 [scope-stack], *Thematic break* and *Advisory (lint)*).
+
+```markdown
+**Claim (A):** a.
+
+Some text.
+===
+
+- **Risk (R):** r.
+
+**Note (B):** b.
+---
+
+See **Claim (C):** c.
+---
+
+**Claim (D)** d.
+---
+
+## **Claim (E):** e.
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:a": {"type": "Claim", "topic": "A", "line": 1},
+    "@risk:r": {"type": "Risk", "topic": "R", "line": 6},
+    "@claim:e": {"type": "Claim", "topic": "E", "line": 17}
+  },
+  "check": ["E_ORPHAN_NODE", "E_ORPHAN_NODE", "E_ORPHAN_NODE"],
+  "lint": ["W_MISSING_COLON"]
+}
+```
+
+A declaration underlined inside another declaration's reach, or in a list item, is a typed heading there: its own scope holds what follows, a later declaration paragraph included, and lint reports each underline (S8 [scope-stack], *Advisory (lint)*).
+
+```markdown
+## **Goal (G):** g.
+
+**Constraint (T):** t.
+---
+
+- **Risk (R1):** r.
+
+**Claim (B):** b.
+
+- **Decision (D):** d.
+
+  **Claim (A):** a.
+  ---
+
+  - **Risk (R2):** r.
+```
+
+```json expected
+{
+  "nodes": {
+    "@goal:g": {"type": "Goal", "topic": "G", "line": 1},
+    "@constraint:t": {"type": "Constraint", "topic": "T", "line": 3},
+    "@risk:r1": {"type": "Risk", "topic": "R1", "parent": "@constraint:t", "line": 6},
+    "@claim:b": {"type": "Claim", "topic": "B", "parent": "@constraint:t", "line": 8},
+    "@decision:d": {"type": "Decision", "topic": "D", "parent": "@claim:b", "line": 10},
+    "@claim:a": {"type": "Claim", "topic": "A", "parent": "@decision:d", "line": 12},
+    "@risk:r2": {"type": "Risk", "topic": "R2", "parent": "@claim:a", "line": 15}
+  },
+  "edges": [
+    ["@constraint:t", "@risk:r1", "contains"],
+    ["@constraint:t", "@claim:b", "contains"],
+    ["@claim:b", "@decision:d", "contains"],
+    ["@decision:d", "@claim:a", "contains"],
+    ["@claim:a", "@risk:r2", "contains"]
+  ],
+  "check": ["E_ORPHAN_NODE"],
+  "lint": ["W_SETEXT_DECLARATION", "W_SETEXT_DECLARATION"]
+}
+```
+
+A typed heading in a list item, other than the item's own declaration, is a declaration in that item, whatever its level. A thematic break in the item closes it like any lead, so the risk has no parent; a typed heading outside a list would stay open (S8 [scope-stack], *Thematic break*).
+
+```markdown
+- Notes.
+
+  # **Goal (H):** h.
+
+  ---
+
+  - **Risk (R):** r.
+```
+
+```json expected
+{
+  "nodes": {
+    "@goal:h": {"type": "Goal", "topic": "H", "line": 3},
+    "@risk:r": {"type": "Risk", "topic": "R", "line": 7}
+  },
+  "check": ["E_ORPHAN_NODE", "E_ORPHAN_NODE"]
+}
+```
+
+A heading in a blockquote outside a list closes what any heading of its level closes: here the claim's lead and the goal's `##` section, so the risk has no parent (S8 [scope-stack]).
+
+```markdown
+## **Goal (G):** g.
+
+**Claim (A):** a.
+
+> ## Notes
+
+- **Risk (R):** r.
+```
+
+```json expected
+{
+  "nodes": {
+    "@goal:g": {"type": "Goal", "topic": "G", "line": 1},
+    "@claim:a": {"type": "Claim", "topic": "A", "parent": "@goal:g", "line": 3},
+    "@risk:r": {"type": "Risk", "topic": "R", "line": 7}
+  },
+  "edges": [
+    ["@goal:g", "@claim:a", "supported_by"]
+  ],
   "check": ["E_ORPHAN_NODE"]
 }
 ```

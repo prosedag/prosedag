@@ -40,5 +40,6 @@ Before emitting Markdown:
 | `E_ORPHAN_EDGE` | Typed citation or `> [edge: ...]` has no enclosing node | Declare a node before it (beware untyped headings severing scope). |
 | `E_TARGET_NOT_FOUND` | Edge (or workspace ref) target matches no declared node | Run `prosedag <target> edges` / `refs --json` and fix the ID, alias, or `file.md#` qualifier. |
 | `W_EMPHASIS_HEADER` | Single-asterisk `*Type (Topic):*` instead of bold `**...**` | Change to double asterisks `**Type (Topic):**`. |
+| `W_SETEXT_DECLARATION` | `---` or `===` right under a declaration line makes it a heading | Put a blank line above `---` to end the lead, or remove the underline. |
 | `W_MALFORMED_CITATION` | Broken bracket, relation inside `[ref: ...]`, or unclosed citation | Use `[-> @id (rel)]` for edges and `[ref: @id]` (no relation, no `;`) for soft refs. |
 | `H_UNTYPED_ARROW` | Older-form `[-> @target]` with no relation | Rewrite to `[ref: @target]` (advisory hint; ignored by `--strict-lint`). |

@@ -392,6 +392,7 @@ Balanced nested parentheses are one topic: `**Decision (c (d)):**` declares `@de
 - The header checks (`W_SUSPECTED_TYPO`, `W_MISSING_COLON`, `W_MALFORMED_HEADER`) look only at a `Strong` span that is the first child of its block, as a declaration is (F1 [node-declaration]), and whose type is followed by a parenthesised group, directly or after a qualifier tag (`Type (…)`, `Type [Qualifier] (…)`). So `Note that **Decisoin (A):** x`, `**Claim:**` and `**Claim [@x] (A):**`, whose bracket is no qualifier, get none of them. `W_EMPHASIS_HEADER` likewise looks only at an emphasis span that is the first child of its block: `Prose with *Decision (auth):* mid-paragraph.` gets no warning.
 - Further codes: `W_UNSPACED_ARROW` (S6 [citation-grammar]), `W_MALFORMED_CITATION` (S6 [citation-grammar]: a list item of a citation that is not a target, which the parser drops; only in a bracket that holds at least one valid target, since a bracket with none is prose; an unclosed citation, an opener (an arrow, or `[ref:`) that no `]` closes with a valid target after it, which gives no edge and no ref; and a malformed reference citation, a `[ref:` bracket with a valid target and, anywhere in it, a relation or a `;`, which gives no ref and no edge), `W_UNQUOTED_PATH_WITH_SPACES` (S7 [edge-block-grammar]; on an `[edge:` line in a blockquote, where F6 [cross-boundary-edge] applies, it replaces `W_MALFORMED_EDGE`; outside a blockquote that line is `W_MALFORMED_EDGE` only), `W_MALFORMED_EDGE` (S7 [edge-block-grammar]: a line that gives no F6 [cross-boundary-edge] edge (a citation on it is still read: it gives its edges and its ref sites, a reference citation (F8 [ref-citation]) included). In a paragraph whose nearest enclosing container is a blockquote, that is an `[edge:` line that is not a valid F6 [cross-boundary-edge] edge, an `[edge:` line on a lazy continuation line, with fewer `>` than its blockquote depth, and, in a paragraph that holds a valid edge line, every non-blank line that is not itself a valid edge line and does not start with `[meta:`, since each line holds at most one edge. Elsewhere it is any `[edge:` line, including one in a heading inside a blockquote or in a list item inside a blockquote. An inert line (S7 [edge-block-grammar]: one that starts inside a code span, inline HTML or another inert construct opened on an earlier line), lazy or not, is never `W_MALFORMED_EDGE`), `W_MALFORMED_METADATA` and `W_DUPLICATE_METADATA_KEY` (S18 [metadata-grammar]), `W_UNKNOWN_METADATA_KEY` and `W_INVALID_METADATA_VALUE` (S19 [metadata-policy]), `W_UNKNOWN_QUALIFIER` (S12 [qualifier-policy]), `W_UNKNOWN_RELATION` (S11 [config-contract]: a typed citation or F6 [cross-boundary-edge] edge whose relation is neither in the config `relations` nor a `containment_defaults` relation). A lint input file that does not exist, or a path workspace discovery finds that is a dangling or looping link, yields `E_FILE_NOT_FOUND`.
 - Indentation guards (S20 [indentation-guards]): `W_CONTINUATION_HEADER` (a declaration-shaped or heading-shaped line that continues a paragraph, so it declares no node and opens no heading), `W_MISALIGNED_INDENT` (a block indented between the marker and the content of the list item above it, or past the marker of an empty item, so it is not in that item) and `W_INDENTED_CODE_HEADER` (a declaration, a heading, a typed citation, or an F6 [cross-boundary-edge] or F7 [metadata-line] line in an indented code block, which gives nothing). They report indentation that changes what CommonMark makes of a line; they change no graph.
+- `W_SETEXT_DECLARATION` (S8 [scope-stack], *Advisory (lint)*): a typed heading whose setext underline (a run of `-` or `=`) is under its declaration paragraph: the paragraph became a heading, and a `-` underline is no thematic break. It changes no graph.
 - Hints: `H_UNTYPED_ARROW` (S6 [citation-grammar], *Hint*: an arrow citation that has a target in a clause with no relation, and no dropped list item and no relation-only clause, such as an F4 [untyped-citation] citation or a compound block that mixes typed and untyped clauses; the message gives the replacement with an F8 [ref-citation] citation).
 - Lint's `W_` codes are warnings and MUST be non-blocking (exit code 0) unless the author supplies `--strict-lint`. An `E_` code lint reports (such as `E_FILE_NOT_FOUND`) is an error and exits 1 without it. An `H_` code is a hint, an advisory level below a warning: lint prints it on every run, as `file:line [H_CODE] hint: message`, counts hints apart from warnings in its summary, and MUST NOT count a hint against `--strict-lint`: a run whose only findings are hints exits 0, with or without the flag. A hint is never a `check` finding.
 
@@ -608,7 +609,11 @@ Tests a metadata block that shares a paragraph with an F6 edge line and repeats 
 
 ### 4.1 **S8 [`scope-stack`]** Architecture
 
-To infer structural hierarchy between non-nested CommonMark AST siblings, the walker uses a `ScopeStack`. To ensure the Explicit Supersession Rule (S9 [supersession]) works correctly, containment edges are not emitted eagerly on block entry. Instead, candidate edges are buffered and evaluated at document end, once every citation in the document is known. Leaving a paragraph or a heading closes no scope. Outside a list, a `SECTION_LEAD` frame outlives its paragraph until a later declaration or heading closes it, and a heading's scope runs until a later heading of its level or above (no more `#` marks) outside a list closes it (§4.2, *SECTION_LEAD Lifecycle*). Inside a list, a declaration in an item (the item's own, or a later paragraph or typed heading in it) closes no lead or heading opened outside the list, and a heading in a list item closes no heading's scope: heading levels carry no scope in a list (§4.2 list-item rule 2). An untyped heading in a list item hides every open lead and list item, and every typed heading declared in a list item, until that item closes (EC2 [nested-typed-citation]): of the frames open before the heading, only a typed heading outside any list still encloses what follows, and a declaration after the heading in that item encloses what follows it as usual. A lead declared in a list item closes at the next declaration in that item itself (a later paragraph or typed heading in it, not a declaration in a list nested in the item) or when the item closes. Closing a list or a list item closes every frame opened inside it (§4.2 list-item rules 1 and 3). A header in a blockquote paragraph declares a node (F1 [node-declaration]) with the parent a plain paragraph would have at that place: at top level the node of the enclosing typed heading, or none; in a list item the item's node. Nothing is committed before document end.
+To infer structural hierarchy between non-nested CommonMark AST siblings, the walker uses a `ScopeStack`. To ensure the Explicit Supersession Rule (S9 [supersession]) works correctly, containment edges are not emitted eagerly on block entry. Instead, candidate edges are buffered and evaluated at document end, once every citation in the document is known. Leaving a paragraph or a heading closes no scope. Outside a list, a `SECTION_LEAD` frame outlives its paragraph until a later declaration, heading or thematic break closes it, and a heading's scope runs until a later heading of its level or above (no more `#` marks) outside a list closes it (§4.2, *SECTION_LEAD Lifecycle*). Inside a list, a declaration in an item (the item's own, or a later paragraph or typed heading in it) closes no lead or heading opened outside the list, and a heading in a list item closes no heading's scope: heading levels carry no scope in a list (§4.2 list-item rule 2). An untyped heading in a list item hides every open lead and list item, and every typed heading declared in a list item, until that item closes (EC2 [nested-typed-citation]): of the frames open before the heading, only a typed heading outside any list still encloses what follows, and a declaration after the heading in that item encloses what follows it as usual. A lead declared in a list item closes at the next declaration in that item itself (a later paragraph or typed heading in it, not a declaration in a list nested in the item), at a thematic break in that item, or when the item closes. Closing a list or a list item closes every frame opened inside it (§4.2 list-item rules 1 and 3). A heading in a blockquote scopes like any other heading: outside a list it closes the leads and heading scopes that a heading of its level closes, and a typed one opens its own scope. A header in a blockquote paragraph declares a node (F1 [node-declaration]) with the parent a plain paragraph would have at that place: at top level the node of the enclosing typed heading, or none; in a list item the item's node. Nothing is committed before document end.
+
+**Thematic break.** A thematic break (CommonMark's thematic break: `---`, `***`, `___` and their spaced forms, such as `- - -`) closes leads and nothing else. Outside a list it closes every open lead, a thematic break in a blockquote included. In a list item it closes the leads declared in that item, the innermost list item that holds the break: not a lead declared outside the list, nor one declared in an enclosing item. It closes no heading's scope and no list item. A typed heading in a list item, other than the item's own declaration, has no heading scope: it is a declaration in that item (§4.2 list-item rule 2), so a thematic break in that item closes it like any lead. A later typed citation, F6 [cross-boundary-edge] line or F7 [metadata-line] line takes its source from the frames still open, as after an untyped heading (EC1 [root-level-citation]): with none open, a typed citation or an F6 line is an orphan edge and an F7 line sets nothing. A line CommonMark reads as a setext heading underline (a run of `-` or `=` right under a paragraph line in the same container) is no thematic break: it makes that paragraph a heading, which closes scopes as a heading does. Under an untyped paragraph, that heading is an untyped heading: it closes the lead, and outside a list also the scope of a typed heading of its level or below above it (a `---` makes a level-2 heading, so it closes an enclosing `##` section); under a declaration paragraph, it makes the declaration a typed heading (`h2` for `-`, `h1` for `=`), whose scope the underline does not close (*Advisory (lint)*, below). In a list item, a `---` that is not indented to the item's content is no underline of the item's paragraph: it ends the list, and is a thematic break outside it. Frontmatter is never read (S14 [immutable-syntax]), and a `---` in a code block or an HTML block is no thematic break.
+
+**Advisory (lint).** `W_SETEXT_DECLARATION`: a typed heading whose setext underline, a run of `-` or `=` of any length, is under its declaration paragraph (under its first line or a later one), wherever it stands (at top level, in a blockquote or in a list item). With no blank line between, a `---` under a declaration paragraph is no thematic break. It makes the declaration paragraph a typed `h2`, which closes what a heading closes (earlier leads, and outside a list the headings of its level and below), but not its own scope: outside a list, its scope runs to the next heading of level 2 or above and holds the lists and the declaration paragraphs after it; in a list item, the heading is a declaration in that item (§4.2 list-item rule 2), and the `---` does not close it. A `===` makes it a typed `h1`. Lint reports the warning at the underline's line, once per heading. The message quotes the underline without its whitespace and the `Strong` span with its terminal colon as written (as `W_CONTINUATION_HEADER` quotes it, S20 [indentation-guards] item 1), and names the declaration's line. For a `-` underline, whatever its length (a blank line above a `-` or `--` gives an empty list item or a paragraph, not a thematic break, so the advice names `---`): `W_SETEXT_DECLARATION: the '--' on this line underlines '**Claim (A):**' on line 1, so it makes that declaration a level-2 heading and is no thematic break. Put a blank line above it and write '---' to make it a thematic break, or remove it.` For a `=` underline: `W_SETEXT_DECLARATION: the '===' on this line underlines '**Claim (A):**' on line 1, so it makes that declaration a level-1 heading. Remove the '===', or write '# ' before the declaration if you mean a heading.` An untyped paragraph with such an underline draws nothing: it becomes an untyped heading, which ends the lead as a heading does. The warning changes no graph: the heading keeps its node and its scope. Like every `W_` code it is non-blocking (S5 [compiler-linter-split]).
 
 ```mermaid
 flowchart TD
@@ -641,6 +646,48 @@ Some explanation.
   "edges": [
     ["@claim:a", "@evidence:e", "supported_by"]
   ]
+}
+```
+
+A thematic break closes the lead, so the list after it is not the declaration's: the risk has no parent (S8 [scope-stack], *Thematic break*).
+
+```markdown
+**Claim (A):** a.
+
+---
+
+- **Risk (R):** r.
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:a": {"type": "Claim", "topic": "A", "line": 1},
+    "@risk:r": {"type": "Risk", "topic": "R", "line": 5}
+  },
+  "check": ["E_ORPHAN_NODE", "E_ORPHAN_NODE"]
+}
+```
+
+Tests `W_SETEXT_DECLARATION`: a `---` right under the declaration line is a setext underline, not a thematic break. The declaration is a typed level-2 heading, whose scope holds the list, so the risk is its child, and lint reports the underline (S8 [scope-stack], *Advisory (lint)*).
+
+```markdown
+**Claim (A):** a.
+---
+
+- **Risk (R):** r.
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:a": {"type": "Claim", "topic": "A", "line": 1},
+    "@risk:r": {"type": "Risk", "topic": "R", "parent": "@claim:a", "line": 4}
+  },
+  "edges": [
+    ["@claim:a", "@risk:r", "contains"]
+  ],
+  "lint": ["W_SETEXT_DECLARATION"]
 }
 ```
 
@@ -758,6 +805,10 @@ class ScopeStack:
     #      (EC2)
     #   3. End of document (on_document_end)
     #   4. If declared inside a list item: the end of that item or list
+    #   5. A thematic break (on_thematic_break): outside a list, any open
+    #      lead; in a list item, the leads declared in that item. It closes
+    #      no heading scope and no list item. A setext underline (`---` or
+    #      `===` right under a paragraph line) is no thematic break
     # Untyped explanatory paragraphs between a node declaration and its
     # supporting list do NOT break the parent-child relationship.
     # -----------------------------------------------------------------------
@@ -778,6 +829,14 @@ class ScopeStack:
                 # Buffer candidate; do NOT emit immediately
                 self.pending_candidates.append(
                     CandidateContainment(parent, node_id, default_rel, prov))
+
+    def on_thematic_break(self, list_depth: Optional[int] = None) -> None:
+        # list_depth: depth of the innermost list item that holds the break,
+        # None outside lists. Closes the leads declared at that place only:
+        # no heading frame, no list item, no lead of an enclosing item.
+        while (self.stack and self.stack[-1].scope_type == 'SECTION_LEAD'
+               and self.stack[-1].list_depth == list_depth):
+            self.stack.pop()
 
     def on_exit_list_item(self, depth: int) -> None:
         """Closes the item's frames. Its candidates wait for document end."""
@@ -854,7 +913,7 @@ The walker calls `on_document_end()` once, after processing the final AST token.
    - Candidate buffered: `@claim:b --(contains)--> @risk:c`.
    - Stack: `[ Frame(Goal), Frame(Claim B), Frame(Risk C, LIST_ITEM) ]`
 
-**Takeaway:** Sibling paragraphs under a heading share that heading as their structural parent. Each declared paragraph updates `SECTION_LEAD`, so subsequent lists attach structurally to the immediately preceding paragraph node. A `SECTION_LEAD` frame persists until explicitly replaced — untyped explanatory paragraphs between a node declaration and its supporting list do not break the parent-child relationship. A F6 [cross-boundary-edge] cross-boundary edge placed after an *untyped* heading (`# Appendix`) has no source node and is reported as `E_ORPHAN_EDGE` (EC1 [root-level-citation]): the untyped heading closes the `Goal` frame and every lead and item under it, and a citation's source is only ever the nearest enclosing node (EC2 [nested-typed-citation]), never the last node declared before it.
+**Takeaway:** Sibling paragraphs under a heading share that heading as their structural parent. Each declared paragraph updates `SECTION_LEAD`, so subsequent lists attach structurally to the immediately preceding paragraph node. A `SECTION_LEAD` frame persists until a later declaration paragraph, a heading or a thematic break closes it — untyped explanatory paragraphs between a node declaration and its supporting list do not break the parent-child relationship. A F6 [cross-boundary-edge] cross-boundary edge placed after an *untyped* heading (`# Appendix`) has no source node and is reported as `E_ORPHAN_EDGE` (EC1 [root-level-citation]): the untyped heading closes the `Goal` frame and every lead and item under it, and a citation's source is only ever the nearest enclosing node (EC2 [nested-typed-citation]), never the last node declared before it.
 
 ---
 
@@ -1564,6 +1623,7 @@ Every code the tool can emit, and every code it reserves. An `E_` code is an err
 | `W_CONTINUATION_HEADER` | emitted | S20 [`indentation-guards`] item 1: a declaration-shaped or heading-shaped line that continues a paragraph |
 | `W_MISALIGNED_INDENT` | emitted | S20 [`indentation-guards`] item 2: a block indented between the marker and the content of the list item above it, or past the marker of an empty item |
 | `W_INDENTED_CODE_HEADER` | emitted | S20 [`indentation-guards`] item 3: a declaration, a heading, a typed citation, or an F6 or F7 line in an indented code block; FR6 [`code-fence-isolation`] rule 1 |
+| `W_SETEXT_DECLARATION` | emitted | S8 [`scope-stack`] *Advisory (lint)*: a typed heading whose setext underline (a run of `-` or `=`) is under its declaration paragraph (the paragraph became a heading; a `-` underline is no thematic break) |
 | `H_UNTYPED_ARROW` | emitted | S6 [`citation-grammar`], *Hint*: an arrow citation that has a target in a clause with no relation, and no dropped list item and no relation-only clause (lint hint; never counts against `--strict-lint`) |
 
 ---
@@ -1574,7 +1634,7 @@ Every code the tool can emit, and every code it reserves. An `E_` code is an err
 
 - An **untyped citation** `[-> @target]` at root level is added to the document citation index without error, with no source node. So is a **reference citation** `[ref: @target]` (F8 [ref-citation]), also one written in an untyped top-level heading.
 - A **typed citation** `[-> @target (rel)]` without an enclosing typed node is reported by `check` as `E_ORPHAN_EDGE: Typed edge 'rel' has no source node` (exit code 1). This includes a typed citation written in an untyped top-level heading.
-- A **F6 [cross-boundary-edge] cross-boundary block** `> [edge: rel] -> target` appearing before any node declaration, or immediately following an untyped heading where scope was severed (see S8 [scope-stack]), (where `ScopeStack.current_source_node()` returns `None`) is reported by `check` as `E_ORPHAN_EDGE: Cross-boundary edge 'rel' has no source node` (exit code 1).
+- A **F6 [cross-boundary-edge] cross-boundary block** `> [edge: rel] -> target` appearing before any node declaration, or immediately following an untyped heading where scope was severed (see S8 [scope-stack]), or after a thematic break with no enclosing node (S8 [scope-stack], *Thematic break*), (where `ScopeStack.current_source_node()` returns `None`) is reported by `check` as `E_ORPHAN_EDGE: Cross-boundary edge 'rel' has no source node` (exit code 1).
 - An orphan edge is a `check` failure, not a compilation halt: other commands still run, and the edge is reported under `E_ORPHAN_EDGE`, not as a dangling edge. It stays in the edge set with no source node and counts as an edge of its target (S15 [data-model]); a typed orphan citation also records a ref site with no source. Where a source must be printed, the CLI writes `<file>:root` (S16 [path-provenance]).
 
 An untyped citation at root level is added to the citation index without error, with no source node (`null` in `refs`), and gives no edge (EC1 [root-level-citation], first bullet). Lint hints toward `[ref: @claim:a]` (S6 [citation-grammar], *Hint*).
@@ -2104,5 +2164,6 @@ This appendix is not normative. It maps each decision that changed the text abov
 | `slug-lowercase-mapping` | 2026-12-22 | S1 [canonical-id] step 2 (the lowercase mapping is Unicode's full one, whatever the locale) |
 | `cn-guard-fixes` | 2026-12-22 | §4.6 S20 [indentation-guards] (*Columns and indentation*: a line of only `>` markers is blank only when each `>` continues a blockquote open on the line before, and a `>` that opens a blockquote starts a block; item 2: such a line starts a block, and the empty item's advice adds the indentation C when the block is indented less than C); the examples `indentation-guards-51` to `-56` (new) |
 | `cn-empty-advice` | 2026-12-22 | §4.6 S20 [indentation-guards] item 2 (the message for an empty item: removing the blank lines alone puts the block in the item only for C ≤ X < C+4; at C+4 or more it adds the indentation C too, as the line would otherwise be an indented code block in the item; a quoted example) |
+| `cn-lead-reach` | 2026-12-22 | S8 [scope-stack] (a lead closes at a thematic break too; *Thematic break*: outside a list it closes every open lead, a break in a blockquote included, in a list item the leads declared in that item, and no heading scope or list item, a later citation, F6 or F7 line takes its source from the frames still open, a typed heading in a list item other than the item's own declaration closes like a lead, a setext underline and frontmatter are no thematic break; a heading in a blockquote outside a list closes leads and heading scopes like any heading; *Advisory (lint)*, `W_SETEXT_DECLARATION`); §4.2 *SECTION_LEAD Lifecycle* item 5 and the sketch's `on_thematic_break`; §4.3 takeaway; EC1 [root-level-citation] (an F6 block after a thematic break with no enclosing node); S5 [compiler-linter-split] and §7.1 (`W_SETEXT_DECLARATION`); the examples `scope-stack-2`, `scope-stack-3`, `scope-stack-25` to `-42` and `root-level-citation-11` (new; the examples of `docs/conformance/scope-stack.md` are numbered from `scope-stack-4`) |
 
 The pass-1 fixes H14e (§4.3 step 3, the relation is resolved after the pop) and H14f (§4.2, candidates are committed only at document end) changed the illustrative code and walkthrough.

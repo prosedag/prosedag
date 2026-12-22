@@ -35,6 +35,9 @@ Implements advisory validation rules:
   item), W_INDENTED_CODE_HEADER (a line of an indented code block that is
   declaration-, heading-, citation-, edge- or metadata-shaped; the one read of code
   for its content, FR6 [code-fence-isolation] rule 1; fenced code is never read)
+- S8 [scope-stack]: W_SETEXT_DECLARATION (a typed heading whose setext underline, a run
+  of '-' or '=', is under its declaration paragraph: the paragraph became a heading, and a
+  '-' underline is no thematic break)
 """
 
 from __future__ import annotations
@@ -822,6 +825,10 @@ def lint_text(
             )
         )
         warnings.extend(_header_warnings(tok, types, qualifiers, line, file_path))
+        # An inline's opener: a heading_open or a paragraph_open (whose markup is empty).
+        warnings.extend(
+            _setext_declaration_warnings(tokens[tok_idx - 1], tok, types, src_lines, file_path)
+        )
 
     warnings = _merged_by_line(
         warnings, _indentation_guard_warnings(tokens, src_lines, md_env, types, file_path)
@@ -1084,6 +1091,47 @@ def _value_fits(value: str, spec: dict[str, Any]) -> bool:
     except ValueError:
         return False
     return True
+
+
+def _setext_declaration_warnings(
+    opener: Token, tok: Token, types: set[str], src_lines: list[str], file_path: str
+) -> list[LintWarning]:
+    """W_SETEXT_DECLARATION for a typed heading with a setext underline (S8 [scope-stack],
+    *Advisory (lint)*), at the underline's line.
+
+    opener is the token before the inline tok: a heading_open or a paragraph_open. An
+    ATX heading's markup is its '#' run, a setext heading's the underline's character,
+    a paragraph's empty.
+    """
+    if opener.markup not in ("-", "="):
+        return []
+    children = tok.children or []
+    if extract_node_declaration(children, types) is None:
+        return []
+    first = next(k for k, c in enumerate(children) if c.type != "text" or c.content.strip())
+    _, has_colon = _span_payload(children, first)
+    span = _written_span(children, first, has_colon, tok.content)
+    # The heading's lines, from 0: its last one, under_line - 1, is the underline.
+    first_line, under_line = opener.map or (0, 0)
+    # The underline line holds only the run, whitespace and blockquote markers.
+    underline = src_lines[under_line - 1].strip(" \t>")
+    head = (
+        f"the '{underline}' on this line underlines '{span}' on line {first_line + 1}, "
+        "so it makes that declaration a "
+    )
+    if opener.markup == "-":
+        message = (
+            f"{head}level-2 heading and is no thematic break. Put a blank line above it and "
+            "write '---' to make it a thematic break, or remove it."
+        )
+    else:
+        message = (
+            f"{head}level-1 heading. Remove the '{underline}', or write '# ' before the "
+            "declaration if you mean a heading."
+        )
+    return [
+        LintWarning(code="W_SETEXT_DECLARATION", message=message, line=under_line, file=file_path)
+    ]
 
 
 def _header_warnings(
