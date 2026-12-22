@@ -5,9 +5,10 @@ purpose: structural test and parser reference — semantics are placeholder
 
 # Sample Argument
 
-Minimal document showing node declarations (F1/F2), containment (F3), typed citations
-(F5) and references (F8). Sections 1 and 2 form the reasoning base, section 3
-synthesises it, and section 4 holds the open questions.
+Minimal document showing F1 [node-declaration], F2 [qualified-declaration],
+F3 [containment-edge], F5 [typed-citation] and F8 [ref-citation]. Sections 1 and 2
+form the reasoning base, section 3 synthesises it, and section 4 holds the open
+questions.
 
 ## §1 — Foundation
 

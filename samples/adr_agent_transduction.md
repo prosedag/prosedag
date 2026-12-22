@@ -32,7 +32,7 @@ arbitrary technical prose into compilable ProseDAG Markdown.
   boundaries at character offsets 32/64, causing citation target ID mismatches.
 
 * **Risk (ScopeStack Desync):** LLMs unaware of CommonMark AST scoping rules attach
-  list nodes to outer headings or emit orphaned F6 cross-boundary edges.
+  list nodes to outer headings or emit orphaned F6 [cross-boundary-edge] blocks.
 
 * **Decision (Four-Pass XML Scaffolding):** Enforce multi-stage chain-of-thought
   generation requiring Pass 1 (Entities), Pass 2 (Symbols), Pass 3 (Edges) before
@@ -45,7 +45,7 @@ arbitrary technical prose into compilable ProseDAG Markdown.
 
   * **Mitigation (ScopeStack Injection):** Inject four explicit scoping axioms into
     prompt context: untyped heading severing, paragraph lead persistence, loose list
-    encapsulation, F6 cross-boundary-edge error boundary.
+    encapsulation, F6 [cross-boundary-edge] error boundary.
     [-> @risk:scopestack-desync (mitigates)]
 
   * **Mitigation (Downstream Invalidation Heuristic):** Operationalize sparsity by

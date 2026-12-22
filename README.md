@@ -48,7 +48,9 @@ prosedag samples/argument.md check
 # qualifiers, or, under --strict-metadata, unknown metadata keys and
 # invalid metadata values — drop directly into CI
 
-prosedag docs/ check                # workspace: audits all .md files in directory
+# workspace: audits all .md files in a directory
+prosedag samples/workspace/ --config samples/workspace/graph_config.json check
+
 prosedag samples/argument.md chain          # longest reasoning path
 prosedag samples/argument.md edges          # all typed directed edges
 prosedag samples/argument.md check --json   # machine-readable output

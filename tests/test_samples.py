@@ -6,6 +6,7 @@ import re
 import shlex
 import subprocess
 import sys
+from collections import Counter
 from collections.abc import Callable, Iterator
 from itertools import takewhile
 from pathlib import Path
@@ -224,7 +225,21 @@ def _quoted_cli_outputs() -> Iterator[tuple[str, list[str], list[str]]]:
                     line[2:] for line in takewhile(lambda s: s.startswith("# "), lines[i + 1 :])
                 ]
                 if quoted:
-                    yield f"{doc.relative_to(ROOT)}: {command}", shlex.split(command)[1:], quoted
+                    yield f"{doc.relative_to(ROOT).as_posix()}: {command}", shlex.split(command)[1:], quoted
+
+
+def test_quoted_cli_outputs_are_found() -> None:
+    """Pins which docs quote output and how often, so that a quote the scan no longer
+    sees (removed, moved away from its command, another fence language) fails here."""
+    assert Counter(label.split(": ")[0] for label, _, _ in _quoted_cli_outputs()) == {
+        "README.md": 1,
+        "samples/adr_agent_transduction.md": 1,
+        "samples/db_migration.md": 2,
+        "samples/postmortem.md": 3,
+        "samples/recipe.md": 2,
+        "samples/safety_case.md": 2,
+        "samples/workspace/billing_service.md": 1,
+    }
 
 
 @pytest.mark.parametrize("run", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
