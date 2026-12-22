@@ -58,7 +58,8 @@ COMMANDS: list[dict[str, Any]] = [
         "output": {
             "default": (
                 "=== Audit (N nodes, N edges) ===  (or 'Workspace Audit (N files, ...)')\\n"
-                "Cycles: [PASS/FAIL]\\n"
+                "Cycles: [PASS] 0; for one E_CYCLE finding, [FAIL] <cycle edges>; for "
+                "several, [FAIL] N, then one 'a -> b -> a' line each\\n"
                 "Flow cycles: [INFO] N, then one 'a -> b -> a' line each (only when the "
                 "flow subgraph has a cycle; information, never a failure)\\n"
                 "Orphans: [PASS/FAIL] + IDs\\n"
@@ -155,7 +156,7 @@ COMMANDS: list[dict[str, Any]] = [
                             "compiled file matches the qualifier), E_UNKNOWN_QUALIFIER "
                             "(unknown_qualifiers), E_UNKNOWN_METADATA_KEY "
                             "(unknown_metadata_keys), E_INVALID_METADATA_VALUE "
-                            "(invalid_metadata_values). Order: the cycle, isolated nodes "
+                            "(invalid_metadata_values). Order: the cycles, isolated nodes "
                             "sorted by ID, then orphan_edges, dangling_edges, "
                             "dangling_refs, ambiguous_targets, provenance_mismatches, "
                             "unknown_qualifiers, unknown_metadata_keys, "
@@ -183,8 +184,9 @@ COMMANDS: list[dict[str, Any]] = [
         "flags": {},
         "output": {
             "default": (
-                "'DAG: yes (0 cycles)' or 'DAG: NO — <cycle edges>' (the cycle "
-                "check shows: the first E_CYCLE finding's); then, when there are flow "
+                "'DAG: yes (0 cycles)', or the same cycles as check, one per E_CYCLE "
+                "finding: for one, 'DAG: NO — <cycle edges>'; for several, 'DAG: NO — <n> "
+                "cycles', then one 'a -> b -> a' line each; then, when there are flow "
                 "cycles, 'Flow cycles (allowed): <n>' and one 'a -> b -> a' line each"
             ),
         },

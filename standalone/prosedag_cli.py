@@ -4675,7 +4675,8 @@ COMMANDS: list[dict[str, Any]] = [
         "output": {
             "default": (
                 "=== Audit (N nodes, N edges) ===  (or 'Workspace Audit (N files, ...)')\\n"
-                "Cycles: [PASS/FAIL]\\n"
+                "Cycles: [PASS] 0; for one E_CYCLE finding, [FAIL] <cycle edges>; for "
+                "several, [FAIL] N, then one 'a -> b -> a' line each\\n"
                 "Flow cycles: [INFO] N, then one 'a -> b -> a' line each (only when the "
                 "flow subgraph has a cycle; information, never a failure)\\n"
                 "Orphans: [PASS/FAIL] + IDs\\n"
@@ -4772,7 +4773,7 @@ COMMANDS: list[dict[str, Any]] = [
                             "compiled file matches the qualifier), E_UNKNOWN_QUALIFIER "
                             "(unknown_qualifiers), E_UNKNOWN_METADATA_KEY "
                             "(unknown_metadata_keys), E_INVALID_METADATA_VALUE "
-                            "(invalid_metadata_values). Order: the cycle, isolated nodes "
+                            "(invalid_metadata_values). Order: the cycles, isolated nodes "
                             "sorted by ID, then orphan_edges, dangling_edges, "
                             "dangling_refs, ambiguous_targets, provenance_mismatches, "
                             "unknown_qualifiers, unknown_metadata_keys, "
@@ -4800,8 +4801,9 @@ COMMANDS: list[dict[str, Any]] = [
         "flags": {},
         "output": {
             "default": (
-                "'DAG: yes (0 cycles)' or 'DAG: NO — <cycle edges>' (the cycle "
-                "check shows: the first E_CYCLE finding's); then, when there are flow "
+                "'DAG: yes (0 cycles)', or the same cycles as check, one per E_CYCLE "
+                "finding: for one, 'DAG: NO — <cycle edges>'; for several, 'DAG: NO — <n> "
+                "cycles', then one 'a -> b -> a' line each; then, when there are flow "
                 "cycles, 'Flow cycles (allowed): <n>' and one 'a -> b -> a' line each"
             ),
         },
@@ -5825,9 +5827,20 @@ def _print_check_json(
         )
     )
 
+def _print_cycles_verdict(cycles: list[list[tuple[str, str]]]) -> None:
+    """check's 'Cycles:' line; several causal cycles follow it, one line each."""
+    if not cycles:
+        print("Cycles:        [PASS] 0")
+    elif len(cycles) == 1:
+        print(f"Cycles:        [FAIL] {cycles[0]}")
+    else:
+        print(f"Cycles:        [FAIL] {len(cycles)}")
+        for witness in cycles:
+            print(f"  {_witness_text(witness)}")
+
 def _print_check_text(
     ws: _Workspace,
-    cycle: list[tuple[str, str]] | None,
+    cycles: list[list[tuple[str, str]]],
     orphans: list[str],
     unknown_qualifiers: list[Any],
     flow_cycles: list[list[tuple[str, str]]],
@@ -5837,7 +5850,7 @@ def _print_check_text(
     result, n_files = ws.result, len(ws.files)
     label = f"Workspace Audit ({n_files} files, " if n_files > 1 else "Audit ("
     print(f"=== {label}{len(ws.ir.nodes)} nodes, {len(ws.dag.edges)} edges) ===")
-    print(f"Cycles:        {'[PASS] 0' if cycle is None else f'[FAIL] {cycle}'}")
+    _print_cycles_verdict(cycles)
     if flow_cycles:
         print(f"Flow cycles:   [INFO] {len(flow_cycles)}")
         for witness in flow_cycles:
@@ -5905,9 +5918,7 @@ def _print_check_text(
             print(f"  {_one_line(w.file)}:{w.line} {_one_line(w.message)}")
 
 def _cmd_check(args: argparse.Namespace, ws: _Workspace) -> int:
-    # The 'cycles' key and the text show the first E_CYCLE finding's cycle.
     cycles = ws.dag.cyclic_components()
-    cycle = cycles[0] if cycles else None
     flow_cycles = ws.dag.flow_cycles()  # information only: never sets the exit code
     orphans = ws.dag.orphans()
     unknown_qualifiers = _unknown_qualifiers(args, ws)
@@ -5915,7 +5926,7 @@ def _cmd_check(args: argparse.Namespace, ws: _Workspace) -> int:
     result = ws.result
 
     failed = (
-        cycle is not None
+        bool(cycles)
         or bool(orphans)
         or bool(result.dangling_edges)
         or bool(result.orphan_edges)
@@ -5933,7 +5944,7 @@ def _cmd_check(args: argparse.Namespace, ws: _Workspace) -> int:
         )
     else:
         _print_check_text(
-            ws, cycle, orphans, unknown_qualifiers, flow_cycles, unknown_keys, invalid_values
+            ws, cycles, orphans, unknown_qualifiers, flow_cycles, unknown_keys, invalid_values
         )
     if not ws.ir.nodes:
         # An empty graph passes every category; say so, without failing.
@@ -5946,13 +5957,17 @@ def _cmd_check(args: argparse.Namespace, ws: _Workspace) -> int:
     return 1 if failed else 0
 
 def _cmd_cycles(args: argparse.Namespace, ws: _Workspace) -> int:
-    # Shows the same cycle as check: the first E_CYCLE finding's (_cmd_check).
+    # Shows the same cycles as check: one per E_CYCLE finding (_cmd_check).
     # The exit code follows the causal subgraph; flow cycles are listed, allowed.
     cycles = ws.dag.cyclic_components()
-    if cycles:
+    if not cycles:
+        print("DAG: yes (0 cycles)")
+    elif len(cycles) == 1:
         print(f"DAG: NO — {cycles[0]}")
     else:
-        print("DAG: yes (0 cycles)")
+        print(f"DAG: NO — {len(cycles)} cycles")
+        for witness in cycles:
+            print(f"  {_witness_text(witness)}")
     flow_cycles = ws.dag.flow_cycles()
     if flow_cycles:
         print(f"Flow cycles (allowed): {len(flow_cycles)}")

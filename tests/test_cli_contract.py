@@ -1330,7 +1330,7 @@ _DFS_FINDS_OTHER_CYCLE = {
 def test_cycles_command_prints_check_cycle(
     run: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
 ) -> None:
-    """Regression (P4-8, cycle-findings): `cycles` prints the first E_CYCLE finding's cycle."""
+    """Regression (P4-8, cycle-findings): `cycles` prints the cycles of the E_CYCLE findings."""
     paths = [INVALID_GRAPH]
     for name, text in _DFS_FINDS_OTHER_CYCLE.items():
         paths.append(tmp_path / f"{name}.md")
@@ -1338,10 +1338,20 @@ def test_cycles_command_prints_check_cycle(
     for path in paths:
         report = json.loads(run(str(path), "check", "--json").stdout)
         assert report["cycles"], path
+        cycles = [f["cycle"] for f in report["findings"] if f["code"] == "E_CYCLE"]
+        assert report["cycles"] == cycles[0], path
         proc = run(str(path), "cycles")
         assert proc.returncode == 1
-        expected = str([tuple(pair) for pair in report["cycles"]])
-        assert proc.stdout == f"DAG: NO — {expected}\n", path
+        witnesses = [
+            f["message"].removeprefix("Cycle: ")
+            for f in report["findings"]
+            if f["code"] == "E_CYCLE"
+        ]
+        if len(witnesses) == 1:
+            expected = f"{[tuple(pair) for pair in report['cycles']]}\n"
+        else:
+            expected = "".join([f"{len(witnesses)} cycles\n", *(f"  {w}\n" for w in witnesses)])
+        assert proc.stdout == f"DAG: NO — {expected}", path
     proc = run(str(DEMO), "cycles")
     assert (proc.returncode, proc.stdout) == (0, "DAG: yes (0 cycles)\n")
 
@@ -3734,6 +3744,87 @@ def _run_main(
     except SystemExit as e:
         code = e.code if isinstance(e.code, int) else 1
     return code, capsys.readouterr().out
+
+
+_AB = "[('@claim:a', '@claim:b'), ('@claim:b', '@claim:a')]"
+_FLOW_LINES = "  @decision:c -> @decision:d -> @decision:c\n"
+_TWO_LINES = "  @claim:a -> @claim:b -> @claim:a\n  @claim:e -> @claim:f -> @claim:e\n"
+_SECOND_LOOP = (
+    "**Claim (E):** e [-> @claim:f (supports)].\n\n"
+    "**Claim (F):** f [-> @claim:e (supports)].\n"
+)
+
+
+@pytest.mark.parametrize("run", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
+@pytest.mark.parametrize(
+    "files, check_lines, cycles_lines",
+    [
+        pytest.param(
+            {"a.md": _CAUSAL_LOOP + "\n" + _FLOW_LOOP},
+            f"[FAIL] {_AB}\n",
+            f"{_AB}\n",
+            id="one-component",
+        ),
+        pytest.param(
+            {"a.md": _SECOND_LOOP + "\n" + _CAUSAL_LOOP + "\n" + _FLOW_LOOP},
+            f"[FAIL] 2\n{_TWO_LINES}",
+            f"2 cycles\n{_TWO_LINES}",
+            id="two-in-one-file",
+        ),
+        pytest.param(
+            {
+                "a.md": "**Claim (A):** a [-> @claim:b (supports)].\n",
+                "b.md": "**Claim (B):** b [-> @claim:a (supports)].\n\n" + _FLOW_LOOP,
+                "c.md": _SECOND_LOOP,
+            },
+            f"[FAIL] 2\n{_TWO_LINES}",
+            f"2 cycles\n{_TWO_LINES}",
+            id="workspace",
+        ),
+    ],
+)
+def test_text_output_lists_every_causal_cycle(
+    run: Callable[..., subprocess.CompletedProcess[str]],
+    tmp_path: Path,
+    files: dict[str, str],
+    check_lines: str,
+    cycles_lines: str,
+) -> None:
+    """`check` and `cycles` text show one cycle per cyclic component, flow cycles after."""
+    ws, cfg = _rc_workspace(tmp_path, files)
+    check = run(str(ws), "--config", cfg, "check")
+    assert check.returncode == 1
+    assert f"Cycles:        {check_lines}Flow cycles:   [INFO] 1\n{_FLOW_LINES}" in check.stdout
+    cycles = run(str(ws), "--config", cfg, "cycles")
+    assert (cycles.returncode, cycles.stdout) == (
+        1,
+        f"DAG: NO — {cycles_lines}Flow cycles (allowed): 1\n{_FLOW_LINES}",
+    )
+
+
+_CYCLE_BREAK_PARSER = """\
+from prosedag.ir import GraphIR
+
+
+def parse(doc_path, config=None):
+    pairs = [("a\\nA", "b"), ("c\\nC", "d")]
+    edges = [(u, v, "supports") for a, b in pairs for u, v in ((a, b), (b, a))]
+    return GraphIR({u for u, _, _ in edges}, edges)
+"""
+
+
+@pytest.mark.parametrize("run", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
+def test_each_of_several_cycles_stays_on_one_line(
+    run: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
+) -> None:
+    (tmp_path / "cyclebreak.py").write_text(_CYCLE_BREAK_PARSER, encoding="utf-8")
+    (tmp_path / "one.md").write_text("one\n", encoding="utf-8")
+    env = {"PYTHONPATH": os.pathsep.join([str(tmp_path), str(ROOT)])}
+    lines = "  a&#10;A -> b -> a&#10;A\n  c&#10;C -> d -> c&#10;C\n"
+    check = run("--parser", "cyclebreak", "one.md", "check", cwd=tmp_path, env=env)
+    assert f"\nCycles:        [FAIL] 2\n{lines}Orphans: " in check.stdout, check.stdout
+    cycles = run("--parser", "cyclebreak", "one.md", "cycles", cwd=tmp_path, env=env)
+    assert cycles.stdout == f"DAG: NO — 2 cycles\n{lines}"
 
 
 def test_check_reports_a_flow_cycle_without_failing(

@@ -42,6 +42,11 @@ _TYPO_DOC = "# Doc\n\n**Rial (x):** typo.\n"
 
 _CYCLE_3 = ROOT / "tests" / "graph" / "05_cycle_3_node.md"
 
+_TWO_CYCLES_DOC = "# Doc\n\n" + "".join(
+    f"**Claim ({a}):** x. [-> @claim:{b} (supports)]\n\n"
+    for a, b in (("D", "c"), ("C", "d"), ("B", "a"), ("A", "b"))
+)
+
 
 _SEED_CASES = {
     "argument-chain": (DEMO, ["chain"]),
@@ -52,7 +57,9 @@ _SEED_CASES = {
     "workspace-refs-json": (WORKSPACE_DIR, ["refs", "--json"]),
     "argument-export-json": (DEMO, ["export", "--format", "json"]),
     "argument-export-mermaid": (DEMO, ["export"]),
-    "typo-lint": (None, ["lint"]),
+    "typo-lint": (_TYPO_DOC, ["lint"]),
+    "two-cycles-check": (_TWO_CYCLES_DOC, ["check"]),
+    "two-cycles-cycles": (_TWO_CYCLES_DOC, ["cycles"]),
 }
 
 
@@ -64,9 +71,9 @@ def test_output_is_seed_independent(
     """P8, P2-34: every command, in both runners (standalone/prosedag_cli.py too), gives
     the same output under every PYTHONHASHSEED."""
     doc, args = _SEED_CASES[case]
-    if doc is None:
-        doc = tmp_path / "t.md"
-        doc.write_text(_TYPO_DOC, encoding="utf-8")
+    if isinstance(doc, str):
+        text, doc = doc, tmp_path / "t.md"
+        doc.write_text(text, encoding="utf-8")
     outputs = set()
     for seed in ("1", "2", "3"):
         result = runner(str(doc), *args, env={"PYTHONHASHSEED": seed})
