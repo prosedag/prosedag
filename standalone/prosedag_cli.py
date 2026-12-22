@@ -3170,12 +3170,16 @@ def _lazy_line_message(
 
 def _item_prefix(tok: Token, src_lines: list[str]) -> str:
     """What a line of a paragraph in a blockquote in a list item starts with: the first
-    line's blockquote markers and indentation, a list marker as spaces. A '>' takes one
-    space after it, so one right before a list marker gets that space too."""
+    line's blockquote markers and indentation, a list marker as spaces."""
     first = src_lines[tok.map[0] if tok.map else 0].rstrip()
     before = first.removesuffix(tok.content.split("\n")[0].strip())
+    return _as_indentation(before).rstrip() + " "
+
+def _as_indentation(before: str) -> str:
+    """The start of a source line with its list markers as spaces. A '>' takes one
+    space after it, so one right before a list marker gets that space too."""
     spaced = re.sub(r">(?=[^>\s])", "> ", before)
-    return re.sub(r"[^>\s]", " ", spaced).rstrip() + " "
+    return re.sub(r"[^>\s]", " ", spaced)
 
 def _edge_line_own_warnings(s: str, line_no: int, file_path: str) -> list[LintWarning]:
     """The warnings for an `[edge:` line with all its '>' (S7 [edge-block-grammar])."""
@@ -3204,7 +3208,55 @@ def _edge_line_own_warnings(s: str, line_no: int, file_path: str) -> list[LintWa
         return [_malformed_edge_warning(s, line_no, file_path)]
     return []
 
-def _unquoted_edge_warnings(tok: Token, inert: set[int], file_path: str) -> list[LintWarning]:
+def _quoting_advice(
+    tok: Token, n: int, form: str, heading: str, in_list_item: bool, src_lines: list[str]
+) -> str:
+    """How to write line n of a paragraph or heading that is not in a blockquote paragraph.
+    heading is the heading's markup ('##', '=' or '-'), empty for a paragraph.
+
+    In a list item a '>' at the margin starts a blockquote outside the item, so the
+    quoted line starts with what stands before the first line's text: the
+    indentation, with a list marker as spaces on a later line, and no '#' of a
+    heading. It adds a '>', except for a heading that is in a blockquote already.
+    Tabs are given as the columns they stand for.
+
+    A heading then becomes a paragraph, so what is under it can join it: the
+    underline of a setext heading has to go, and the line after a '#' heading
+    needs a blank line before it.
+    """
+    if not (in_list_item and tok.map):
+        return f"Write it as '> {form}'."
+    first = src_lines[tok.map[0]]
+    before = first[: first.rfind(tok.content.split("\n")[0].strip())].expandtabs(4)
+    if heading.startswith("#"):
+        before = before.rstrip().removesuffix(heading)
+    # At most one space after the '>': the content of a list item in a blockquote has
+    # more, so this is a heading in a blockquote.
+    quoted = re.search(r">[ ]?$", before) is not None
+    if n:
+        before = _as_indentation(before)
+    start = before.rstrip() + " " if quoted else before + "> "
+    advice = f"In the list item, write it as '{start}{form}'"
+    end = tok.map[1]
+    below = src_lines[end] if end < len(src_lines) else ""
+    keeps = " that keeps its '>'" if below.lstrip().startswith(">") else ""
+    blank = f"a blank line{keeps}"
+    if heading.startswith("#"):
+        if below.strip(" \t>"):
+            advice += f", and put {blank} after it"
+    elif heading == "=" or (heading and keeps):
+        # A '-' underline outside a blockquote becomes a thematic break, which is harmless.
+        advice += f", and replace the '{heading * 3}' underline with {blank}"
+    return advice + "."
+
+def _unquoted_edge_warnings(
+    tok: Token,
+    inert: set[int],
+    heading: str,
+    in_list_item: bool,
+    src_lines: list[str],
+    file_path: str,
+) -> list[LintWarning]:
     """W_MALFORMED_EDGE for each `[edge:` line outside a blockquote paragraph.
 
     F6 [cross-boundary-edge] exists only in a paragraph directly inside a blockquote,
@@ -3218,8 +3270,10 @@ def _unquoted_edge_warnings(tok: Token, inert: set[int], file_path: str) -> list
             code="W_MALFORMED_EDGE",
             message=(
                 f"'{s}' is not in a blockquote paragraph, so it gives no F6 "
-                "[cross-boundary-edge] edge. Write it as "
-                "'> [edge: <rel>] -> @target'."
+                "[cross-boundary-edge] edge. "
+                + _quoting_advice(
+                    tok, n, "[edge: <rel>] -> @target", heading, in_list_item, src_lines
+                )
             ),
             line=first + n,
             file=file_path,
@@ -3703,6 +3757,7 @@ def lint_text(
             _inline_citation_warnings(
                 tok,
                 tok_idx in edge_inlines,
+                tokens[tok_idx - 1].markup,
                 open_items > 0,
                 src_lines,
                 md_env,
@@ -3738,6 +3793,7 @@ def lint_text(
 def _inline_citation_warnings(
     tok: Token,
     in_edge_block: bool,
+    heading: str,
     in_list_item: bool,
     src_lines: list[str],
     md_env: dict,
@@ -3751,8 +3807,9 @@ def _inline_citation_warnings(
     """One inline's edge-line or unquoted-edge, metadata, relation, malformed-citation
     and unspaced-arrow warnings, in that order (lint_text).
 
-    in_edge_block: whether the inline is one of edge_block_inlines; in_list_item:
-    whether a list item holds it. A valid F7
+    in_edge_block: whether the inline is one of edge_block_inlines; heading: its
+    heading's markup, empty for a paragraph; in_list_item: whether a list item holds
+    it. A valid F7
     [metadata-line] line gets no citation warning: its value is text (S18
     [metadata-grammar] item 3).
     """
@@ -3788,8 +3845,12 @@ def _inline_citation_warnings(
             )
         )
     else:
-        warnings.extend(_unquoted_edge_warnings(tok, inert, file_path))
-        warnings.extend(_unquoted_meta_warnings(tok, inert, file_path))
+        warnings.extend(
+            _unquoted_edge_warnings(tok, inert, heading, in_list_item, src_lines, file_path)
+        )
+        warnings.extend(
+            _unquoted_meta_warnings(tok, inert, heading, in_list_item, src_lines, file_path)
+        )
 
     # S11 [config-contract]: relations outside the configured vocabulary. F6
     # [cross-boundary-edge] lines count only in a blockquote paragraph, each with as
@@ -3921,7 +3982,14 @@ def _metadata_warnings(
             warnings.append(_malformed_metadata_warning(note, line_no, file_path))
     return warnings
 
-def _unquoted_meta_warnings(tok: Token, inert: set[int], file_path: str) -> list[LintWarning]:
+def _unquoted_meta_warnings(
+    tok: Token,
+    inert: set[int],
+    heading: str,
+    in_list_item: bool,
+    src_lines: list[str],
+    file_path: str,
+) -> list[LintWarning]:
     """W_MALFORMED_METADATA for each `[meta:` line outside a blockquote paragraph.
 
     F7 [metadata-line] stands where F6 does (S18 [metadata-grammar] item 1), so a
@@ -3932,7 +4000,9 @@ def _unquoted_meta_warnings(tok: Token, inert: set[int], file_path: str) -> list
     return [
         _malformed_metadata_warning(
             f"'{s}' is not in a blockquote paragraph, so it sets no metadata. "
-            "Write it as '> [meta: <key>] <value>'.",
+            + _quoting_advice(
+                tok, n, "[meta: <key>] <value>", heading, in_list_item, src_lines
+            ),
             first + n,
             file_path,
         )
