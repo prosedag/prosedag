@@ -211,7 +211,7 @@ The audit protocol verifies findings by text search. Code that defeats grep corr
 *Comments and docstrings - MINOR, case-by-case:*
 - In prose, prefer the ASCII form a reader would type: `->`, `<=`, `!=`, `-`.
 - **proseDAG carve-out:** `→` is a valid ProseDAG citation arrow. In string literals, test fixtures, sample documents and docstring *examples of syntax*, `→` is data under test and must not be "cleaned" to ASCII. Only prose commentary is subject to the ASCII preference.
-- Invisible and bidi control characters are banned everywhere (enforced by `tests/meta/test_unicode_hygiene.py`).
+- Invisible and bidi control characters are banned everywhere (enforced by `tests/meta/test_unicode_hygiene.py`). One exception: the parser-input files listed in `_PARSER_INPUT` in that test may contain a no-break space, zero width space or BOM as data under test, but never a bidi control; the specification, `samples/`, READMEs and Python files are not exempt.
 - A permitted mathematical symbol must carry a parenthetical gloss: `⊆ (subset of)`.
 
 *Spec citations:* Code, tests and docs cite the spec by stable rule ID plus slug (e.g. `S9 [supersession]`, `F6 [cross-boundary-edge]`), never by bare section number (such as section 4.4), which changes when the spec is reorganised. The spec registry (`local_docs/archived/pass1/naming_and_spec_cleanup.md` Part B) has landed, so a bare section-sign citation is a finding.

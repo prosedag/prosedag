@@ -1,22 +1,28 @@
-"""Meta-test: Unicode hygiene for Python source files.
+"""Meta-test: Unicode hygiene for Python source files and every other tracked file.
 
 Two checks:
 1. No non-ASCII characters in function names (AST-based, identifiers only).
    String literals and comments are intentionally excluded — this project uses
    Unicode in documentation strings and citation-syntax examples.
-2. No invisible or bidi control characters on any line (CVE-2021-42574).
-   These are never intentional; the check uses chr() so this file stays pure ASCII.
+2. No invisible or bidi control characters on any line (CVE-2021-42574), in Python files
+   and in every tracked file. Files that hold parser input (_PARSER_INPUT) may hold the
+   invisible ones that are not bidi controls: an example's input is literal text, and a
+   character reference such as &nbsp; would not test the raw character. The check uses
+   chr() so this file holds none of them.
 """
 
 from __future__ import annotations
 
 import ast
 import sys
-from pathlib import Path
+from collections.abc import Iterable
+from pathlib import Path, PurePosixPath
+
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from test_code_invariants import _PYTHON_ROOTS  # noqa: E402
+from test_code_invariants import _PYTHON_ROOTS, _tracked_files  # noqa: E402
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -24,6 +30,7 @@ _BANNED_ALWAYS = {
     chr(0x00A0): " ",   # NBSP NON-BREAKING SPACE
     chr(0x200B): "",    # ZERO WIDTH SPACE
     chr(0xFEFF): "",    # BOM
+    chr(0x061C): "",    # ALM (bidi)
     chr(0x200E): "",    # LRM (bidi)
     chr(0x200F): "",    # RLM (bidi)
     chr(0x202A): "",    # LRE (bidi)
@@ -37,6 +44,19 @@ _BANNED_ALWAYS = {
     chr(0x2069): "",    # PDI (bidi)
 }
 _BANNED_ALWAYS_SET = frozenset(_BANNED_ALWAYS)
+_NOT_BIDI = frozenset({chr(0x00A0), chr(0x200B), chr(0xFEFF)})
+_BIDI_CONTROLS = _BANNED_ALWAYS_SET - _NOT_BIDI
+
+# Directories and files that hold parser input. A README.md in one of them is prose, and a
+# Python file is source; neither is exempt.
+_PARSER_INPUT = (
+    "docs/conformance",
+    "tests/adversarial",
+    "tests/conformance",
+    "tests/fixtures",
+    "tests/graph",
+    "tests/reference/corpus_slice.jsonl",
+)
 
 _EXCLUDED_DIRS = frozenset(
     {
@@ -65,9 +85,58 @@ def _python_files() -> list[Path]:
     return sorted(files)
 
 
+def _is_parser_input(rel: PurePosixPath) -> bool:
+    if rel.name == "README.md" or rel.suffix == ".py":
+        return False
+    return any(rel.is_relative_to(p) for p in _PARSER_INPUT)
+
+
+def _invisible_characters(rel: PurePosixPath, content: str) -> list[str]:
+    """One message per banned character and line; `rel` decides which set is banned."""
+    banned = _BIDI_CONTROLS if _is_parser_input(rel) else _BANNED_ALWAYS_SET
+    violations: list[str] = []
+    for lineno, line in enumerate(content.splitlines(), start=1):
+        for char in sorted(set(line) & banned):
+            replacement = _BANNED_ALWAYS[char]
+            repl = repr(replacement) if replacement else "(delete)"
+            violations.append(f"{rel}:{lineno}: U+{ord(char):04X} -> {repl}")
+    return violations
+
+
+def _assert_no_invisible_characters(paths: Iterable[Path]) -> None:
+    violations: list[str] = []
+    for path in paths:
+        rel = PurePosixPath(path.relative_to(_REPO_ROOT).as_posix())
+        try:
+            content = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as err:
+            violations.append(f"{rel}: read error ({err})")
+            continue
+        violations.extend(_invisible_characters(rel, content))
+
+    assert violations == [], (
+        f"{len(violations)} invisible/bidi Unicode violation(s):\n"
+        + "\n".join(f"  {v}" for v in violations)
+        + "\nIf the character is deliberate parser input, put the file under a _PARSER_INPUT "
+        "path or add its path there (R12 [audit-searchability]); bidi controls are never "
+        "allowed. Every tracked file must exist and be UTF-8 text; a 'read error' line names "
+        "one that does not."
+    )
+
+
 def test_discovery_non_empty() -> None:
     """Guard against path misconfiguration silently making the scan a no-op."""
     assert _python_files(), f"No Python files found under {_REPO_ROOT}"
+
+
+def test_tracked_discovery_non_empty() -> None:
+    """Both tiers have files other than Python ones, and each _PARSER_INPUT entry has some."""
+    rels = [PurePosixPath(p.relative_to(_REPO_ROOT).as_posix()) for p in _tracked_files()]
+    others = [rel for rel in rels if rel.suffix != ".py"]
+    assert [rel for rel in others if not _is_parser_input(rel)], "no prose or config file"
+    parser_input = [rel for rel in others if _is_parser_input(rel)]
+    unused = [p for p in _PARSER_INPUT if not any(rel.is_relative_to(p) for rel in parser_input)]
+    assert not unused, f"_PARSER_INPUT entries that match no tracked file: {unused}"
 
 
 def test_no_non_ascii_in_function_names() -> None:
@@ -103,24 +172,35 @@ def test_no_non_ascii_in_function_names() -> None:
 
 
 def test_no_invisible_unicode() -> None:
-    violations: list[str] = []
+    """Kept beside the tracked-file scan: it runs without git and sees files not yet added."""
+    _assert_no_invisible_characters(_python_files())
 
-    for path in _python_files():
-        rel = path.relative_to(_REPO_ROOT)
-        try:
-            content = path.read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError) as err:
-            violations.append(f"{rel}: read error ({err})")
-            continue
 
-        for lineno, line in enumerate(content.splitlines(), start=1):
-            found = set(line) & _BANNED_ALWAYS_SET
-            for char in found:
-                replacement = _BANNED_ALWAYS[char]
-                repl = repr(replacement) if replacement else "(delete)"
-                violations.append(f"{rel}:{lineno}: U+{ord(char):04X} -> {repl}")
+def test_no_invisible_unicode_in_tracked_files() -> None:
+    _assert_no_invisible_characters(sorted(_tracked_files()))
 
-    assert violations == [], (
-        f"{len(violations)} invisible/bidi Unicode violation(s):\n"
-        + "\n".join(f"  {v}" for v in violations)
-    )
+
+@pytest.mark.parametrize(
+    ("rel", "banned"),
+    [
+        pytest.param("prosedag/linter.py", _BANNED_ALWAYS_SET, id="python"),
+        pytest.param("docs/specification.md", _BANNED_ALWAYS_SET, id="prose"),
+        pytest.param("samples/adr.md", _BANNED_ALWAYS_SET, id="sample"),
+        pytest.param("skills/prosedag/SKILL.md", _BANNED_ALWAYS_SET, id="skill"),
+        pytest.param("pyproject.toml", _BANNED_ALWAYS_SET, id="config"),
+        pytest.param("docs/conformance/README.md", _BANNED_ALWAYS_SET, id="readme-beside-input"),
+        pytest.param("tests/graph/helper.py", _BANNED_ALWAYS_SET, id="python-beside-input"),
+        pytest.param("docs/conformance/scope-stack.md", _BIDI_CONTROLS, id="conformance"),
+        pytest.param("tests/adversarial/03_unicode_dashes.md", _BIDI_CONTROLS, id="adversarial"),
+        pytest.param("tests/fixtures/duplicate_slug_ids.md", _BIDI_CONTROLS, id="fixture"),
+    ],
+)
+def test_invisible_characters_canary(rel: str, banned: frozenset[str]) -> None:
+    """Each banned character is reported on its line, and the ones a tier allows are not."""
+    assert _NOT_BIDI == {chr(0x00A0), chr(0x200B), chr(0xFEFF)}
+    assert len(_BANNED_ALWAYS_SET) == 15 and len(_BIDI_CONTROLS) == 12
+    for char in sorted(_BANNED_ALWAYS_SET):
+        found = _invisible_characters(PurePosixPath(rel), f"first\nsec{char}ond\n")
+        assert [v.split(" ->")[0] for v in found] == (
+            [f"{rel}:2: U+{ord(char):04X}"] if char in banned else []
+        )

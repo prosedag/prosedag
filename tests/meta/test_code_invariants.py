@@ -44,6 +44,28 @@ def _parse_file_cached(fpath: pathlib.Path) -> ast.AST:
 # Discovery guard
 # ---------------------------------------------------------------------------
 
+def _tracked_files() -> set[pathlib.Path]:
+    """Every file git tracks. Skips the calling test when there is no git binary or no .git;
+    fails it when git exits non-zero.
+    tests/meta/test_unicode_hygiene.py imports this function."""
+    git = shutil.which("git")
+    if git is None or not (_REPO_ROOT / ".git").exists():
+        pytest.skip(
+            "no git binary, or no .git such as a source tarball: tracked files cannot be listed"
+        )
+    run = subprocess.run(
+        [git, "-C", str(_REPO_ROOT), "ls-files", "-z"],
+        capture_output=True, text=True, check=False,
+    )
+    if run.returncode != 0:
+        pytest.fail(f"git ls-files exited {run.returncode}: {run.stderr.strip()}")
+    tracked = {_REPO_ROOT / name for name in run.stdout.split("\0") if name}
+    assert pathlib.Path(__file__).resolve() in tracked, (
+        f"git ls-files did not list this file; got {len(tracked)} path(s)"
+    )
+    return tracked
+
+
 def test_discovery_is_non_empty() -> None:
     assert len(_ALL_PYTHON_MODULES) >= 15, (
         f"Expected at least 15 project Python files, found {len(_ALL_PYTHON_MODULES)}"
@@ -53,21 +75,7 @@ def test_discovery_is_non_empty() -> None:
 def test_discovery_covers_every_tracked_python_file() -> None:
     """Every tracked .py file is in _ALL_PYTHON_MODULES (one way: untracked files may be
     scanned or not, depending on where they are)."""
-    git = shutil.which("git")
-    if git is None or not (_REPO_ROOT / ".git").exists():
-        pytest.skip(
-            "no git binary, or no .git such as a source tarball: tracked files cannot be listed"
-        )
-    run = subprocess.run(
-        [git, "-C", str(_REPO_ROOT), "ls-files", "-z", "--", "*.py"],
-        capture_output=True, text=True, check=False,
-    )
-    if run.returncode != 0:
-        pytest.fail(f"git ls-files exited {run.returncode}: {run.stderr.strip()}")
-    tracked = {_REPO_ROOT / name for name in run.stdout.split("\0") if name}
-    assert pathlib.Path(__file__).resolve() in tracked, (
-        f"git ls-files did not list this file; got {len(tracked)} path(s)"
-    )
+    tracked = {p for p in _tracked_files() if p.suffix == ".py"}
     missed = sorted(str(p.relative_to(_REPO_ROOT)) for p in tracked - set(_ALL_PYTHON_MODULES))
     assert not missed, (
         "tracked Python file(s) not audited (outside _PYTHON_ROOTS, excluded, or missing "
