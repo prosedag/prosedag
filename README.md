@@ -77,7 +77,7 @@ Node IDs match the `@type:slug` syntax from the document (e.g. `@decision:auth`,
 
 `--config` auto-discovers `graph_config.json` in the current directory; falls back to the packaged config (`prosedag/parsers/graph_config.json`) if omitted. The config key `relation_classes` classes a relation `flow` (default `causal`) so that loops through it are allowed; see [the syntax guide](docs/syntax_guide.md).
 
-`--parser` swaps the Markdown parser for any module exporting `parse(doc_path, config=None) -> GraphIR`. `lint` checks the default grammar only, so `lint` with a non-default `--parser` is an error (exit 1).
+`--parser` swaps the Markdown parser for any module exporting `parse(doc_path, config=None) -> GraphIR`. `lint` checks the default grammar only, so `lint` with a non-default `--parser` is an error (exit 1), and so is `check` with `--strict-qualifiers` or `--strict-metadata`.
 
 ## Architecture
 

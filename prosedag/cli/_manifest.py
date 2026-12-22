@@ -40,7 +40,8 @@ COMMANDS: list[dict[str, Any]] = [
                 "default": False,
                 "description": (
                     "Fail (E_UNKNOWN_QUALIFIER, exit 1) when a node uses a qualifier "
-                    "not configured for its type (S12 [qualifier-policy])."
+                    "not configured for its type (S12 [qualifier-policy]). A --parser "
+                    "other than the default is an error (exit 1)."
                 ),
             },
             "--strict-metadata": {
@@ -49,7 +50,8 @@ COMMANDS: list[dict[str, Any]] = [
                 "description": (
                     "Fail (E_UNKNOWN_METADATA_KEY or E_INVALID_METADATA_VALUE, exit 1) "
                     "when a node's metadata breaks the config's 'metadata' schema "
-                    "(S19 [metadata-policy]). Without it check does not test metadata."
+                    "(S19 [metadata-policy]). Without it check does not test metadata. "
+                    "A --parser other than the default is an error (exit 1)."
                 ),
             },
         },
@@ -474,7 +476,10 @@ GLOBAL_FLAGS: dict[str, dict[str, Any]] = {
     "--parser": {
         "type": "string",
         "default": "prosedag.parsers.markdown_parser",
-        "description": "Importable module exporting parse(doc_path, config=None) -> GraphIR.",
+        "description": (
+            "Importable module exporting parse(doc_path, config=None) -> GraphIR. "
+            "lint and check's strict flags accept only the default."
+        ),
     },
     "--schema": {
         "type": "boolean",
@@ -491,7 +496,7 @@ NOTES = [
     "Usage: 'prosedag <document> [--config PATH] [--parser MODULE] <command> [command arguments]'. <document>, a Markdown file or a directory of them, is required except with --schema or --help.",
     "Node IDs use the format @type:slug (e.g. @argument:source-orthogonality). Aliases [@ALIAS] and file.md#@id targets resolve to that ID through one workspace-wide resolver.",
     "The 'nodes' field in check --json counts declared nodes only; edge endpoints that resolve to no declared node are not counted.",
-    "Exit codes: 0 = success; 1 = a check / cycles failure, lint --strict-lint warnings, or an error (missing input path, a path or directory that cannot be read, a found path that is not a regular file, a file that is not UTF-8 text, missing or invalid --config, parser import failure, a --parser result that is not a GraphIR, lint with a --parser other than the default, unknown or unloadable export format, a third-party formatter that raises, a mermaid label or relation that cannot be written, node not found); 2 = usage error (argparse: no command, unknown argument, missing node ID; or --schema followed by a word when no command name is given); 120 = stdout was closed before all output was written (for example by 'head'); the command's own exit code is lost.",
+    "Exit codes: 0 = success; 1 = a check / cycles failure, lint --strict-lint warnings, or an error (missing input path, a path or directory that cannot be read, a found path that is not a regular file, a file that is not UTF-8 text, missing or invalid --config, parser import failure, a --parser result that is not a GraphIR, lint with a --parser other than the default, check --strict-qualifiers or --strict-metadata with a --parser other than the default, unknown or unloadable export format, a third-party formatter that raises, a mermaid label or relation that cannot be written, node not found); 2 = usage error (argparse: no command, unknown argument, missing node ID; or --schema followed by a word when no command name is given); 120 = stdout was closed before all output was written (for example by 'head'); the command's own exit code is lost.",
     "Fatal, exit 1, message prefixed with the code: E_DUPLICATE_NODE_ID (two declarations produce one canonical ID, or an alias equals another node's canonical ID).",
     "Single-file variant: standalone/prosedag_cli.py — same parser and engine, no package install required.",
 ]

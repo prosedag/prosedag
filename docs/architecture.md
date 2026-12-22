@@ -55,7 +55,7 @@ def parse(doc_path: str, config: Union[str, dict, None] = None) -> GraphIR:
 
 - **Decision (parser config ownership):** Config loading is the parser's responsibility — for the default parser the CLI calls its `load_config` once per command and passes the loaded config to each parse; a `--parser` module gets the `--config` value unchanged (a path string, or `None`) and decides what to do with it. The engine has no config dependency.
 
-**Discovery:** `--parser module.path` at the CLI. Default: `prosedag.parsers.markdown_parser`. `lint` checks the default grammar only: `lint` with any other `--parser` is an error (exit 1).
+**Discovery:** `--parser module.path` at the CLI. Default: `prosedag.parsers.markdown_parser`. `lint` and the strict checks (`check --strict-qualifiers`, `check --strict-metadata`) read the default grammar only: with any other `--parser` each is an error (exit 1).
 
 ### 3. Engine — `Graph`
 

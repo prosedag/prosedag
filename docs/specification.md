@@ -1104,7 +1104,7 @@ If an author uses an unlisted qualifier (e.g., `**Sub-question [Speculative] (To
 
 1. `prosedag lint` emits an advisory warning (S5 [compiler-linter-split]): `W_UNKNOWN_QUALIFIER: Qualifier 'Speculative' is not configured for type 'Sub-question'`.
 2. The node is added to the graph; the qualifier is stored verbatim in `Node.qualifier`.
-3. `prosedag check --strict-qualifiers` reports each unlisted qualifier as an `E_UNKNOWN_QUALIFIER` finding (exit code 1); nothing halts, and the graph is the same as without the flag. Without the flag `check` does not test qualifiers, preserving incremental adoption.
+3. `prosedag check --strict-qualifiers` reports each unlisted qualifier of a node as an `E_UNKNOWN_QUALIFIER` finding (exit code 1); nothing halts, and the graph is the same as without the flag. Without the flag `check` does not test qualifiers, preserving incremental adoption.
 
 A qualifier is checked only for a type that has a `qualifiers` entry in the config in use: a type with none accepts any qualifier, with no warning.
 
@@ -2089,5 +2089,6 @@ This appendix is not normative. It maps each decision that changed the text abov
 | `ambiguous-alias-citation` | 2026-10-18 | FR2 [id-collision] (a citation to an alias declared by more than one node is `E_AMBIGUOUS_TARGET`) |
 | `utf8-bom` | 2026-12-19 | S14 [immutable-syntax] (one leading U+FEFF is an encoding signature, removed before parsing and linting; line numbers unchanged; U+FEFF elsewhere is content) |
 | `inert-inline-lines` | 2026-12-19 | S7 [edge-block-grammar] (the inert line: a line that starts inside an inert part of S6 [citation-grammar] *Inert* opened on an earlier line is never F6, lazy or not, and never `W_MALFORMED_EDGE`; link text and emphasis stay prose; CommonMark decides where a construct opens, also in an `EdgePath`); S6 [citation-grammar] *Inert* (the whole parenthesised part of an inline link or image, from `(` to `)`, and the whole of an inline HTML tag, whitespace included, and an HTML comment); S5 [compiler-linter-split] (`W_MALFORMED_EDGE`: never on an inert line); S18 [metadata-grammar] item 1 (an inert line is not F7), item 3 (a backtick or `<` in a value can make later lines inert) and *Advisory* (`W_MALFORMED_METADATA`: never on an inert line); the examples `code-fence-isolation-13` to `-25` (new) |
+| `strict-qualifier-nodes` | 2026-12-19 | S12 [qualifier-policy] item 3 (`check --strict-qualifiers` reports the unlisted qualifiers of nodes; a header that declares no node gets only the `lint` warning) |
 
 The pass-1 fixes H14e (§4.3 step 3, the relation is resolved after the pop) and H14f (§4.2, candidates are committed only at document end) changed the illustrative code and walkthrough.

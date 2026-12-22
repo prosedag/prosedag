@@ -163,14 +163,18 @@ def _build_parser() -> argparse.ArgumentParser:
     chk.add_argument(
         "--strict-qualifiers",
         action="store_true",
-        help="Halt compilation with error if unknown qualifiers are used (S12 [qualifier-policy])",
+        help=(
+            "Fail with E_UNKNOWN_QUALIFIER when a node uses a qualifier not configured for "
+            "its type (S12 [qualifier-policy]); default --parser only"
+        ),
     )
     chk.add_argument(
         "--strict-metadata",
         action="store_true",
         help=(
             "Fail with E_UNKNOWN_METADATA_KEY or E_INVALID_METADATA_VALUE when a node's "
-            "metadata breaks the config's metadata schema (S19 [metadata-policy])"
+            "metadata breaks the config's metadata schema (S19 [metadata-policy]); "
+            "default --parser only"
         ),
     )
 
@@ -367,18 +371,24 @@ def _compile(args: argparse.Namespace) -> _Workspace:
 # ---------------------------------------------------------------------------
 
 
-def _cmd_lint(args: argparse.Namespace) -> int:
-    from prosedag.linter import _doc_path_exists, lint
-
+def _require_default_parser(args: argparse.Namespace, what: str, remedy: str = "") -> None:
+    """An error line when *what*, which runs the linter, is given another --parser: the
+    linter knows only the default grammar. The module is not imported. *remedy*, ending
+    in ', ', goes before the two ways out that name --parser."""
     if args.parser != _DEFAULT_PARSER:
-        # The linter knows only the default grammar.
         # _one_line keeps the line one line, whatever the --parser name holds.
         sys.exit(
             _one_line(
-                f"Error: lint checks the default grammar only; --parser '{args.parser}' "
-                f"is not supported (omit --parser, or pass {_DEFAULT_PARSER})"
+                f"Error: {what} checks the default grammar only; --parser '{args.parser}' "
+                f"is not supported ({remedy}omit --parser, or pass {_DEFAULT_PARSER})"
             )
         )
+
+
+def _cmd_lint(args: argparse.Namespace) -> int:
+    from prosedag.linter import _doc_path_exists, lint
+
+    _require_default_parser(args, "lint")
     # An explicit --config is loaded, so validated, even with no file to lint.
     # Loaded once, so a discovered config is read (and warned about) once.
     # Loaded before the path is looked at, as _compile does.
@@ -429,10 +439,15 @@ def _cmd_lint(args: argparse.Namespace) -> int:
 
 
 def _unknown_qualifiers(args: argparse.Namespace, ws: _Workspace) -> list[Any]:
-    """W_UNKNOWN_QUALIFIER warnings, collected only under --strict-qualifiers (S12 [qualifier-policy])."""
+    """W_UNKNOWN_QUALIFIER warnings, collected only under --strict-qualifiers (S12 [qualifier-policy]).
+
+    Only those of a declared node: lint also warns on a header that declares none.
+    Paths, not strings: the parser gets './a.md' as given, lint gets 'a.md'."""
     if not args.strict_qualifiers:
         return []
-    return _lint_warnings(args, ws, {"W_UNKNOWN_QUALIFIER"})
+    declared = {(Path(a.source_file), a.line) for a in ws.ir.attrs.values()}
+    found = _lint_warnings(ws, {"W_UNKNOWN_QUALIFIER"})
+    return [w for w in found if (Path(w.file), w.line) in declared]
 
 
 def _strict_metadata_warnings(
@@ -442,24 +457,25 @@ def _strict_metadata_warnings(
     collected only under --strict-metadata (S19 [metadata-policy])."""
     if not args.strict_metadata:
         return [], []
-    found = _lint_warnings(args, ws, {"W_UNKNOWN_METADATA_KEY", "W_INVALID_METADATA_VALUE"})
+    found = _lint_warnings(ws, {"W_UNKNOWN_METADATA_KEY", "W_INVALID_METADATA_VALUE"})
     return (
         [w for w in found if w.code == "W_UNKNOWN_METADATA_KEY"],
         [w for w in found if w.code == "W_INVALID_METADATA_VALUE"],
     )
 
 
-def _lint_warnings(args: argparse.Namespace, ws: _Workspace, codes: set[str]) -> list[Any]:
-    """The lint warnings with a code in *codes*, over the workspace's files."""
+def _lint_warnings(ws: _Workspace, codes: set[str]) -> list[Any]:
+    """The lint warnings with a code in *codes*, over the workspace's files. Only for the
+    default parser (_require_default_parser)."""
     from prosedag.linter import lint
 
-    # The config the default parser read, not a second discovery per file.
-    config = ws.config if args.parser == _DEFAULT_PARSER else load_config(args.config)
     found: list[Any] = []
     for f in ws.files:
         try:
-            warnings = lint(str(f), config)
-        except (OSError, UnicodeDecodeError) as e:  # lint writes the same line
+            # The config the parser read, not a second discovery per file.
+            warnings = lint(str(f), ws.config)
+        except (OSError, UnicodeDecodeError) as e:
+            # The parse read this file, so only a change to it since then gets here.
             sys.exit(_read_error(str(f), e))
         found.extend(w for w in warnings if w.code in codes)
     return found
@@ -1145,6 +1161,12 @@ def _main() -> None:
     if args.command == "lint":
         code = _cmd_lint(args)
     else:
+        if args.command == "check":
+            strict = ["--strict-qualifiers"] * args.strict_qualifiers
+            strict += ["--strict-metadata"] * args.strict_metadata
+            if strict:
+                drop = "drop the flags, " if len(strict) > 1 else "drop the flag, "
+                _require_default_parser(args, " ".join(["check", *strict]), drop)
         code = _GRAPH_COMMANDS[args.command](args, _compile(args))
     if code:
         sys.exit(code)
