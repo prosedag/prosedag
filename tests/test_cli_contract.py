@@ -2156,9 +2156,11 @@ def test_mermaid_export_reports_a_label_with_no_str(
         "relation": relation + "RuntimeError: boom",
         "first": "Export error: cannot write the label of '@claim:b': RuntimeError: boom",
     }
-    commands = [["export"], ["export", "--format", "mermaid"]]
-    if runner is _run_package_inproc:  # the amalgam imports this path as a plugin (P8-17)
-        commands.append(["export", "--format", "prosedag.formatters.mermaid:format_mermaid"])
+    commands = [
+        ["export"],
+        ["export", "--format", "mermaid"],
+        ["export", "--format", "prosedag.formatters.mermaid:format_mermaid"],
+    ]
     for command in commands:
         for case, line in cases.items():
             env = {"PYTHONPATH": path, "LABEL_CASE": case}

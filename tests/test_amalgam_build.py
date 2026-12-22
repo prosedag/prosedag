@@ -20,6 +20,8 @@ from _cli_helpers import (
     _run_package_inproc,
 )
 
+from prosedag.formatters import _BUILTINS
+
 
 def test_amalgam_not_stale() -> None:
     """standalone/prosedag_cli.py must be regenerated after any package change."""
@@ -288,6 +290,88 @@ def test_amalgam_build_fails_on_import_against_definition(
         assert part in message
 
 
+# (module source, line of the import) for an import of prosedag the build does
+# not strip; each module starts with a stripped from-import.
+_STRIP_PREFIX = "from prosedag.ir import (\n    GraphIR,\n)\n"
+_UNFLATTENABLE = {
+    "import": ("import prosedag.engine\n", 4),
+    "import-as": ("import prosedag.engine as eng\n", 4),
+    "import-package": ("import prosedag\n", 4),
+    "import-in-list": ("import os, prosedag.ir\n", 4),
+    "lazy-import": ("def other_f():\n    import prosedag.ir\n", 5),
+    "relative-from-import": ("from . import ir\n", 4),
+    "relative-module-from-import": ("from .ir import GraphIR\n", 4),
+    "from-import-left-by-the-strip": ("other_a = 1; from prosedag.ir import GraphIR\n", 4),
+    "import-module": ('import importlib\nimportlib.import_module("prosedag.ir")\n', 5),
+    "import-module-by-keyword": (
+        'from importlib import import_module\nimport_module(name="prosedag")\n',
+        5,
+    ),
+    "dunder-import": ('__import__("prosedag.ir")\n', 4),
+    "importlib-dunder-import": ('import importlib\nimportlib.__import__("prosedag.ir")\n', 5),
+    "import-module-relative": (
+        'import importlib\nimportlib.import_module(".ir", "prosedag")\n',
+        5,
+    ),
+    "import-module-relative-by-keyword": (
+        'import importlib\nimportlib.import_module(".ir", package="prosedag")\n',
+        5,
+    ),
+}
+
+
+_FLATTENABLE = {
+    "from-import": "from prosedag.engine import build\n",
+    "lazy-from-import": (
+        "def other_f():\n    from prosedag.engine import build\n\n    return build\n"
+    ),
+    "import-module-of-a-variable": "import importlib\nimportlib.import_module(__name__)\n",
+    "import-module-of-another-package": 'import importlib\nimportlib.import_module("prosedagx")\n',
+    "import-of-another-package": "import prosedagx\n",
+}
+
+
+@pytest.mark.parametrize("case", [*_UNFLATTENABLE, *_FLATTENABLE])
+def test_amalgam_build_fails_on_an_import_it_cannot_flatten(
+    case: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regression (amalgam-parity): only 'from prosedag... import' lines are
+    stripped, so any other import of prosedag fails the build with an ERROR line
+    naming the module, the source line and the statement; the stripped forms and
+    imports of other names still build."""
+    build_amalgam: Any = _load_build_amalgam()
+    if case in _UNFLATTENABLE:
+        src, line = _UNFLATTENABLE[case]
+    else:
+        src = _FLATTENABLE[case]
+    (tmp_path / "sub").mkdir()
+    paths = [tmp_path / "first.py", tmp_path / "sub" / "third.py"]
+    for path, body in zip(paths, ("other_b = 1\n", _STRIP_PREFIX + src), strict=True):
+        path.write_text(body, encoding="utf-8")
+    monkeypatch.setattr(build_amalgam, "ROOT", tmp_path)
+    monkeypatch.setattr(
+        build_amalgam, "SECTIONS", [(f"{n}. Module", p) for n, p in enumerate(paths, 1)]
+    )
+    if case in _FLATTENABLE:
+        assert isinstance(build_amalgam.build(), str)
+        return
+    with pytest.raises(SystemExit) as exc:
+        build_amalgam.build()
+    message = exc.value.code
+    assert isinstance(message, str), message
+    assert message.startswith(f"ERROR: sub/third.py:{line}: cannot flatten '"), message
+    assert "prosedag" in message or "from ." in message, message
+
+
+def test_amalgam_build_fails_on_missing_formatter_module_anchor() -> None:
+    """P6 (amalgam-parity): a reformatted module-path import in get_formatter
+    fails the build."""
+    build_amalgam: Any = _load_build_amalgam()
+    with pytest.raises(SystemExit) as exc:
+        build_amalgam._transform_formatters("def get_formatter(name):\n    pass\n")
+    assert "formatter-module" in str(exc.value.code)
+
+
 # Regression (H7, H8): one entry per load_config branch. cwd-config and
 # explicit-config must win over the packaged config; missing-config and
 # invalid-config must fail in both runners, never fall back to the defaults.
@@ -340,5 +424,61 @@ def test_amalgam_strict_modes_fail_from_any_cwd(
     )
     assert result.returncode == 1, result.stdout + result.stderr
     assert marker in result.stdout
+
+
+# Runs the standalone script with every import of prosedag failing: a None entry
+# in sys.modules makes `import prosedag...` raise ImportError, even with the
+# package installed.
+_NO_PACKAGE_LAUNCHER = """\
+import runpy
+import sys
+
+sys.modules["prosedag"] = None
+script = sys.argv[1]
+sys.argv = [script, *sys.argv[2:]]
+runpy.run_path(script, run_name="__main__")
+"""
+
+
+# Every built-in formatter by its own module path, so a new built-in is covered
+# without editing this list; then a re-exported name and a missing one.
+_NO_PACKAGE_FORMATS = list(
+    dict.fromkeys(
+        [
+            *(f"{f.__module__}:{f.__name__}" for f in _BUILTINS.values()),
+            "prosedag.formatters:_format_json",
+            "prosedag.formatters:format_mermaid",
+            "prosedag.formatters.mermaid:no_such_name",
+        ]
+    )
+)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [["check"], *(["export", "--format", f] for f in _NO_PACKAGE_FORMATS)],
+    ids=" ".join,
+)
+def test_amalgam_runs_without_the_package(command: list[str], tmp_path: Path) -> None:
+    """Regression (amalgam-parity): the standalone script runs its bundled code
+    when prosedag cannot be imported, built-in formatters given by module path
+    included, and gives the package's output."""
+    launcher = tmp_path / "launch.py"
+    launcher.write_text(_NO_PACKAGE_LAUNCHER, encoding="utf-8")
+    doc = ROOT / "samples" / "argument.md"
+    script = ROOT / "standalone" / "prosedag_cli.py"
+    proc = subprocess.run(  # fixed argv: sys.executable + test launcher + repo script
+        [sys.executable, str(launcher), str(script), str(doc), *command],
+        capture_output=True,
+        text=True,
+        cwd=tmp_path,
+    )
+    package = _run_package_inproc(str(doc), *command, cwd=tmp_path)
+    assert "Traceback" not in proc.stderr, proc.stderr
+    assert (proc.returncode, proc.stdout, proc.stderr) == (
+        package.returncode,
+        package.stdout,
+        package.stderr,
+    )
 
 
