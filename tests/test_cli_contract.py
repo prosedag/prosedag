@@ -1194,7 +1194,7 @@ def test_check_json_findings_carry_codes(
          [("dangling_edges", "E_TARGET_NOT_FOUND_IN_FILE")]),
         ("**Claim (B):** b [-> nofile.md#@claim:ghost (supports)].\n",
          [("dangling_edges", "E_FILE_NOT_FOUND")]),
-        # One edge, two codes: two findings (section 7, what one finding is).
+        # One edge, two codes: two findings (S22 [finding-units]).
         ("**Claim (B):** b [-> @claim:ghost (supports)] [-> other.md#@claim:ghost (supports)].\n",
          [("dangling_edges", "E_FILE_NOT_FOUND"), ("dangling_edges", "E_TARGET_NOT_FOUND")]),
         # Typed twice in one bracket: one edge, one finding.
@@ -1219,7 +1219,7 @@ def test_typed_miss_is_one_finding_in_a_workspace(
     tmp_path: Path,
 ) -> None:
     """Regression (T-15, local_docs/conformance/triage.md): in a workspace, a typed
-    citation that binds to no node is one finding, as in a single file (section 7),
+    citation that binds to no node is one finding, as in a single file (S21 [diagnostic-reporting]),
     not a second one under dangling_refs; the dangling_refs key still lists its site."""
     (tmp_path / "a.md").write_text("**Claim (A):** a [-> @claim:b (supports)].\n", encoding="utf-8")
     (tmp_path / "b.md").write_text(b_text, encoding="utf-8")

@@ -7,7 +7,7 @@ Organised by spec section:
   S4   node declaration headers        S6   citation grammar (inline prose stream)
   S7   cross-boundary (F6) edges       S8   scope stack and containment
   S9   supersession                    S3/EC5/EC6/FR2  binding of targets
-  S7 (section 7 of the spec) check codes
+  S21 [diagnostic-reporting], S22 [finding-units]: check codes
 """
 
 from __future__ import annotations
@@ -466,7 +466,7 @@ class ScopeStack:
         self.stack.append(Frame(node_id, "SECTION_LEAD", list_depth=list_depth))
 
     def on_thematic_break(self, list_depth: int | None):
-        # S8 [scope-stack] *Thematic break*, section 4.2 SECTION_LEAD Lifecycle item 5.
+        # S8 [scope-stack] *Thematic break*, and its illustrative code (SECTION_LEAD Lifecycle item 5).
         # [lead reach] Closes the leads declared at this place (outside a list: every open lead;
         # in a list item: those declared in the innermost item) and nothing else: no heading
         # scope, no list item, no lead of an enclosing item.
@@ -681,7 +681,7 @@ def containment_relation(rules: list, parent_type: str, child_type: str) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Cycles (section 7: Tarjan SCC)
+# Cycles (S21 [diagnostic-reporting]: Tarjan SCC)
 # ---------------------------------------------------------------------------
 
 
@@ -735,7 +735,7 @@ def cyclic_components(edges) -> int:
 
 
 # ---------------------------------------------------------------------------
-# Section 7: what one finding is [conformance-triage-5, D-5]
+# S22 [finding-units] [conformance-triage-5, D-5]
 # ---------------------------------------------------------------------------
 
 
@@ -820,7 +820,7 @@ def parse(files: dict, packaged_config: dict, config: dict | None) -> dict:  # n
             else:
                 ambiguous = True
         written = (cite.path + "#" + tid) if cite.path else tid
-        # Section 7: an untyped citation of an *undeclared* target is checked in workspace
+        # S21 [diagnostic-reporting]: an untyped citation of an *undeclared* target is checked in workspace
         # mode only. A target that binds is checked against its file part in every mode
         # (EC6, T-18: the file is checked, never used to find the node). [step 8 fix R1]
         checked = cite.relation is not None or workspace
@@ -848,7 +848,7 @@ def parse(files: dict, packaged_config: dict, config: dict | None) -> dict:  # n
             return node.id, node.id, found, True
         return tid, written, found, False
 
-    unit_findings: dict = {}  # section 7, what one finding is: key -> code
+    unit_findings: dict = {}  # S22 [finding-units]: key -> code
     for res in results.values():
         for cite in res.cites:
             edge_target, ref_key, found, bound = bind(cite)
@@ -883,7 +883,7 @@ def parse(files: dict, packaged_config: dict, config: dict | None) -> dict:  # n
                                        nodes[parent].type, nodes[child].type)
             edge_set.add((parent, child, rel))
 
-    # section 7: structural findings
+    # S21 [diagnostic-reporting]: structural findings
     touched = set()
     for s, t, _ in edge_set:
         touched.add(s)

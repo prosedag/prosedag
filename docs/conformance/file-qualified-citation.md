@@ -409,7 +409,7 @@ A file part names a file whose path from the workspace root ends with `/` and th
 }
 ```
 
-Negative: the file exists and no file declares the node: `E_TARGET_NOT_FOUND_IN_FILE` (EC6 [file-qualified-citation], item 2), one finding for the one citation (section 7). The edge and the ref are kept as for a missing file.
+Negative: the file exists and no file declares the node: `E_TARGET_NOT_FOUND_IN_FILE` (EC6 [file-qualified-citation], item 2), one finding for the one citation (S22 [finding-units]). The edge and the ref are kept as for a missing file.
 
 ```markdown file=a.md
 # Notes

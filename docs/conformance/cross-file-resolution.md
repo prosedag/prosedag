@@ -126,7 +126,7 @@ In a workspace, an untyped citation of an undeclared target is one finding per t
 }
 ```
 
-In a workspace, a typed citation of a node that no file declares is one finding, as in a single document: `E_TARGET_NOT_FOUND` under the dangling edge, not a second one for the citation (section 7, *Diagnostic reporting*).
+In a workspace, a typed citation of a node that no file declares is one finding, as in a single document: `E_TARGET_NOT_FOUND` under the dangling edge, not a second one for the citation (S21 [diagnostic-reporting]).
 
 ```markdown file=a.md
 **Claim (A):** a [-> @claim:b (supports)].
@@ -154,7 +154,7 @@ In a workspace, a typed citation of a node that no file declares is one finding,
 }
 ```
 
-In a workspace, an untyped clause beside a typed one for the same undeclared target is a second finding: the typed clause is the dangling edge, the untyped one the citation of an undeclared target (section 7, *What one finding is*). Both clauses are refs sites.
+In a workspace, an untyped clause beside a typed one for the same undeclared target is a second finding: the typed clause is the dangling edge, the untyped one the citation of an undeclared target (S22 [finding-units]). Both clauses are refs sites.
 
 ```markdown file=a.md
 **Claim (A):** a [-> @claim:b (supports)].

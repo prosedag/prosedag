@@ -214,7 +214,7 @@ The audit protocol verifies findings by text search. Code that defeats grep corr
 - Invisible and bidi control characters are banned everywhere (enforced by `tests/meta/test_unicode_hygiene.py`). One exception: the parser-input files listed in `_PARSER_INPUT` in that test may contain a no-break space, zero width space or BOM as data under test, but never a bidi control; the specification, `samples/`, READMEs and Python files are not exempt.
 - A permitted mathematical symbol must carry a parenthetical gloss: `⊆ (subset of)`.
 
-*Spec citations:* Code, tests and docs cite the spec by stable rule ID plus slug (e.g. `S9 [supersession]`, `F6 [cross-boundary-edge]`), never by bare section number (such as section 4.4), which changes when the spec is reorganised. The spec registry (`local_docs/archived/pass1/naming_and_spec_cleanup.md` Part B) has landed, so a bare section-sign citation is a finding.
+*Spec citations:* Code, tests and docs cite the spec by stable rule ID plus slug (e.g. `S9 [supersession]`, `F6 [cross-boundary-edge]`), never by bare section number, spelled out or with the section sign, which changes when the spec is reorganised. The spec registry (`local_docs/archived/pass1/naming_and_spec_cleanup.md` Part B) has landed, so a bare section citation of either kind is a finding.
 
 *Volatile line references:* Comments documenting invariants or cross-checks must reference semantic targets (function names, rule IDs), never source line numbers (**MINOR**).
 

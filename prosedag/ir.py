@@ -467,10 +467,10 @@ class ValidationResult:
     orphan_cross_edges: list[tuple[str, str, str]] = field(default_factory=list)
     # For each dangling_edges entry, in its order: the distinct written targets of
     # every copy of that edge, first written first. check gives one finding per
-    # distinct code among them (section 7, what one finding is).
+    # distinct code among them (S22 [finding-units]).
     dangling_edge_targets: list[list[str]] = field(default_factory=list)
     # The dangling_cites sites from the sources that cite the target untyped
-    # (section 7: a typed citation is one finding, under dangling_edges, never a
+    # (S21 [diagnostic-reporting]: a typed citation is one finding, under dangling_edges, never a
     # second under dangling_refs). Targets with only typed sites are left out.
     untyped_dangling_cites: dict[str, list[tuple[int, str]]] = field(default_factory=dict)
 

@@ -16,8 +16,13 @@ a citation and is not checked.
 Checks, per scanned file:
 - every `ORD [slug]` names a slug in the registry, with the ordinal the registry
   gives it (a stale ordinal after a renumber fails);
-- no bare `§n`, `Form n.n`, `FR-n` or `EC-n` outside the spec (the spec's own
-  section numbers are headings, not citations).
+- no bare `§n`, `section n` (also wrapped before the number), `Form n.n`, `FR-n`
+  or `EC-n` outside the spec (the spec's own section numbers are headings, not
+  citations).
+
+Exempt from the spelled-out form only: a doc's references to its own sections
+(`_OWN_SECTIONS`, by file and number) and `format.md section n`. The samples use
+`§` for their own sections, so only `section n` and `Form n.n` are checked there.
 
 Scope and plan: local_docs/archived/pass1/naming_and_spec_cleanup.md Part B and Part D (T3).
 standalone/prosedag_cli.py is excluded (generated), and so is this file (canary text).
@@ -44,7 +49,8 @@ _SCAN_GLOBS = (
     "docs/**/*.md",
     "skills/**/*.md",
     "README.md",
-    "scripts/build_amalgam.py",
+    "scripts/*.py",
+    "samples/**/*.md",
 )
 
 # **S9 [`supersession`]**: a registry definition in the spec.
@@ -60,7 +66,23 @@ _CITATION = re.compile(
     r"(?: |[ \t]*[\"']?[ \t]*\n[ \t]*(?:[#>][ \t]*)?(?:[rfb]?[\"'])?)"
     r"\[`?([a-z0-9-]+)`?\]"
 )
-_BARE = re.compile(r"§|\bForms? 2\.[1-6]\b|\bFR-\d|\bEC-\d")
+# Space between the words of a citation, or a line break as _CITATION reads one.
+_GAP = r"(?:[ \t]+|[ \t]*[\"']?[ \t]*\n[ \t]*(?:[#>][ \t]*)?(?:[rfb]?[\"'])?)"
+_FORM = r"\bForms? 2\.[1-6]\b"
+_SPELLED = rf"\b[Ss]ections?{_GAP}(?P<section>\d+(?:\.\d+)*)"
+_BARE = re.compile(rf"§|{_FORM}|\bFR-\d|\bEC-\d|{_SPELLED}")
+_SAMPLE_BARE = re.compile(rf"{_FORM}|{_SPELLED}")
+# The text just before `section n` that makes it a section of format.md.
+_FORMAT_MD = re.compile(rf"format\.md`?,?(?:{_GAP})?\(?\Z")
+# The section numbers each of these files uses for sections that are not the spec's.
+_OWN_SECTIONS = {
+    "docs/syntax_guide.md": frozenset({"3", "6"}),
+    # The sections of the standalone script.
+    "docs/extension_guide.md": frozenset({"2", "4"}),
+    # A section of the authoring guide, named after its link.
+    "docs/roadmap.md": frozenset({"5"}),
+    "samples/argument.md": frozenset({"1", "3", "4"}),
+}
 
 
 @dataclass(frozen=True)
@@ -74,7 +96,11 @@ def _definitions(spec_text: str) -> list[tuple[str, str]]:
     return _DEFINITION.findall(spec_text)
 
 
-def _violations(text: str, registry: dict[str, str], *, allow_bare: bool) -> list[Violation]:
+def _violations(
+    text: str, registry: dict[str, str], *, allow_bare: bool, name: str = ""
+) -> list[Violation]:
+    """The bad citations of `text`; `name` is its repo-relative path, which
+    decides the bare forms checked and the exemptions."""
     found: list[Violation] = []
     # Over the whole text, so a wrapped citation is read; its line is the ID's line.
     for m in _CITATION.finditer(text):
@@ -86,12 +112,17 @@ def _violations(text: str, registry: dict[str, str], *, allow_bare: bool) -> lis
             found.append(
                 Violation(lineno, f"{ordinal} [{slug}] should be {registry[slug]} [{slug}]")
             )
-    for lineno, line in enumerate(text.splitlines(), start=1):
-        if not allow_bare:
-            for match in _BARE.finditer(line):
-                found.append(
-                    Violation(lineno, f"bare citation {match.group(0)!r}: cite as ID [slug]")
-                )
+    if not allow_bare:
+        bare = _SAMPLE_BARE if name.startswith("samples/") else _BARE
+        own = _OWN_SECTIONS.get(name, frozenset())
+        for match in bare.finditer(text):
+            section = match.group("section")
+            if section is not None and (
+                section in own or _FORMAT_MD.search(text, 0, match.start())
+            ):
+                continue
+            lineno = text.count("\n", 0, match.start()) + 1
+            found.append(Violation(lineno, f"bare citation {match.group(0)!r}: cite as ID [slug]"))
     return sorted(found, key=lambda v: v.line)
 
 
@@ -110,7 +141,16 @@ _REGISTRY = {slug: ordinal for ordinal, slug in _ALL_DEFS}
 def test_discovery_is_non_empty() -> None:
     assert len(_FILES) >= 20, f"only {len(_FILES)} files scanned"
     assert _SPEC in _FILES
-    assert _REPO_ROOT / "skills" / "prosedag" / "SKILL.md" in _FILES
+    for name in (
+        "README.md",
+        "prosedag/linter.py",
+        "skills/prosedag/SKILL.md",
+        "scripts/conformance_reader.py",
+        "samples/argument.md",
+        "tests/reference/README.md",
+        "tests/test_linter.py",
+    ):
+        assert _REPO_ROOT / name in _FILES, f"{name} is not scanned"
 
 
 def test_registry_is_well_formed() -> None:
@@ -130,8 +170,9 @@ def test_registry_is_well_formed() -> None:
 )
 def test_citations_match_registry(path: Path) -> None:
     text = path.read_text(encoding="utf-8")
-    found = _violations(text, _REGISTRY, allow_bare=path == _SPEC)
-    report = [f"{path.relative_to(_REPO_ROOT).as_posix()}:{v.line}: {v.problem}" for v in found]
+    name = path.relative_to(_REPO_ROOT).as_posix()
+    found = _violations(text, _REGISTRY, allow_bare=path == _SPEC, name=name)
+    report = [f"{name}:{v.line}: {v.problem}" for v in found]
     assert not found, "\n".join(report)
 
 
@@ -165,8 +206,85 @@ def test_canary_bare_citation_fires(bare: str) -> None:
     assert len(found) == 1, found
 
 
+@pytest.mark.parametrize(
+    "bare",
+    [
+        "section 7",
+        "Section 4.2",
+        "sections 1 to 3",
+        "section\n7.1",
+        "section\n    # 7",
+        "section\n> 5",
+        'section "\n    "7',
+        "specification.md section 7",
+    ],
+    ids=["plain", "dotted", "plural", "wrapped", "comment", "quote", "string", "other-file"],
+)
+def test_canary_spelled_out_section_fires(bare: str) -> None:
+    found = _violations(f"Intro.\nSee {bare} for the rule.", _REGISTRY, allow_bare=False)
+    assert [v.line for v in found] == [2], found
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The next section has 7 rules.",
+        "## Section\n\n1. item",
+        "A crosssection 7 wide.",
+        "format.md section 2",
+        "docs/format.md section 5.",
+        "format.md (sections 1 to 3)",
+        "(`docs/format.md`, section 2)",
+        "(format.md\n    section 1a)",
+    ],
+    ids=["no-number", "blank-line", "compound", "plain", "path", "paren", "backtick", "wrapped"],
+)
+def test_canary_text_that_is_no_section_citation_passes(text: str) -> None:
+    assert _violations(text, _REGISTRY, allow_bare=False) == []
+
+
+def test_canary_format_md_exempts_only_its_own_section() -> None:
+    found = _violations("format.md section 2 and section 7.", _REGISTRY, allow_bare=False)
+    assert [v.problem for v in found] == ["bare citation 'section 7': cite as ID [slug]"]
+
+
+@pytest.mark.parametrize("name", sorted(_OWN_SECTIONS))
+def test_canary_own_sections_are_exempt_and_others_fire(name: str) -> None:
+    own = sorted(_OWN_SECTIONS[name])
+    text = " ".join(f"See section {number}." for number in own)
+    assert _violations(text, _REGISTRY, allow_bare=False, name=name) == []
+    # The same text in any other file, and another number in this one, are citations.
+    assert len(_violations(text, _REGISTRY, allow_bare=False, name="docs/x.md")) == len(own)
+    for other in ("7", "7.1", f"{own[0]}.2"):
+        assert len(_violations(f"See section {other}.", _REGISTRY, allow_bare=False, name=name)) == 1
+
+
+@pytest.mark.parametrize("name", sorted(_OWN_SECTIONS))
+def test_own_section_exemptions_are_used(name: str) -> None:
+    """A number no reference uses any more is a hole: remove it."""
+    text = (_REPO_ROOT / name).read_text(encoding="utf-8")
+    used = {m.group("section") for m in re.finditer(_SPELLED, text)}
+    assert _OWN_SECTIONS[name] <= used, f"unused exemption(s): {_OWN_SECTIONS[name] - used}"
+
+
+def test_canary_samples_check_spelled_out_and_form_only() -> None:
+    def problems(text: str) -> int:
+        return len(_violations(text, _REGISTRY, allow_bare=False, name="samples/x.md"))
+
+    assert problems("§1 Scope, FR-2 and EC-1.") == 0
+    assert problems("See section 7.") == 1
+    assert problems("The (Form 2.6) line.") == 1
+
+
+@pytest.mark.parametrize(
+    "name", ["prosedag/x.py", "tests/x.py", "docs/x.md", "scripts/x.py", "skills/x.md", "README.md"]
+)
+def test_canary_section_sign_and_spelled_out_fire_outside_samples(name: str) -> None:
+    assert len(_violations("§7 and section 7.", _REGISTRY, allow_bare=False, name=name)) == 2
+
+
 def test_canary_bare_citation_allowed_in_spec() -> None:
-    assert _violations("Section §4.4 heading.", _REGISTRY, allow_bare=True) == []
+    assert _violations("Section 4 and §4.4 heading.", _REGISTRY, allow_bare=True) == []
 
 
 def test_canary_valid_citations_pass() -> None:

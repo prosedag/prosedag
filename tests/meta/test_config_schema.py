@@ -1,5 +1,5 @@
 """
-Meta-test: packaged and sample configs use only the spec section 5 keys.
+Meta-test: packaged and sample configs use only the S11 [config-contract] keys.
 
 S11 [config-contract]: a config file carries the keys in
 {$schema, types, qualifiers, relations, containment_defaults, relation_classes,

@@ -19,11 +19,11 @@ All forms render in standard Markdown viewers (GitHub, VS Code, Obsidian) as sta
 | **F1 [`node-declaration`]** | **Node Declaration** (with optional Alias) | `**Type (Topic):** Body...`<br>`**Type (Topic) [@Alias]:** Body...`<br><br>*Examples:*<br>`**Claim (Latency SLA):** Peak p99...`<br>`**Decision (Store Engine) [@DEC-01]:** ...` | First child of `Paragraph`, `ListItem`, or `Heading` is `Strong`. Text satisfies Grammar S4 [header-grammar] with no qualifier. `Type` exists in configured vocabulary. | Emits **Node**:<br>• `id`: `@type:topic-slug`<br>• `aliases`: zero or more `[@Alias]` tags<br>• `body`: Sibling AST inlines/blocks |
 | **F2 [`qualified-declaration`]** | **Qualified Node Declaration** (with optional Alias) | `**Type [Qualifier] (Topic):** Body...`<br>`**Type [Qualifier] (Topic) [@Alias]:** ...`<br><br>*Example:*<br>`**Sub-question [Empirical] (Hit Rate) [@OQ-01]:** ...` | First child of `Paragraph`, `ListItem`, or `Heading` is `Strong`. Text satisfies Grammar S4 [header-grammar] with qualifier. `Type` validates against config. | Emits **Node**:<br>• `id`: `@type:topic-slug`<br>• `qualifier`: `Qualifier`<br>• `aliases`: zero or more `[@Alias]` tags<br>• `body`: Sibling AST inlines/blocks |
 | **F3 [`containment-edge`]** | **Containment Edge** (Structural Hierarchy) | Nested lists or section hierarchies:<br>`## **Goal (Ingest):** ...`<br>`**Decision (Engine):** ...`<br>`* **Risk (Memory):** ...` | Inferred via the AST Lexical Scope Stack (§4). Candidates buffered on entry; evaluated at document end, once every citation is known, via the Explicit Supersession Rule (S9 [supersession]). | Emits directed **Edge**:<br>• `source`: Active parent node ID<br>• `target`: Current node ID<br>• `relation`: Mapped default (S13 [containment-precedence])<br>*(Also populates `parent_id` attribute)* |
-| **F4 [`untyped-citation`]** | **Untyped Citation** (Soft Reference; the older form of F8 [ref-citation]) | `[-> @target]` or `[→ @target]`<br>`[-> @target1, @target2]`<br><br>*Example:*<br>`See telemetry in [-> @telemetry-run].` | Inline prose stream (S6 [citation-grammar], *Inline prose stream*) matching Grammar S6 [citation-grammar] without relation clauses. A line break inside the citation, soft or hard, reads as whitespace between its parts, so a citation may wrap across lines. | Emits **Ref Entry** (Citation Index):<br>• An undeclared target is a `check` finding in workspace mode only; a target that binds has its file part checked in every mode (§7, EC6 [file-qualified-citation])<br>• Creates **no** graph edge |
+| **F4 [`untyped-citation`]** | **Untyped Citation** (Soft Reference; the older form of F8 [ref-citation]) | `[-> @target]` or `[→ @target]`<br>`[-> @target1, @target2]`<br><br>*Example:*<br>`See telemetry in [-> @telemetry-run].` | Inline prose stream (S6 [citation-grammar], *Inline prose stream*) matching Grammar S6 [citation-grammar] without relation clauses. A line break inside the citation, soft or hard, reads as whitespace between its parts, so a citation may wrap across lines. | Emits **Ref Entry** (Citation Index):<br>• An undeclared target is a `check` finding in workspace mode only; a target that binds has its file part checked in every mode (S22 [finding-units], EC6 [file-qualified-citation])<br>• Creates **no** graph edge |
 | **F5 [`typed-citation`]** | **Typed Citation** (Explicit Dependency) | `[-> @target (rel)]` or `[→ @target (rel)]`<br>`[-> @t1, @t2 (rel1); @t3 (rel2)]`<br><br>*Example:*<br>`Adopted LMDB [-> @req:zero-copy (satisfies)].` | Inline prose stream (S6 [citation-grammar], *Inline prose stream*) matching Grammar S6 [citation-grammar] with relation clauses. A line break inside the citation, soft or hard, reads as whitespace between its parts, so a citation may wrap across lines. | Emits directed **Edge(s)**:<br>• `source`: Immediate enclosing node ID<br>• `target`: Normalized canonical target ID<br>• `relation`: `rel` |
 | **F6 [`cross-boundary-edge`]** | **Cross-Boundary Edge** (Anchor Block) | `> [edge: rel] -> target`<br><br>*Example:*<br>`> [edge: implements] -> specs/core.md#@req:zero-copy` | Any line of any paragraph whose nearest enclosing container is a `BlockQuote`, matching Grammar S7 [edge-block-grammar]; a lazy continuation line, with fewer `>` than its blockquote depth, is not F6. Mandatory arrow token, `->` or `→`. Source is active node in scope. | Emits directed **Edge**:<br>• `source`: Active source node in scope<br>• `target`: Resolved canonical target ID<br>• `relation`: `rel` |
 | **F7 [`metadata-line`]** | **Metadata Line** (Node Key/Value) | `> [meta: key] value`<br><br>*Example:*<br>`> [meta: status] accepted` | Any line of any paragraph whose nearest enclosing container is a `BlockQuote`, matching Grammar S18 [metadata-grammar]; the same lines as F6 [cross-boundary-edge] (S7 [edge-block-grammar]), lazy continuation lines excluded. Node is the active node in scope, as for an F6 source. | Sets **Node Metadata**:<br>• `metadata[key] = value` on the active node<br>• No edge, no ref<br>• No active node: nothing is set |
-| **F8 [`ref-citation`]** | **Reference Citation** (Soft Reference, keyword form; recommended over F4 [untyped-citation]) | `[ref: @target]`<br>`[ref: @target1, @target2]`<br><br>*Example:*<br>`See telemetry in [ref: @telemetry-run].` | Inline prose stream (S6 [citation-grammar], *Inline prose stream*) matching Grammar S6 [citation-grammar] `RefBlock`: the lowercase keyword `ref`, a colon, a target list; no relation, no `;` clause. The same places as F4 [untyped-citation]. A line break inside the citation, soft or hard, reads as whitespace between its parts. | Emits **Ref Entry** (Citation Index), exactly as F4 [untyped-citation]:<br>• An undeclared target is a `check` finding in workspace mode only; a target that binds has its file part checked in every mode (§7, EC6 [file-qualified-citation])<br>• Creates **no** graph edge |
+| **F8 [`ref-citation`]** | **Reference Citation** (Soft Reference, keyword form; recommended over F4 [untyped-citation]) | `[ref: @target]`<br>`[ref: @target1, @target2]`<br><br>*Example:*<br>`See telemetry in [ref: @telemetry-run].` | Inline prose stream (S6 [citation-grammar], *Inline prose stream*) matching Grammar S6 [citation-grammar] `RefBlock`: the lowercase keyword `ref`, a colon, a target list; no relation, no `;` clause. The same places as F4 [untyped-citation]. A line break inside the citation, soft or hard, reads as whitespace between its parts. | Emits **Ref Entry** (Citation Index), exactly as F4 [untyped-citation]:<br>• An undeclared target is a `check` finding in workspace mode only; a target that binds has its file part checked in every mode (S22 [finding-units], EC6 [file-qualified-citation])<br>• Creates **no** graph edge |
 
 ### 1.1 Examples of the forms
 
@@ -225,7 +225,7 @@ $$\text{Canonical ID} = \texttt{@} + \text{slugify}(\text{Type}) + \texttt{:} + 
    - If no hyphen found at index ≥ 32, truncate strictly at 64 characters.
    - Strip any resulting trailing hyphen.
 
-Plain case: type and topic slugified, lowercased, joined as `@type:topic-slug` (S1 [canonical-id], the formula). One node with no edge, so `check` reports `E_ORPHAN_NODE` (§7, diagnostic reporting).
+Plain case: type and topic slugified, lowercased, joined as `@type:topic-slug` (S1 [canonical-id], the formula). One node with no edge, so `check` reports `E_ORPHAN_NODE` (S21 [diagnostic-reporting]).
 
 ```markdown
 **Claim (Latency SLA):** Peak p99 stays low.
@@ -442,7 +442,7 @@ A citation's path holds no inert part of the inline prose stream (a code span, a
 
 A list item that is not a `Target` (`junk` in `[-> @a, junk, @b (supports)]`, or `@REQ#3` in `[-> @a, @REQ#3]`) is dropped from its citation; the other targets still count, and `prosedag lint` reports each such item as `W_MALFORMED_CITATION` at the citation's line, one warning per dropped item. A bracket with no valid target at all (`[-> @REQ#3 (supports)]`, `[-> not a target (bogus)]`, `[-> @a (Supports)]`) is not a citation: it stays prose and gets no warning. A clause that holds only a relation (`(refutes)` in `[-> @a (supports); (refutes)]`) keeps the parse: the other clauses stand, the relation is dropped (it gives no edge and no `W_UNKNOWN_RELATION`), and `prosedag lint` reports the clause as `W_MALFORMED_CITATION`, quoting `(refutes)`. A bracket with no valid target (`[-> (refutes)]`) stays prose with no warning. Commas before a relation-only clause are empty items: `[-> @claim:a (supports); , (refutes)]` keeps the `supports` edge, and lint quotes `(refutes)`, not `, (refutes)`. A relation-only clause is one written with no list item but empty ones; a clause whose list items are all dropped is not one: its relation goes with its items (no edge, no `W_UNKNOWN_RELATION`), and lint reports only the dropped items, so `[-> junk (supports); @claim:a]` gets one `W_MALFORMED_CITATION`, for `junk`. The grammar above describes a citation after these drops: the bracket is split into clauses and list items, the items that are not a `Target` are dropped, and what remains must match `CitationBlock` (a bracket opened by an arrow) or `RefBlock` (a bracket opened by `[ref:`). A `CitationBlock` holds at least one `TargetClause`, so `[-> (refutes)]`, `[-> ; (refutes);]` and `[-> , (refutes)]` do not match it; an `OtherClause` (empty, commas, or a relation after them) may stand before or after one (`[-> (refutes); @a]`).
 
-**Reference citation.** A bracket opened by `[ref:` is a reference citation (F8 [ref-citation]). Its opener is exactly `[ref:`: the keyword `ref` in lowercase ASCII letters, right after the `[` and right before the colon. `[Ref: @a]`, `[REF: @a]`, `[ ref: @a]`, `[ref : @a]`, `[ref @a]` and `[refs: @a]` open no citation: they are prose, with no ref and no warning. The keyword is read on the rendered text, as an arrow is (*Inline prose stream*, *Literal*), and the opener lies in one run of text, as an arrow's does (*Inline prose stream*, *Opener*): `[ref\: @x]` opens a reference citation, `[*ref*: @a]` and `[**ref:** @a]` are prose. After the colon, whitespace is optional and is `CitationWs`, as after an arrow: it may be empty, may be any run of whitespace and may hold a line break, so `[ref:@a]`, `[ref:   @a]` and `[ref:` / `@a]` across two lines are the same citation. This differs from `[meta:` in F7 [metadata-line], whose line is read on its own and admits no line break (S18 [metadata-grammar]). None of them draws a spacing warning (`W_UNSPACED_ARROW` is about an arrow; a reference citation has none). A bracket opened by `[ref:` is split into list items and read as the next paragraph says; what remains of a reference citation after its drops matches `RefBlock`: one target list, with no relation and no clause. A reference citation means exactly what an untyped arrow citation (F4 [untyped-citation]) means: each of its targets adds one ref site at the line of its `[ref:` (S15 [data-model]), with the citing node as the source, or none (EC1 [root-level-citation]); it gives no edge, so it supersedes nothing (S9 [supersession]); its targets bind and are checked as an untyped citation's are (EC5 [alias-citation], EC6 [file-qualified-citation], FR2 [id-collision], FR3 [cross-file-resolution], §7). Where this specification says what an *untyped citation* records or how its targets are checked, it says it of a reference citation too; only the grammar and the hint (*Hint*, below) tell them apart.
+**Reference citation.** A bracket opened by `[ref:` is a reference citation (F8 [ref-citation]). Its opener is exactly `[ref:`: the keyword `ref` in lowercase ASCII letters, right after the `[` and right before the colon. `[Ref: @a]`, `[REF: @a]`, `[ ref: @a]`, `[ref : @a]`, `[ref @a]` and `[refs: @a]` open no citation: they are prose, with no ref and no warning. The keyword is read on the rendered text, as an arrow is (*Inline prose stream*, *Literal*), and the opener lies in one run of text, as an arrow's does (*Inline prose stream*, *Opener*): `[ref\: @x]` opens a reference citation, `[*ref*: @a]` and `[**ref:** @a]` are prose. After the colon, whitespace is optional and is `CitationWs`, as after an arrow: it may be empty, may be any run of whitespace and may hold a line break, so `[ref:@a]`, `[ref:   @a]` and `[ref:` / `@a]` across two lines are the same citation. This differs from `[meta:` in F7 [metadata-line], whose line is read on its own and admits no line break (S18 [metadata-grammar]). None of them draws a spacing warning (`W_UNSPACED_ARROW` is about an arrow; a reference citation has none). A bracket opened by `[ref:` is split into list items and read as the next paragraph says; what remains of a reference citation after its drops matches `RefBlock`: one target list, with no relation and no clause. A reference citation means exactly what an untyped arrow citation (F4 [untyped-citation]) means: each of its targets adds one ref site at the line of its `[ref:` (S15 [data-model]), with the citing node as the source, or none (EC1 [root-level-citation]); it gives no edge, so it supersedes nothing (S9 [supersession]); its targets bind and are checked as an untyped citation's are (EC5 [alias-citation], EC6 [file-qualified-citation], FR2 [id-collision], FR3 [cross-file-resolution], S21 [diagnostic-reporting], S22 [finding-units]). Where this specification says what an *untyped citation* records or how its targets are checked, it says it of a reference citation too; only the grammar and the hint (*Hint*, below) tell them apart.
 
 **No relation, no clause in `[ref:`.** A reference citation never gives an edge. A bracket opened by `[ref:` is read in this order:
 
@@ -466,7 +466,7 @@ An opener that starts no bracket, because no `]` follows it in its inline prose 
 - **Soft Reference (Untyped):** `[-> @targetA, @targetB]` expands to two citation index entries with no graph edges.
 - **Reference (keyword form):** `[ref: @targetA, @targetB]` expands to the same two citation index entries with no graph edges. It is the recommended form of the soft reference above.
 
-**Unbound targets.** A citation whose target binds to no node (no node declares it, or more than one node declares the alias, FR2 [id-collision]) keeps its edges (a typed citation's) and its ref sites under the target as written, and `prosedag check` reports it (§7). A file-qualified target differs for the edge only: the edge target drops the file (S16 [path-provenance]), while the ref keeps it (EC6 [file-qualified-citation]).
+**Unbound targets.** A citation whose target binds to no node (no node declares it, or more than one node declares the alias, FR2 [id-collision]) keeps its edges (a typed citation's) and its ref sites under the target as written, and `prosedag check` reports it (S21 [diagnostic-reporting], S22 [finding-units]). A file-qualified target differs for the edge only: the edge target drops the file (S16 [path-provenance]), while the ref keeps it (EC6 [file-qualified-citation]).
 
 **Advisory:** `prosedag lint` emits `W_UNSPACED_ARROW` when the arrow is followed directly by anything `CitationWs` does not match, in a bracket that holds at least one valid target: `[->@target]`, and also `[->,;@target (supports)]`, where the arrow stands directly before `,`. A character `CitationWs` matches, such as U+001C in `[->` U+001C `@claim:a (supports)]`, draws no warning. The citation still parses; the warning is non-blocking. It is a **style warning**: `[->@target]` is valid syntax (`CitationWs ::= [\s]*`), and the linter recommends the spaced form for readability. A reference citation has no arrow and never draws it: `[ref:@target]` gets no warning.
 
@@ -1140,7 +1140,7 @@ A key that a config file or dict omits takes its value from the packaged config,
 
 A config read from a file, given or discovered, that holds an entry that is ignored, can never match or is no name the grammar allows still loads: the tool writes one `Warning: <file>: <problem>` line on stderr for each such problem, once per run, and no exit code changes. The problems are: a top-level key that is not one of `$schema`, `types`, `qualifiers`, `relations`, `containment_defaults`, `relation_classes` and `metadata`; a name in `types` that is no `TypeName` (S4 [header-grammar]), or a name in `relations`, or a `containment_defaults` `relation`, that is no `RelationName` (S6 [citation-grammar]); and a `qualifiers` key, or a `containment_defaults` `parent` or `child` other than `"*"`, that is no type in `types`. Only the entries the file itself sets are checked, since a packaged entry may name a type that the file's `types` dropped. A config that a program passes as a dict is not checked.
 
-For `prosedag lint`, `relations` is the relation vocabulary: a typed citation (F5 [typed-citation]) or F6 [cross-boundary-edge] edge whose relation is neither in `relations` nor a relation of the `containment_defaults` in effect (the config's own, or the packaged list when the config omits the key) is reported as `W_UNKNOWN_RELATION` (advisory, S5 [compiler-linter-split]). A config that omits `relations` has an open vocabulary, and no relation is checked; with no config, the packaged default list applies (§7.1).
+For `prosedag lint`, `relations` is the relation vocabulary: a typed citation (F5 [typed-citation]) or F6 [cross-boundary-edge] edge whose relation is neither in `relations` nor a relation of the `containment_defaults` in effect (the config's own, or the packaged list when the config omits the key) is reported as `W_UNKNOWN_RELATION` (advisory, S5 [compiler-linter-split]). A config that omits `relations` has an open vocabulary, and no relation is checked; with no config, the packaged default list applies (S21 [diagnostic-reporting]).
 
 `relation_classes` maps a relation name to its class, `causal` or `flow` (S17 [causal-acyclicity]); its values MUST be one of these two strings, case included. A relation it does not name is `causal`, whether or not `relations` lists it, and a containment relation is classed like any other. The packaged config has no `relation_classes`, so with no config, or with a config that omits the key, every relation is `causal`. A config that sets the key replaces the packaged value as a whole, like any other key. Its names are not checked against `relations`: a name that matches no relation classes nothing, so a misspelt name leaves its relation `causal`. `relation_classes` is not part of the relation vocabulary: when the vocabulary is checked, a typed citation or F6 [cross-boundary-edge] edge whose relation `relation_classes` names but `relations` does not list is still `W_UNKNOWN_RELATION`.
 
@@ -1372,7 +1372,7 @@ refs: Record<string, [line: number, source: string][]>;  // citation index: targ
 
 `children_ids` is computed at parse completion by inverting `ScopeStack.node_parents`: for each node N, `children_ids` is the list of all nodes C where `node_parents[C] == N.id`. This index is always populated from structural scope regardless of whether the containment edge was suppressed.
 
-A node carries type, topic, qualifier, aliases, parent and 1-based declaration line (S15 [data-model], the `Node` interface); the root-level node has no parent. A node with no edge is an `E_ORPHAN_NODE` (§7, diagnostic reporting).
+A node carries type, topic, qualifier, aliases, parent and 1-based declaration line (S15 [data-model], the `Node` interface); the root-level node has no parent. A node with no edge is an `E_ORPHAN_NODE` (S21 [diagnostic-reporting]).
 
 ```markdown
 Some prose.
@@ -1393,7 +1393,7 @@ Some prose.
 
 File paths MUST appear only in provenance fields (currently `Node.source_file`, S15 [data-model]), never in node IDs or edge sources/targets. Moving or renaming a file in a workspace does not change any ID or invalidate any citation. Provenance is used only for error reporting and workspace validation. Two places show a path that names no node: where a source node is missing (EC1 [root-level-citation]), the CLI writes the label `<file>:root`, which is not an ID; and the ref of a file-qualified citation that binds to no node keeps the target as written, file included (EC6 [file-qualified-citation]).
 
-The provenance of a written edge is its line in `edge_sites` (S15 [data-model]) with the source node's file. `check` puts it on a `Dangling edges:` line and in the `file` and `line` of a `dangling_edges` finding (§7).
+The provenance of a written edge is its line in `edge_sites` (S15 [data-model]) with the source node's file. `check` puts it on a `Dangling edges:` line and in the `file` and `line` of a `dangling_edges` finding (S21 [diagnostic-reporting]).
 
 File paths appear only in provenance; an F6 [cross-boundary-edge] edge whose target is file-qualified yields an edge with canonical IDs only (S16 [path-provenance]; S7 [edge-block-grammar], target resolution).
 
@@ -1424,9 +1424,9 @@ File paths appear only in provenance; an F6 [cross-boundary-edge] edge whose tar
 Every relation has a class, `causal` or `flow`. The config's `relation_classes` sets it, and a relation that `relation_classes` does not name is `causal` (S11 [config-contract]). An edge has the class of its relation. Informally, a causal edge states a justification or a dependency (`supports`, `depends_on`, `threatens`, the containment relations). A flow edge states a step in a sequence that may loop, such as a state transition, or a review that returns a draft to its author.
 
 1. **The causal subgraph** is the graph of the causal edges of `edges` (S15 [data-model]) and their ends. No flow edge is in it. Two edges that differ only in their relation are two edges, each with its own class, so the pair holds a causal edge when either relation is `causal`.
-2. **The causal subgraph MUST be acyclic.** `prosedag check` reports one `E_CYCLE` per strongly connected component of the causal subgraph that contains a cycle, a self-loop included (§7, *Diagnostic reporting*).
+2. **The causal subgraph MUST be acyclic.** `prosedag check` reports one `E_CYCLE` per strongly connected component of the causal subgraph that contains a cycle, a self-loop included (S21 [diagnostic-reporting]).
 3. **No other cycle is a finding.** A cycle of flow edges only is allowed, and so is a cycle of causal and flow edges together whose causal edges form no cycle on their own. Neither gives `E_CYCLE` or any other `check` finding.
-4. **The class changes nothing else.** A flow edge is in `edges` like a causal edge, and it counts for its ends against `E_ORPHAN_NODE` (§7, *Diagnostic reporting*).
+4. **The class changes nothing else.** A flow edge is in `edges` like a causal edge, and it counts for its ends against `E_ORPHAN_NODE` (S21 [diagnostic-reporting]).
 
 Two nodes linked both ways by a relation the config classes `flow` form a cycle of flow edges only, which is not a finding (S17 [causal-acyclicity], item 3).
 
@@ -1470,11 +1470,37 @@ Two nodes linked both ways by a relation the config classes `flow` form a cycle 
 | **FR5 [`markdown-pattern-collision`]** | **Markdown pattern collision:** Alerts (`[!NOTE]`) or prose blockquotes trigger parsing. | Zero | Alerts lack `Strong` delimiters and `(Topic)`. Prose blockquotes cannot trigger F6 [cross-boundary-edge] because `[edge: <rel>] ->` is a reserved syntactic prefix, nor F7 [metadata-line] because `[meta: <key>]` is one. |
 | **FR6 [`code-fence-isolation`]** | **Code fence contamination:** Syntax inside code fences or inline code spans enters graph. | Zero | Four isolation rules: (1) *Block code isolation* — `FencedCodeBlock` and `IndentedCodeBlock` AST nodes are never traversed; their contents are entirely invisible to the graph walker: code declares no node and gives no edge, ref or metadata. `prosedag lint` reads no code for its content either, with one exception: it reads the lines of an `IndentedCodeBlock` for the shapes S20 [indentation-guards] item 3 names (a declaration, a heading, a typed citation, an F6 [cross-boundary-edge] or F7 [metadata-line] line) and reports each such line as `W_INDENTED_CODE_HEADER`, which changes no graph. No other warning or hint reads code: an untyped citation or a reference citation in code draws nothing. The content of a `FencedCodeBlock` is never read. A code block's first line still starts a block, so `W_MISALIGNED_INDENT` (S20 [indentation-guards] item 2) may report its indentation, not its content. (2) *Inline trigger immunity* — ProseDAG syntax appearing entirely inside a top-level backtick span (e.g., `` `**Decision (Topic):**` ``, `` `[-> @target]` `` or `` `[ref: @target]` ``) is inert literal text; it cannot initiate a node declaration, a citation edge or a ref. (3) *Header code payload extraction* — When a `Strong` span is evaluated as a candidate header, nested `CodeSpan` tokens are permitted; the parser extracts their raw inner text (backticks stripped) so technical identifiers in topic names (e.g., `` **Decision (`LMDB` Engine):** `` → topic `"LMDB Engine"`) are preserved in the topic string and canonical slug. (4) *Non-prose inline content* — Every other part that S6 [citation-grammar] *Inert* lists is inert in the same way; see S6 [citation-grammar], *Inline prose stream*. |
 
-**Diagnostic reporting.** `prosedag check` reports findings by category in text mode (dangling edges, provenance, cycles, …). In `check --json`, every finding carries exactly one stable `code` from the codes named in this specification. A code that the tool does not emit yet is reserved. Fatal errors (`E_DUPLICATE_NODE_ID`) are printed with the code as the message prefix. Cycles and isolated nodes are findings like any other, coded `E_CYCLE` and `E_ORPHAN_NODE`; the `cycles` and `orphans` keys of `check --json` stay. There is one `E_CYCLE` per strongly connected component of the causal subgraph that contains a cycle (a self-loop included; S17 [causal-acyclicity]), and one `E_ORPHAN_NODE` per isolated node, in a deterministic order. An edge counts for its ends whether or not the other end is a declared node: a node whose only edge is dangling, or the target of an orphan edge, is not isolated. A typed citation whose target no node declares is one finding, under `dangling_edges`, in single-file and in workspace mode, not a second one under `dangling_refs` (several citations of one edge are counted as *What one finding is* says, below) (the `dangling_refs` key of `check --json` may still list its site); an untyped citation of the same target, from the same source or another, is still a finding of its own in workspace mode (*What one finding is*). An untyped citation of an undeclared target is a finding (`E_TARGET_NOT_FOUND`) only in workspace mode (more than one file); in a single document it stays in `refs` and `check --json` lists it under `dangling_refs`. A reference citation (F8 [ref-citation]) is an untyped citation here and in *What one finding is* below (S6 [citation-grammar], *Reference citation*). A lint hint (`H_UNTYPED_ARROW`, S5 [compiler-linter-split]) is never a `check` finding.
+#### **S21 [`diagnostic-reporting`]** Diagnostic reporting
 
-**Where a dangling edge is written.** A `dangling_edges` finding of `check --json` has a `file` and a `line`, and its `Dangling edges:` line in text mode ends with both. They name the first place in `edge_sites` (S15 [data-model]) that writes the edge of that finding with a target of its code (*What one finding is*, below). With the default parser every such finding has one. With a parser that records no entry for the edge, they name a citation of it in `refs` when that is certain; otherwise `file` and `line` are `null` and the text line has none; a parser that records a line but no `source_file` gives a `line` with a `null` `file`.
+`prosedag check` reports findings by category in text mode (dangling edges, provenance, cycles, …). In `check --json`, every finding carries exactly one stable `code` from the codes named in this specification. A code that the tool does not emit yet is reserved. Fatal errors (`E_DUPLICATE_NODE_ID`) are printed with the code as the message prefix. Cycles and isolated nodes are findings like any other, coded `E_CYCLE` and `E_ORPHAN_NODE`; the `cycles` and `orphans` keys of `check --json` stay. There is one `E_CYCLE` per strongly connected component of the causal subgraph that contains a cycle (a self-loop included; S17 [causal-acyclicity]), and one `E_ORPHAN_NODE` per isolated node, in a deterministic order. An edge counts for its ends whether or not the other end is a declared node: a node whose only edge is dangling, or the target of an orphan edge, is not isolated. A typed citation whose target no node declares is one finding, under `dangling_edges`, in single-file and in workspace mode, not a second one under `dangling_refs` (several citations of one edge are counted as S22 [finding-units] says, below) (the `dangling_refs` key of `check --json` may still list its site); an untyped citation of the same target, from the same source or another, is still a finding of its own in workspace mode (S22 [finding-units]). An untyped citation of an undeclared target is a finding (`E_TARGET_NOT_FOUND`) only in workspace mode (more than one file); in a single document it stays in `refs` and `check --json` lists it under `dangling_refs`. A reference citation (F8 [ref-citation]) is an untyped citation here and in S22 [finding-units] below (S6 [citation-grammar], *Reference citation*). A lint hint (`H_UNTYPED_ARROW`, S5 [compiler-linter-split]) is never a `check` finding. The table of codes under *7.1 Diagnostic Codes*, below, is part of this rule.
 
-**What one finding is.** Each finding stands for one distinct problem:
+**Where a dangling edge is written.** A `dangling_edges` finding of `check --json` has a `file` and a `line`, and its `Dangling edges:` line in text mode ends with both. They name the first place in `edge_sites` (S15 [data-model]) that writes the edge of that finding with a target of its code (S22 [finding-units], below). With the default parser every such finding has one. With a parser that records no entry for the edge, they name a citation of it in `refs` when that is certain; otherwise `file` and `line` are `null` and the text line has none; a parser that records a line but no `source_file` gives a `line` with a `null` `file`.
+
+Plain case: a dangling edge counts for its source, so only the node with no edge at all is isolated: one `E_TARGET_NOT_FOUND` and one `E_ORPHAN_NODE` (S21 [diagnostic-reporting]).
+
+```markdown
+**Claim (A):** a [-> @claim:ghost (supports)].
+
+**Claim (B):** b.
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:a": {"type": "Claim", "topic": "A", "line": 1},
+    "@claim:b": {"type": "Claim", "topic": "B", "line": 3}
+  },
+  "edges": [["@claim:a", "@claim:ghost", "supports"]],
+  "refs": {
+    "@claim:ghost": [[1, "@claim:a"]]
+  },
+  "check": ["E_TARGET_NOT_FOUND", "E_ORPHAN_NODE"]
+}
+```
+
+#### **S22 [`finding-units`]** What one finding is
+
+Each finding stands for one distinct problem:
 
 - `E_ORPHAN_EDGE`: one per distinct orphan edge (EC1 [root-level-citation]). An orphan edge is not a dangling edge: a target of it that binds to no node gives no `E_TARGET_NOT_FOUND`, `E_TARGET_NOT_FOUND_IN_FILE` or `E_FILE_NOT_FOUND`.
 - A typed citation or F6 [cross-boundary-edge] edge with a source node whose target no node declares (`E_TARGET_NOT_FOUND`, `E_TARGET_NOT_FOUND_IN_FILE`, `E_FILE_NOT_FOUND`, EC6 [file-qualified-citation]): one finding per distinct edge and code. `[-> @x (supports)]` written twice under one source is one finding; `[-> other.md#@x (supports)]` beside `[-> @x (supports)]`, with no file `other.md`, is one edge and two findings, `E_FILE_NOT_FOUND` and `E_TARGET_NOT_FOUND`, in either order.
@@ -1483,6 +1509,25 @@ Two nodes linked both ways by a relation the config classes `flow` form a cycle 
 - The file check of a target that binds (`E_FILE_NOT_FOUND` under EC6 [file-qualified-citation] item 1, `E_PROVENANCE_MISMATCH` under item 3), in single-file and in workspace mode: for a citation, typed or untyped, one per citation site (the node, the file part, the citing source and the line); for an F6 [cross-boundary-edge] edge, one per node, file part and source, whatever the relation (an orphan edge's source being its file), so two copies of an edge, or two edges that differ only in their relation, are one finding.
 
 A target that more than one node declares as an alias also binds to no node (S6 [citation-grammar], *Unbound targets*), but it gives `E_AMBIGUOUS_TARGET` only, never one of the not-found codes.
+
+Plain case: a typed citation written twice under one source is one edge and one finding (S22 [finding-units]).
+
+```markdown
+**Claim (A):** a [-> @claim:ghost (supports)], again [-> @claim:ghost (supports)].
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:a": {"type": "Claim", "topic": "A", "line": 1}
+  },
+  "edges": [["@claim:a", "@claim:ghost", "supports"]],
+  "refs": {
+    "@claim:ghost": [[1, "@claim:a"], [1, "@claim:a"]]
+  },
+  "check": ["E_TARGET_NOT_FOUND"]
+}
+```
 
 #### Examples of the risk mitigations
 
@@ -1541,7 +1586,7 @@ A file-qualified citation naming a file not in the workspace is `E_FILE_NOT_FOUN
 
 #### FR4 [`invisible-breakage`] example
 
-After a topic edit the old slug no longer resolves. `E_UNRESOLVED_TARGET` is reserved and not emitted; the finding is `E_TARGET_NOT_FOUND` (FR4 [invisible-breakage]; §7.1).
+After a topic edit the old slug no longer resolves. `E_UNRESOLVED_TARGET` is reserved and not emitted; the finding is `E_TARGET_NOT_FOUND` (FR4 [invisible-breakage]; S21 [diagnostic-reporting]).
 
 ```markdown
 **Claim (Latency SLO):** Peak p99 is low.
@@ -1620,7 +1665,7 @@ Every code the tool can emit, and every code it reserves. An `E_` code is an err
 | `E_UNRESOLVED_TARGET` | reserved (FR4) | FR4 [`invisible-breakage`] |
 | `E_ORPHAN_EDGE` | emitted | EC1 [`root-level-citation`] |
 | `E_CYCLE` | emitted | S17 [`causal-acyclicity`] |
-| `E_ORPHAN_NODE` | emitted | §7 diagnostic reporting |
+| `E_ORPHAN_NODE` | emitted | S21 [diagnostic-reporting] |
 | `E_UNKNOWN_QUALIFIER` | emitted | S12 [`qualifier-policy`] |
 | `E_NESTING_LIMIT` | emitted | S14 [`immutable-syntax`] *Nesting limit* (lint; a graph command rejects the document with an `Error:` line) |
 | `E_UNKNOWN_METADATA_KEY` | emitted | S19 [`metadata-policy`] (only under `check --strict-metadata`) |
@@ -1803,7 +1848,7 @@ For `[-> architecture.md#@req:core (implements)]`:
 2. Node missing from target file → `E_TARGET_NOT_FOUND_IN_FILE`.
 3. Node exists in a different file → `E_PROVENANCE_MISMATCH`. The edge and the ref bind to the node's canonical ID, and `check` reports the mismatch: rerouting is never silent.
 
-A file-qualified target of an untyped or reference citation (`[-> architecture.md#@req:core]`, `[ref: architecture.md#@req:core]`, F8 [ref-citation]) has a ref and no edge; its ref binds and its file is checked under the same items, with the findings §7 gives an untyped citation (*Diagnostic reporting*, *What one finding is*): in a single document a target that binds to no node gives no finding, whatever its file part.
+A file-qualified target of an untyped or reference citation (`[-> architecture.md#@req:core]`, `[ref: architecture.md#@req:core]`, F8 [ref-citation]) has a ref and no edge; its ref binds and its file is checked under the same items, with the findings S21 [diagnostic-reporting] and S22 [finding-units] give an untyped citation: in a single document a target that binds to no node gives no finding, whatever its file part.
 
 Item 1 comes first: a target whose file is not in the workspace is `E_FILE_NOT_FOUND`, also when the node is declared in another file. Items 2 and 3 apply to a file that exists but does not declare the node: item 3 when the node is declared in another file, else item 2. The file is checked, never used to find the node (S16 [path-provenance]): a citation binds to the node its bare target names, if one declares it, whatever the file part says, and every mismatch is reported. So under item 3, and under item 1 when a node declares the bare target, the citation binds to that node. Under item 2, and under item 1 when no node declares the bare target, it binds to no node (S6 [citation-grammar], *Unbound targets*): its edge keeps the bare ID (`@req:core`) and its ref keeps the target as written (`architecture.md#@req:core`).
 
@@ -1860,7 +1905,7 @@ Tests that a GFM alert is ignored by the walker (EC7 [alert-in-blockquote]).
 
 ### 9.1 **X1 [`single-document-example`]** Single-Document Technical Argument (`storage.md`)
 
-The document, then the output a conforming implementation produces (S15 [data-model]). The untyped citation of `@benchmark-telemetry` records a ref; in a single document it is no `check` finding (§7), and lint hints toward `[ref: @benchmark-telemetry]` (S6 [citation-grammar], *Hint*).
+The document, then the output a conforming implementation produces (S15 [data-model]). The untyped citation of `@benchmark-telemetry` records a ref; in a single document it is no `check` finding (S21 [diagnostic-reporting]), and lint hints toward `[ref: @benchmark-telemetry]` (S6 [citation-grammar], *Hint*).
 ```markdown
 # Storage Engine Evaluation
 
@@ -2024,7 +2069,7 @@ This block is not a conformance example. It shows the planned shape, with proven
 
 #### Current output
 
-The same two files as one workspace, and the output a conforming implementation produces. The untyped citation of the undeclared runbook is `E_TARGET_NOT_FOUND`, since the workspace holds more than one file (§7), and lint hints toward `[ref: @runbook:failover]` (S6 [citation-grammar], *Hint*).
+The same two files as one workspace, and the output a conforming implementation produces. The untyped citation of the undeclared runbook is `E_TARGET_NOT_FOUND`, since the workspace holds more than one file (S21 [diagnostic-reporting]), and lint hints toward `[ref: @runbook:failover]` (S6 [citation-grammar], *Hint*).
 
 ```markdown file=specs/governance.md
 # Architectural Governance
@@ -2196,5 +2241,6 @@ This appendix is not normative. It maps each decision that changed the text abov
 | `edge-sites` | 2026-12-23 | S15 [data-model] (`edge_sites` optional; `export --format json` writes it), S16 [path-provenance] (the provenance of a written edge), §7 (`file` and `line` of a `dangling_edges` finding) |
 | `nesting-limit` | 2026-12-23 | S14 [immutable-syntax] *Nesting limit* (100 levels; content past it is an error, not skipped), §7.1 (`E_NESTING_LIMIT`) |
 | `one-inert-list` | 2026-12-23 | FR6 [code-fence-isolation] rule 4 and S20 [indentation-guards] item 1 (refer to the constructs of S6 [citation-grammar] *Inert*; S20 item 1 says that link text counts too; no change of meaning) |
+| `finding-rule-ids` | 2026-12-23 | §7 (*Diagnostic reporting* is rule S21 [diagnostic-reporting], with the code table of §7.1, and *What one finding is* is rule S22 [finding-units], each with an example; citations of them name the rules; no change of meaning) |
 
 The pass-1 fixes H14e (§4.3 step 3, the relation is resolved after the pop) and H14f (§4.2, candidates are committed only at document end) changed the illustrative code and walkthrough.
