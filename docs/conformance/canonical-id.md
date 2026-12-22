@@ -198,3 +198,18 @@ The digest's input is trimmed first and NFKC-normalized after, with no second tr
   "check": ["E_ORPHAN_NODE"]
 }
 ```
+
+Lowercasing uses Unicode's full mapping: `İ` (U+0130) gives `i` and U+0307, and U+0307 becomes the hyphen. The simple mapping would give `ix` (S1 [canonical-id], step 2).
+
+```markdown
+**Claim (İx):** body.
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:i-x": {"type": "Claim", "topic": "İx", "line": 1}
+  },
+  "check": ["E_ORPHAN_NODE"]
+}
+```

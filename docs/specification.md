@@ -211,7 +211,7 @@ $$\text{Canonical ID} = \texttt{@} + \text{slugify}(\text{Type}) + \texttt{:} + 
 
 #### Algorithm `slugify-capped(text, max_len=64)`:
 1. Apply Unicode Normalization Form KC (NFKC).
-2. Lowercase; replace each run of characters outside `a-z0-9` with one `-`. There is no transliteration: `Café Crème` gives `caf-cr-me`.
+2. Lowercase with Unicode's full mapping, whatever the locale: `İ` (U+0130) gives `i` and U+0307, so `İx` gives `i-x`. Replace each run of characters outside `a-z0-9` with one `-`. There is no transliteration: `Café Crème` gives `caf-cr-me`.
 3. Collapse consecutive hyphens (`--` → `-`); strip leading/trailing hyphens.
 4. If the resulting string is empty (the topic has no character in `a-z0-9` after step 2, such as a CJK or pure-symbol topic), compute SHA-256 over the UTF-8 bytes of the topic text, trimmed first and then NFKC-normalized, with no second trim, and not lowercased, and return `u-` followed by the first 8 characters of its lowercase hex digest (`日本語` gives `u-77710aed`). This guarantees distinct, deterministic IDs for CJK topics and pure-symbol topics.
    - The topic text is the header's topic as S4 [header-grammar] reads it: decoded, with each line break as one space.
@@ -2101,5 +2101,6 @@ This appendix is not normative. It maps each decision that changed the text abov
 | `file-part-slashes` | 2026-12-22 | EC6 [file-qualified-citation] (*Which file a file part names*: a part that starts or ends with `/` names no file) |
 | `wording-hint-trim-source` | 2026-12-22 | §1 F4 and F8 rows (an undeclared target waits for workspace mode; a bound target's file part is checked in every mode); FR2 [id-collision] (the duplicate-ID hint); S1 [canonical-id] step 4 (trim first, then NFKC, no second trim; the trimmed set); S15 [data-model] (`topic`, `source_file`) |
 | `duplicate-hint-kept-slug` | 2026-12-22 | FR2 [id-collision] (the duplicate-ID hint names the part of the slug that the ID keeps: S1 [canonical-id] step 6 can cut a long slug at a hyphen before character 64) |
+| `slug-lowercase-mapping` | 2026-12-22 | S1 [canonical-id] step 2 (the lowercase mapping is Unicode's full one, whatever the locale) |
 
 The pass-1 fixes H14e (§4.3 step 3, the relation is resolved after the pop) and H14f (§4.2, candidates are committed only at document end) changed the illustrative code and walkthrough.
