@@ -55,6 +55,7 @@ from prosedag.parsers.markdown_parser import (
     _parse_text,
     _read_document,
     _stat_found,
+    _warned_config_lines,
     load_config,
 )
 
@@ -1178,6 +1179,7 @@ def main() -> None:
         reconfigure = None
     if reconfigure is not None:
         reconfigure(errors="backslashreplace")
+    _warned_config_lines.clear()  # each run writes its own config warnings
     try:
         _main()
     except ValueError as e:

@@ -61,6 +61,7 @@ from markdown_it.token import Token
 from prosedag.ir import _one_line
 from prosedag.parsers.markdown_parser import (
     _NODE_HEADER_PREFIX_RE,
+    _TYPE_NAME_RE,
     _UNSPACED_HEADER_PREFIX_RE,
     CROSS_EDGE_LINE_RE,
     CROSS_EDGE_RE,
@@ -1375,12 +1376,15 @@ def _strong_header_warnings(
 
     type_name, qualifier, raw_topic, _ = header
 
+    # Only a TypeName can be declared (S4 [header-grammar]), so only one is near.
+    declarable = {t for t in types if _TYPE_NAME_RE.fullmatch(t)}
+
     # W_MISSING_COLON: candidate declaration without terminal colon. A topic of
     # several parenthesised groups without the colon is prose.
     if not has_colon:
         is_candidate = not _topic_is_groups(raw_topic) and (
             type_name in types
-            or any(_levenshtein(type_name, t) <= 2 for t in types)
+            or any(_levenshtein(type_name, t) <= 2 for t in declarable)
         )
         if is_candidate:
             message = (
@@ -1388,7 +1392,7 @@ def _strong_header_warnings(
                 "Node declarations must terminate with a colon."
             )
             if stray:
-                message = _stray_punctuation_message(written, stray, type_name, raw_topic, types)
+                message = _stray_punctuation_message(written, stray, type_name, raw_topic, declarable)
             return [
                 LintWarning(
                     code="W_MISSING_COLON",
@@ -1403,7 +1407,7 @@ def _strong_header_warnings(
     if type_name not in types:
         # The closest type, ties by name: types is a set, so the first
         # match in iteration order would depend on the hash seed.
-        near = sorted((_levenshtein(type_name, t), t) for t in types)
+        near = sorted((_levenshtein(type_name, t), t) for t in declarable)
         if near and near[0][0] <= 2:
             space = " The topic needs a space before its '(' too." if unspaced else ""
             return [

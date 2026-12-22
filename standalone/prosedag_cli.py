@@ -842,7 +842,14 @@ def _is_metadata_map(value: Any) -> bool:
         for entry in value.values()
     )
 
-# S11 [config-contract] keys: (expected shape, check). Unknown keys are ignored.
+# The names a header and a relation can be written with (TypeName, S4
+# [header-grammar]; RelationName, S6 [citation-grammar]).
+_TYPE_NAME = r"[A-Z][a-zA-Z0-9_-]*"
+_TYPE_NAME_RE = re.compile(_TYPE_NAME)
+_RELATION_NAME_RE = re.compile(r"[a-z][a-z0-9_-]*")
+
+# S11 [config-contract] keys: (expected shape, check). Unknown keys are ignored,
+# with a warning (_config_problems).
 _CONFIG_KEY_SHAPES: dict[str, tuple[str, Callable[[Any], bool]]] = {
     "$schema": ("a string", lambda v: isinstance(v, str)),
     "types": ("a list of strings", _is_str_list),
@@ -913,6 +920,55 @@ def _validate_config(raw: Any, origin: str) -> dict[str, Any]:
             f"(more than {_CONFIG_MAX_DEPTH} levels of objects and arrays)"
         )
     return raw
+
+def _config_problems(user: dict[str, Any], types: Collection[str]) -> Iterator[str]:
+    """What is ignored or can never match among the entries the config file *user*
+    sets (S11 [config-contract]); *types* are the types in effect. Packaged entries
+    are not looked at: they may name a type that *user* dropped. A name is written
+    with repr(), so it stays on one line."""
+    for key in user:
+        if key not in _CONFIG_KEY_SHAPES:
+            yield f"unknown key {key!r} is ignored"
+    rules = user.get("containment_defaults", [])
+    for name in user.get("types", []):
+        if not _TYPE_NAME_RE.fullmatch(name):
+            yield f"{name!r} in 'types' is not a valid type name"
+    for name in user.get("relations", []):
+        if not _RELATION_NAME_RE.fullmatch(name):
+            yield f"{name!r} in 'relations' is not a valid relation name"
+    for rule in rules:
+        if not _RELATION_NAME_RE.fullmatch(rule["relation"]):
+            yield (
+                f"relation {rule['relation']!r} in 'containment_defaults' "
+                "is not a valid relation name"
+            )
+    for name in user.get("qualifiers", {}):
+        if name not in types:
+            yield f"{name!r} in 'qualifiers' is not a configured type"
+    for rule in rules:
+        for end in ("parent", "child"):
+            if rule[end] != "*" and rule[end] not in types:
+                yield (
+                    f"{end} {rule[end]!r} in 'containment_defaults' "
+                    "is not a configured type"
+                )
+
+# The config warnings already written, so each is one line per CLI run, however
+# often the file is loaded (a --parser module may load it once per document).
+# main() clears it; a program that calls the library sees each once per process.
+_warned_config_lines: set[str] = set()
+
+def _load_config_file(path: Path) -> dict[str, Any]:
+    """The config in the file *path*, merged, else ConfigError. Each problem of a
+    config that loads is one 'Warning:' line on stderr."""
+    raw = _read_config_file(path)
+    merged = _merge_file_config(raw, f"config file '{path}'")
+    for problem in _config_problems(raw, merged["types"]):
+        line = _one_line(f"Warning: {path}: {problem}")
+        if line not in _warned_config_lines:
+            _warned_config_lines.add(line)
+            print(line, file=sys.stderr)
+    return merged
 
 class _LoadedConfig(dict):
     """A config load_config returned: already validated and merged, so while its
@@ -1073,6 +1129,11 @@ def load_config(source: str | dict | None = None) -> dict[str, Any]:
     (no path given) warns and falls back to the next candidate, and only on a
     ConfigError: any other error is a bug and propagates.
 
+    A config read from a file, given or discovered, that loads can still hold
+    entries that are ignored or can never match: each is one warning on stderr
+    (S11 [config-contract]), once per process, or per run of the CLI. A dict is not
+    checked for them.
+
     The result is a mutable dict. parse, lint and lint_text use it as it is while
     unchanged; a top-level change (c["types"] = [...], del, pop, update and the like)
     is validated again at the next use. A nested change such as c["types"].append(1)
@@ -1083,7 +1144,7 @@ def load_config(source: str | dict | None = None) -> dict[str, Any]:
 
     if source is not None:
         path = _explicit_config_path(source)
-        return _merge_file_config(_read_config_file(path), f"config file '{path}'")
+        return _load_config_file(path)
 
     candidates = [
         Path("graph_config.json"),
@@ -1098,7 +1159,7 @@ def load_config(source: str | dict | None = None) -> dict[str, Any]:
             continue
         if found is not None and stat.S_ISREG(found.st_mode):
             try:
-                return _merge_file_config(_read_config_file(p), f"config file '{p}'")
+                return _load_config_file(p)
             except ConfigError as e:
                 print(f"Warning: {p}: {e}", file=sys.stderr)
     return _merge_file_config(
@@ -1464,7 +1525,7 @@ class _ScopeStack:
 # ---------------------------------------------------------------------------
 
 _HEADER_TYPE = (
-    r"^([A-Z][a-zA-Z0-9_-]*)"  # TypeName (S4 [header-grammar]): one letter is enough
+    r"^(" + _TYPE_NAME + r")"  # TypeName (S4 [header-grammar]): one letter is enough
     r"(?:[ \t]+\[([A-Za-z0-9_-]+(?:[ \t]+[A-Za-z0-9_-]+)*)\])?"
 )
 _NODE_HEADER_PREFIX_RE = re.compile(_HEADER_TYPE + r"[ \t]+\(")
@@ -4001,12 +4062,15 @@ def _strong_header_warnings(
 
     type_name, qualifier, raw_topic, _ = header
 
+    # Only a TypeName can be declared (S4 [header-grammar]), so only one is near.
+    declarable = {t for t in types if _TYPE_NAME_RE.fullmatch(t)}
+
     # W_MISSING_COLON: candidate declaration without terminal colon. A topic of
     # several parenthesised groups without the colon is prose.
     if not has_colon:
         is_candidate = not _topic_is_groups(raw_topic) and (
             type_name in types
-            or any(_levenshtein(type_name, t) <= 2 for t in types)
+            or any(_levenshtein(type_name, t) <= 2 for t in declarable)
         )
         if is_candidate:
             message = (
@@ -4014,7 +4078,7 @@ def _strong_header_warnings(
                 "Node declarations must terminate with a colon."
             )
             if stray:
-                message = _stray_punctuation_message(written, stray, type_name, raw_topic, types)
+                message = _stray_punctuation_message(written, stray, type_name, raw_topic, declarable)
             return [
                 LintWarning(
                     code="W_MISSING_COLON",
@@ -4029,7 +4093,7 @@ def _strong_header_warnings(
     if type_name not in types:
         # The closest type, ties by name: types is a set, so the first
         # match in iteration order would depend on the hash seed.
-        near = sorted((_levenshtein(type_name, t), t) for t in types)
+        near = sorted((_levenshtein(type_name, t), t) for t in declarable)
         if near and near[0][0] <= 2:
             space = " The topic needs a space before its '(' too." if unspaced else ""
             return [
@@ -5397,7 +5461,7 @@ COMMANDS: list[dict[str, Any]] = [
             "Advisory near-miss scanner for the default grammar. A --parser other "
             "than the default is an error (exit 1). "
             "Codes: W_SUSPECTED_TYPO (type within edit distance 2 of a configured "
-            "type), W_MISSING_COLON (declaration without terminal colon, also with one "
+            "type that a header can declare), W_MISSING_COLON (declaration without terminal colon, also with one "
             "of '.,;!?' or a fullwidth colon or semicolon in its place, '(A).'), "
             "W_MALFORMED_HEADER (configured type and terminal colon, but the space "
             "before the topic is missing, 'Claim(A):', or the topic "
@@ -5514,7 +5578,10 @@ GLOBAL_FLAGS: dict[str, dict[str, Any]] = {
             "A path that is not a file is an error (exit 1) for every parser and "
             "command; with the default parser a file that does not parse, whose "
             "top level is not an object, or with a known key of the wrong type is "
-            "also an error. It never falls back to the defaults."
+            "also an error. It never falls back to the defaults. With the default "
+            "parser a config file's unknown key, invalid type or relation name, or "
+            "qualifiers or containment parent or child that is no configured type "
+            "is one warning on stderr; the exit code does not change."
         ),
     },
     "--parser": {
@@ -6617,6 +6684,7 @@ def main() -> None:
         reconfigure = None
     if reconfigure is not None:
         reconfigure(errors="backslashreplace")
+    _warned_config_lines.clear()  # each run writes its own config warnings
     try:
         _main()
     except ValueError as e:

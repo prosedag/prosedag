@@ -42,6 +42,7 @@ from prosedag.ir import (
     GraphIR,
     NodeAttr,
     _is_str_list,
+    _one_line,
     _split_target,
     check_alias_collisions,
 )
@@ -156,7 +157,14 @@ def _is_metadata_map(value: Any) -> bool:
     )
 
 
-# S11 [config-contract] keys: (expected shape, check). Unknown keys are ignored.
+# The names a header and a relation can be written with (TypeName, S4
+# [header-grammar]; RelationName, S6 [citation-grammar]).
+_TYPE_NAME = r"[A-Z][a-zA-Z0-9_-]*"
+_TYPE_NAME_RE = re.compile(_TYPE_NAME)
+_RELATION_NAME_RE = re.compile(r"[a-z][a-z0-9_-]*")
+
+# S11 [config-contract] keys: (expected shape, check). Unknown keys are ignored,
+# with a warning (_config_problems).
 _CONFIG_KEY_SHAPES: dict[str, tuple[str, Callable[[Any], bool]]] = {
     "$schema": ("a string", lambda v: isinstance(v, str)),
     "types": ("a list of strings", _is_str_list),
@@ -230,6 +238,58 @@ def _validate_config(raw: Any, origin: str) -> dict[str, Any]:
             f"(more than {_CONFIG_MAX_DEPTH} levels of objects and arrays)"
         )
     return raw
+
+
+def _config_problems(user: dict[str, Any], types: Collection[str]) -> Iterator[str]:
+    """What is ignored or can never match among the entries the config file *user*
+    sets (S11 [config-contract]); *types* are the types in effect. Packaged entries
+    are not looked at: they may name a type that *user* dropped. A name is written
+    with repr(), so it stays on one line."""
+    for key in user:
+        if key not in _CONFIG_KEY_SHAPES:
+            yield f"unknown key {key!r} is ignored"
+    rules = user.get("containment_defaults", [])
+    for name in user.get("types", []):
+        if not _TYPE_NAME_RE.fullmatch(name):
+            yield f"{name!r} in 'types' is not a valid type name"
+    for name in user.get("relations", []):
+        if not _RELATION_NAME_RE.fullmatch(name):
+            yield f"{name!r} in 'relations' is not a valid relation name"
+    for rule in rules:
+        if not _RELATION_NAME_RE.fullmatch(rule["relation"]):
+            yield (
+                f"relation {rule['relation']!r} in 'containment_defaults' "
+                "is not a valid relation name"
+            )
+    for name in user.get("qualifiers", {}):
+        if name not in types:
+            yield f"{name!r} in 'qualifiers' is not a configured type"
+    for rule in rules:
+        for end in ("parent", "child"):
+            if rule[end] != "*" and rule[end] not in types:
+                yield (
+                    f"{end} {rule[end]!r} in 'containment_defaults' "
+                    "is not a configured type"
+                )
+
+
+# The config warnings already written, so each is one line per CLI run, however
+# often the file is loaded (a --parser module may load it once per document).
+# main() clears it; a program that calls the library sees each once per process.
+_warned_config_lines: set[str] = set()
+
+
+def _load_config_file(path: Path) -> dict[str, Any]:
+    """The config in the file *path*, merged, else ConfigError. Each problem of a
+    config that loads is one 'Warning:' line on stderr."""
+    raw = _read_config_file(path)
+    merged = _merge_file_config(raw, f"config file '{path}'")
+    for problem in _config_problems(raw, merged["types"]):
+        line = _one_line(f"Warning: {path}: {problem}")
+        if line not in _warned_config_lines:
+            _warned_config_lines.add(line)
+            print(line, file=sys.stderr)
+    return merged
 
 
 class _LoadedConfig(dict):
@@ -328,6 +388,11 @@ def load_config(source: str | dict | None = None) -> dict[str, Any]:
     (no path given) warns and falls back to the next candidate, and only on a
     ConfigError: any other error is a bug and propagates.
 
+    A config read from a file, given or discovered, that loads can still hold
+    entries that are ignored or can never match: each is one warning on stderr
+    (S11 [config-contract]), once per process, or per run of the CLI. A dict is not
+    checked for them.
+
     The result is a mutable dict. parse, lint and lint_text use it as it is while
     unchanged; a top-level change (c["types"] = [...], del, pop, update and the like)
     is validated again at the next use. A nested change such as c["types"].append(1)
@@ -338,7 +403,7 @@ def load_config(source: str | dict | None = None) -> dict[str, Any]:
 
     if source is not None:
         path = _explicit_config_path(source)
-        return _merge_file_config(_read_config_file(path), f"config file '{path}'")
+        return _load_config_file(path)
 
     candidates = [
         Path("graph_config.json"),
@@ -354,7 +419,7 @@ def load_config(source: str | dict | None = None) -> dict[str, Any]:
             continue
         if found is not None and stat.S_ISREG(found.st_mode):
             try:
-                return _merge_file_config(_read_config_file(p), f"config file '{p}'")
+                return _load_config_file(p)
             except ConfigError as e:
                 print(f"Warning: {p}: {e}", file=sys.stderr)
     return _marked_config(copy.deepcopy(_BUNDLED_DEFAULTS))
@@ -735,7 +800,7 @@ class _ScopeStack:
 # ---------------------------------------------------------------------------
 
 _HEADER_TYPE = (
-    r"^([A-Z][a-zA-Z0-9_-]*)"  # TypeName (S4 [header-grammar]): one letter is enough
+    r"^(" + _TYPE_NAME + r")"  # TypeName (S4 [header-grammar]): one letter is enough
     r"(?:[ \t]+\[([A-Za-z0-9_-]+(?:[ \t]+[A-Za-z0-9_-]+)*)\])?"
 )
 _NODE_HEADER_PREFIX_RE = re.compile(_HEADER_TYPE + r"[ \t]+\(")
