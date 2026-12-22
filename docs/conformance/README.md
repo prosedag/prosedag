@@ -35,7 +35,7 @@ Each entry counts the examples in the file, besides the one in the spec.
 - [S8 [`scope-stack`] - Architecture](scope-stack.md) (21 more examples)
 - [S9 [`supersession`] - The Explicit Supersession Rule](supersession.md) (7 more examples)
 - [S10 [`hierarchy-dag-separation`] - Structural Hierarchy vs. Causal DAG Separation](hierarchy-dag-separation.md) (4 more examples)
-- [S20 [`indentation-guards`] - Indentation Guards (lint)](indentation-guards.md) (47 more examples)
+- [S20 [`indentation-guards`] - Indentation Guards (lint)](indentation-guards.md) (53 more examples)
 - [S11 [`config-contract`] - Configuration Contract](config-contract.md) (9 more examples)
 - [S12 [`qualifier-policy`] - Qualifier Validation Policy](qualifier-policy.md) (4 more examples)
 - [S13 [`containment-precedence`] - Precedence Rules for Containment Defaults](containment-precedence.md) (6 more examples)

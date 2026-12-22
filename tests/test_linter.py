@@ -2099,19 +2099,62 @@ def test_misaligned_indent_message_gives_the_columns_and_the_fix() -> None:
     ]
 
 
-def test_misaligned_indent_message_for_an_empty_item() -> None:
-    """S20 item 2, cn-spec-choices (1): the empty item ends at the blank line after its
-    marker, so the advice is to remove the blank lines."""
-    assert _guards("**Goal (G):** g.\n\n  -\n\n   **Claim (C):** c.\n") == [
+def _between(line: int, x: int, marker: int, content: int, item: int) -> tuple[int, str, str]:
+    """The warning at line, indented x, between the marker and the content of an item."""
+    columns = "1 column" if x == 1 else f"{x} columns"
+    return (
+        line,
+        "W_MISALIGNED_INDENT",
+        f"indented {columns}, between the marker ({marker}) and the content ({content}) of the "
+        f"list item on line {item}, so this block is not in that item. Indent it {content} "
+        f"columns to put it in the item, or {marker} to end the item.",
+    )
+
+
+def _past_empty(line: int, x: int, marker: int, item: int, also: str = "") -> tuple[int, str, str]:
+    """The warning at line, indented x, past the marker of an empty item; also is the
+    advice to indent, given when x is less than C."""
+    columns = "1 column" if x == 1 else f"{x} columns"
+    return (
+        line,
+        "W_MISALIGNED_INDENT",
+        f"indented {columns}, past the marker ({marker}) of the list item on line {item}, which "
+        "holds only its marker and ends at the blank line after it, so this block is not in "
+        f"that item. Remove the blank lines between them{also} to put it in the item, or "
+        f"indent it {marker} to end the item.",
+    )
+
+
+@pytest.mark.parametrize(
+    ("text", "x", "c", "expected"),
+    [
+        ("**Goal (G):** g.\n\n-\n\n   **Claim (C):** c.\n", 3, 2, _past_empty(5, 3, 0, 3)),
+        ("-\n\n  b\n", 2, 2, _past_empty(3, 2, 0, 1)),
         (
-            5,
-            "W_MISALIGNED_INDENT",
-            "indented 3 columns, past the marker (2) of the list item on line 3, which holds "
-            "only its marker and ends at the blank line after it, so this block is not in "
-            "that item. Remove the blank lines between them to put it in the item, or indent "
-            "it 2 to end the item.",
-        )
-    ]
+            "1.\n\n  **Claim (B):** b.\n",
+            2,
+            3,
+            _past_empty(3, 2, 0, 1, " and indent it 3 columns"),
+        ),
+        (
+            "  -\n\n   **Claim (B):** b.\n",
+            3,
+            4,
+            _past_empty(3, 3, 2, 1, " and indent it 4 columns"),
+        ),
+    ],
+    ids=["past-c", "at-c", "below-c-ordered", "below-c-indented-marker"],
+)
+def test_misaligned_indent_message_for_an_empty_item(
+    text: str, x: int, c: int, expected: tuple[int, str, str]
+) -> None:
+    """S20 item 2: the empty item ends at the blank line after its marker, so the advice
+    is to remove the blank lines; below C that alone would leave the block outside the
+    item, so it also gives the indentation C."""
+    assert _guards(text) == [expected]
+    # The advice followed puts the block in the item.
+    fixed = text.replace("\n\n ", "\n ").replace("\n" + " " * x, "\n" + " " * max(x, c))
+    assert _guards(fixed) == []
 
 
 def test_misaligned_indent_counts_in_the_items_blockquote() -> None:
@@ -2141,8 +2184,19 @@ def test_misaligned_indent_counts_in_the_items_blockquote() -> None:
             "[→ @claim:a, junk; @claim:b (refutes)]",
             "gives no edge",
         ),
+        (
+            "[meta: k] [-> @claim:a (supports)]",
+            "[meta: k] [-> @claim:a (supports)]",
+            "sets no metadata",
+        ),
+        # A bare '#' is heading-shaped, and a tab may follow the ATX opener.
+        ("#", "#", "is no heading"),
+        ("#\t**Claim (B):** b.", "**Claim (B):**", "declares no node"),
     ],
-    ids=["declaration", "heading", "f6", "f7", "typed-citation"],
+    ids=[
+        "declaration", "heading", "f6", "f7", "typed-citation", "f7-before-citation",
+        "bare-hash", "tab-after-opener",
+    ],
 )
 def test_indented_code_header_message_quotes_each_shape(line: str, quote: str, lost: str) -> None:
     """S20 item 3: what the line holds, as written, and what it lost."""
@@ -2254,17 +2308,69 @@ def test_guards_count_tabs_to_the_next_multiple_of_four(
     assert [(line, code) for line, code, _ in _guards(text)] == expected
 
 
-def test_misaligned_indent_reads_a_link_reference_definition_as_a_block() -> None:
-    """S20 item 2: any block CommonMark starts counts, a link reference definition too."""
-    assert [(line, code) for line, code, _ in _guards("- **Claim (A):** a.\n\n [x]: /url\n")] == [
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # Each '>' continues a blockquote open on the line before: a blank line.
+        ("> - a\n>\n>   b\n", []),
+        ("> -\n>\n>   b\n", [_past_empty(3, 2, 0, 1)]),
+        ("> > -\n> >\n> >  b\n", [_past_empty(3, 1, 0, 1, " and indent it 2 columns")]),
+        ("- > -\n  >\n  >  b\n", [_past_empty(3, 1, 0, 1, " and indent it 2 columns")]),
+        # A '>' that opens a blockquote starts a block, so its line is not blank and the
+        # item above it is not empty.
+        ("-\n>\n  b\n", []),
+        ("-\n >\n", [_between(2, 1, 0, 2, 1)]),
+        ("> - a\n>  >\n", [_between(2, 1, 0, 2, 1)]),
+        ("-\n  >\n b\n", [_between(3, 1, 0, 2, 1)]),
+        # A '>' in indented code is content, so its line is not blank either.
+        ("-\n      >\n b\n", [_between(3, 1, 0, 2, 1)]),
+        ("- a\n\n  -\n        >\n   b\n", [_between(5, 3, 2, 4, 3)]),
+        # The blank line ends the blockquote and line 3 opens another: the item's
+        # blockquote does not hold it.
+        ("> - a\n\n>  b\n", []),
+        # The '>' takes one column of the tab, in the line's own frame.
+        (">\t- a\n>\n>\t b\n", [_between(3, 3, 2, 4, 1)]),
+        # An item is not empty when its next line is not blank; with five or more
+        # columns after the marker, or the marker alone, C is M plus the width plus one.
+        ("-\n a\n", [_between(2, 1, 0, 2, 1)]),
+        ("-     a\n\n b\n", [_between(3, 1, 0, 2, 1)]),
+        ("1.\n  b\n", [_between(2, 2, 0, 3, 1)]),
+    ],
+    ids=[
+        "continues-at-c", "continues-empty-item", "continues-two-blockquotes",
+        "continues-blockquote-in-item", "opens-after-empty-marker", "opens-indented",
+        "opens-in-blockquote", "opens-in-item", "quote-in-code", "quote-in-code-nested",
+        "another-blockquote", "tab-after-quote", "marker-alone-not-empty", "five-spaces",
+        "marker-alone",
+    ],
+)
+def test_misaligned_indent_by_blank_quote_lines_and_content_column(
+    text: str, expected: list[tuple[int, str, str]]
+) -> None:
+    """S20 *Columns and indentation*: a line of only '>' is blank only when each '>'
+    continues a blockquote open on the line before; the frame and C follow from that."""
+    assert _guards(text) == expected
+
+
+@pytest.mark.parametrize(
+    "block",
+    [" [x]: /url\n", " ```\n x\n ```\n", " ***\n", " <div>\n x\n </div>\n"],
+    ids=["link-reference-definition", "fence", "thematic-break", "html-block"],
+)
+def test_misaligned_indent_reads_each_block_start(block: str) -> None:
+    """S20 item 2: any block CommonMark starts counts, at its first line."""
+    assert [(line, code) for line, code, _ in _guards("- **Claim (A):** a.\n\n" + block)] == [
         (3, "W_MISALIGNED_INDENT")
     ]
 
 
-def test_blank_quote_line_starts_no_block() -> None:
-    """S20 *Columns and indentation*: a line of only '>' markers is blank, so it starts no
-    block, though CommonMark opens an empty blockquote there."""
-    assert _guards("- **Claim (A):** a.\n >\n") == []
+def test_guard_comes_after_another_warning_on_its_line() -> None:
+    """On one line, the other warnings come first and the guard after them."""
+    ws = lint_text("- a\n\n **Claimm (C):** c.\n", _CONFIG, file_path="test.md")
+    assert [(w.line, w.code) for w in ws] == [
+        (3, "W_SUSPECTED_TYPO"),
+        (3, "W_MISALIGNED_INDENT"),
+    ]
 
 
 def test_frontmatter_lines_start_no_block_and_count_from_the_file_start() -> None:
