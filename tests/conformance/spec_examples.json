@@ -538,7 +538,7 @@
         "example.md": "**Claim (A):** Valid.\n\n**Decisoin (B):** Typo of Decision.\n"
       },
       "id": "compiler-linter-split-1",
-      "line": 401,
+      "line": 402,
       "rule": "S5 compiler-linter-split",
       "source": "docs/specification.md"
     },
@@ -587,7 +587,7 @@
         "example.md": "**Claim (A):** a.\n\n**Claim (B):** b [→   @claim:a ( supports ) ].\n"
       },
       "id": "citation-grammar-1",
-      "line": 491,
+      "line": 492,
       "rule": "S6 citation-grammar",
       "source": "docs/specification.md"
     },
@@ -629,7 +629,7 @@
         "example.md": "**Claim (A):** a.\n\n**Claim (B):** b.\n\n> [edge:supports]->@claim:a\n"
       },
       "id": "edge-block-grammar-1",
-      "line": 536,
+      "line": 537,
       "rule": "S7 edge-block-grammar",
       "source": "docs/specification.md"
     },
@@ -675,7 +675,7 @@
         "example.md": "**Claim (A):** a.\n\n**Decision (D):** d.\n\n> [meta: status] proposed\n> [edge: supports] -> @claim:a\n> [meta: status] accepted\n"
       },
       "id": "metadata-grammar-1",
-      "line": 585,
+      "line": 586,
       "rule": "S18 metadata-grammar",
       "source": "docs/specification.md"
     },
@@ -717,7 +717,7 @@
         "example.md": "**Claim (A):** a.\n\nSome explanation.\n\n- **Evidence (E):** e.\n"
       },
       "id": "scope-stack-1",
-      "line": 632,
+      "line": 635,
       "rule": "S8 scope-stack",
       "source": "docs/specification.md"
     },
@@ -756,7 +756,7 @@
         "example.md": "**Claim (A):** a.\n\n---\n\n- **Risk (R):** r.\n"
       },
       "id": "scope-stack-2",
-      "line": 654,
+      "line": 657,
       "rule": "S8 scope-stack",
       "source": "docs/specification.md"
     },
@@ -800,7 +800,7 @@
         "example.md": "**Claim (A):** a.\n---\n\n- **Risk (R):** r.\n"
       },
       "id": "scope-stack-3",
-      "line": 674,
+      "line": 677,
       "rule": "S8 scope-stack",
       "source": "docs/specification.md"
     },
@@ -851,7 +851,7 @@
         "example.md": "**Decision (Engine) [@DEC-01]:** Use LMDB.\n\n- **Risk (Map):** Growth [-> @DEC-01 (threatens)].\n"
       },
       "id": "supersession-1",
-      "line": 932,
+      "line": 935,
       "rule": "S9 supersession",
       "source": "docs/specification.md"
     },
@@ -916,7 +916,7 @@
         "example.md": "**Decision (D) [@DEC-01]:** d.\n\n- **Risk (R1):** a [-> @DEC-01 (threatens)].\n- **Risk (R2):** b.\n"
       },
       "id": "hierarchy-dag-separation-1",
-      "line": 969,
+      "line": 972,
       "rule": "S10 hierarchy-dag-separation",
       "source": "docs/specification.md"
     },
@@ -947,7 +947,7 @@
         "example.md": "**Decision (D):** d.\n    - **Risk (R):** r.\n"
       },
       "id": "indentation-guards-1",
-      "line": 1022,
+      "line": 1025,
       "rule": "S20 indentation-guards",
       "source": "docs/specification.md"
     },
@@ -1005,7 +1005,7 @@
         "example.md": "**Goal (G):** g.\n\n1. **Decision (D):** d.\n  - **Risk (R):** r.\n"
       },
       "id": "indentation-guards-2",
-      "line": 1039,
+      "line": 1042,
       "rule": "S20 indentation-guards",
       "source": "docs/specification.md"
     },
@@ -1036,7 +1036,7 @@
         "example.md": "**Decision (D):** d.\n\n    - **Risk (R):** r.\n"
       },
       "id": "indentation-guards-3",
-      "line": 1063,
+      "line": 1066,
       "rule": "S20 indentation-guards",
       "source": "docs/specification.md"
     },
@@ -1069,7 +1069,7 @@
         "example.md": "**Hypothesis (Cache Helps):** Caching reduces load.\n\n**Claim (Ignored):** Not a configured type.\n"
       },
       "id": "config-contract-1",
-      "line": 1145,
+      "line": 1148,
       "rule": "S11 config-contract",
       "source": "docs/specification.md"
     },
@@ -1100,7 +1100,7 @@
         "example.md": "**Sub-question [Zzz] (Hit Rate):** What is it?\n"
       },
       "id": "qualifier-policy-1",
-      "line": 1176,
+      "line": 1179,
       "rule": "S12 qualifier-policy",
       "source": "docs/specification.md"
     },
@@ -1142,7 +1142,7 @@
         "example.md": "## **Goal (G):** g.\n\n**Decision (D):** d.\n"
       },
       "id": "containment-precedence-1",
-      "line": 1201,
+      "line": 1204,
       "rule": "S13 containment-precedence",
       "source": "docs/specification.md"
     },
@@ -1181,7 +1181,7 @@
         "example.md": "**Claim (Latency & Throughput Targets):** a.\n\n[[Claim (Other)]]: b.\n"
       },
       "id": "immutable-syntax-1",
-      "line": 1231,
+      "line": 1234,
       "rule": "S14 immutable-syntax",
       "source": "docs/specification.md"
     },
@@ -1256,7 +1256,7 @@
         "example.md": "**Decision (D):** d.\n\n> [meta: status] accepted\n> [meta: owner] storage-team\n\n**Decision (E):** e.\n\n> [meta: status] maybe\n> [meta: priority] high\n\n**Claim (C):** c.\n\n> [meta: team] core\n"
       },
       "id": "metadata-policy-1",
-      "line": 1272,
+      "line": 1275,
       "rule": "S19 metadata-policy",
       "source": "docs/specification.md"
     },
@@ -1287,7 +1287,7 @@
         "example.md": "Some prose.\n\n**Sub-question [Formal] (Log Model) [@OQ-1]:** Body.\n"
       },
       "id": "data-model-1",
-      "line": 1363,
+      "line": 1366,
       "rule": "S15 data-model",
       "source": "docs/specification.md"
     },
@@ -1332,7 +1332,7 @@
         "specs/governance.md": "**Requirement (Audit Trail) [@AUD-01]:** Append-only log.\n"
       },
       "id": "path-provenance-1",
-      "line": 1384,
+      "line": 1387,
       "rule": "S16 path-provenance",
       "source": "docs/specification.md"
     },
@@ -1396,7 +1396,7 @@
         "example.md": "**Decision (Draft):** d [-> @decision:review (next_state)].\n\n**Decision (Review):** r [-> @decision:draft (next_state)].\n"
       },
       "id": "causal-acyclicity-1",
-      "line": 1417,
+      "line": 1420,
       "rule": "S17 causal-acyclicity",
       "source": "docs/specification.md"
     },
@@ -1413,7 +1413,7 @@
         "example.md": "Note that **Claim (A):** is only bold prose here.\n"
       },
       "id": "false-positive-parse-1",
-      "line": 1477,
+      "line": 1480,
       "rule": "FR1 false-positive-parse",
       "source": "docs/specification.md"
     },
@@ -1426,7 +1426,7 @@
         "example.md": "**Claim (Latency SLA):** One.\n\n**Claim (latency-sla!):** Two.\n"
       },
       "id": "id-collision-1",
-      "line": 1491,
+      "line": 1494,
       "rule": "FR2 id-collision",
       "source": "docs/specification.md"
     },
@@ -1468,7 +1468,7 @@
         "b.md": "**Decision (D):** Pick [-> missing.md#@claim:a (supports)].\n"
       },
       "id": "cross-file-resolution-1",
-      "line": 1507,
+      "line": 1510,
       "rule": "FR3 cross-file-resolution",
       "source": "docs/specification.md"
     },
@@ -1520,7 +1520,7 @@
         "example.md": "**Claim (Latency SLO):** Peak p99 is low.\n\n**Decision (Store):** Pick LMDB [-> @claim:latency-sla (supports)].\n"
       },
       "id": "invisible-breakage-1",
-      "line": 1528,
+      "line": 1531,
       "rule": "FR4 invisible-breakage",
       "source": "docs/specification.md"
     },
@@ -1549,7 +1549,7 @@
         "example.md": "**Claim (A):** a.\n\n> See [edge] -> @claim:a for details.\n"
       },
       "id": "markdown-pattern-collision-1",
-      "line": 1554,
+      "line": 1557,
       "rule": "FR5 markdown-pattern-collision",
       "source": "docs/specification.md"
     },
@@ -1578,7 +1578,7 @@
         "example.md": "**Claim (A):** a.\n\n```\n**Claim (B):** b [-> @claim:a (supports)].\n```\n"
       },
       "id": "code-fence-isolation-1",
-      "line": 1573,
+      "line": 1576,
       "rule": "FR6 code-fence-isolation",
       "source": "docs/specification.md"
     },
@@ -1616,7 +1616,7 @@
         "example.md": "See [-> @claim:a].\n\n**Claim (A):** a.\n"
       },
       "id": "root-level-citation-1",
-      "line": 1642,
+      "line": 1646,
       "rule": "EC1 root-level-citation",
       "source": "docs/specification.md"
     },
@@ -1679,7 +1679,7 @@
         "example.md": "**Goal (G):** g.\n\n- **Decision (D):** d [-> @goal:g (satisfies)].\n  - **Risk (R):** r.\n"
       },
       "id": "nested-typed-citation-1",
-      "line": 1671,
+      "line": 1675,
       "rule": "EC2 nested-typed-citation",
       "source": "docs/specification.md"
     },
@@ -1748,7 +1748,7 @@
         "example.md": "**Claim (A):** a.\n\n**Claim (B):** b.\n\n**Decision (D):** d [-> @claim:a, @claim:b (supports)].\n"
       },
       "id": "multi-target-citation-1",
-      "line": 1701,
+      "line": 1705,
       "rule": "EC3 multi-target-citation",
       "source": "docs/specification.md"
     },
@@ -1797,7 +1797,7 @@
         "example.md": "**Claim (auth performance):** It is fast.\n\n**Decision (auth performance):** Keep it [-> @claim:auth-performance (supports)].\n"
       },
       "id": "same-slug-different-type-1",
-      "line": 1733,
+      "line": 1737,
       "rule": "EC4 same-slug-different-type",
       "source": "docs/specification.md"
     },
@@ -1848,7 +1848,7 @@
         "example.md": "**Sub-question [Empirical] (Failover) [@OQ-EC.4]:** q.\n\n**Decision (D):** d [-> @OQ-EC.4 (resolves)].\n"
       },
       "id": "alias-citation-1",
-      "line": 1762,
+      "line": 1766,
       "rule": "EC5 alias-citation",
       "source": "docs/specification.md"
     },
@@ -1898,7 +1898,7 @@
         "b.md": "**Decision (D):** d [-> a.md#@claim:q (supports)].\n"
       },
       "id": "file-qualified-citation-1",
-      "line": 1796,
+      "line": 1800,
       "rule": "EC6 file-qualified-citation",
       "source": "docs/specification.md"
     },
@@ -1927,7 +1927,7 @@
         "example.md": "**Claim (A):** a.\n\n> [!Note]\n> Remember to read this.\n"
       },
       "id": "alert-in-blockquote-1",
-      "line": 1821,
+      "line": 1825,
       "rule": "EC7 alert-in-blockquote",
       "source": "docs/specification.md"
     },
@@ -2067,7 +2067,7 @@
         "example.md": "# Storage Engine Evaluation\n\nWe are evaluating local embedded storage engines for the high-throughput ingest pipeline.\n\n**Decision (Storage Engine Choice) [@DEC-01]:** We select LMDB as the primary storage engine for local partition caching.\nThe ingest subsystem must handle sustained write traffic while supporting non-blocking concurrent reads.\n\n* **Risk (Virtual Memory Exhaustion):** LMDB requires a large virtual address allocation upfront, which may exhaust 32-bit address spaces or trigger strict OS memory overcommit alarms.\n  The host environment must run a 64-bit kernel with overcommit enabled.\n  [-> @DEC-01 (threatens)]\n\n* **Evidence (Sustained Ingest Benchmarks):** Benchmark runs over 48 hours demonstrated flat tail latency curves and zero page-fault cascades under 120,000 writes/sec.\n  Raw telemetry data can be inspected in [-> @benchmark-telemetry].\n  [-> @DEC-01 (supports)]\n\n* **Constraint (Zero Copy Requirement):** Storage engine reads must not copy buffer memory across the runtime FFI boundary.\n  LMDB directly maps disk pages to read-only pointers, fulfilling our data transfer budget.\n  [-> @DEC-01 (satisfies)]\n\n* **Risk (Disk Space Preallocation):** LMDB map size growth requires disk volume pre-allocation, which may fail on storage-constrained edge nodes.\n\n**Claim (Read Latency SLA):** Read latency under peak ingest will remain below 1.5 milliseconds at p99.\nThis claim builds upon our zero-copy guarantees and ingest benchmarks.\n[-> @constraint:zero-copy-requirement, @evidence:sustained-ingest-benchmarks (depends_on)]\n"
       },
       "id": "single-document-example-1",
-      "line": 1844,
+      "line": 1848,
       "rule": "X1 single-document-example",
       "source": "docs/specification.md"
     },
@@ -2159,7 +2159,7 @@
         "specs/governance.md": "# Architectural Governance\n\n**Requirement (Audit Trail Immutability) [@AUD-01]:** All state transitions must be committed to an append-only verifiable log prior to publishing acknowledgment packets.\n\n**Sub-question [Formal] (Log Consistency Model) [@OQ-GOV.1]:** Can we guarantee linearizable read-after-write semantics across distributed replicas during partition recovery?\nFormal mathematical proof verification is required before finalizing consensus topology.\n"
       },
       "id": "workspace-example-1",
-      "line": 2009,
+      "line": 2013,
       "rule": "X2 workspace-example",
       "source": "docs/specification.md"
     },
@@ -25735,7 +25735,9 @@
           "E_ORPHAN_NODE"
         ],
         "edges": [],
-        "lint": [],
+        "lint": [
+          "W_SETEXT_HEADING"
+        ],
         "nodes": {
           "@claim:a": {
             "aliases": [],
@@ -25814,7 +25816,7 @@
         "example.md": "**Claim (A):** a.\n\n**Claim (B):** b.\n\n---\n\nAfter the break [-> @claim:a (supports)].\n"
       },
       "id": "scope-stack-28",
-      "line": 614,
+      "line": 615,
       "rule": "S8 scope-stack",
       "source": "docs/conformance/scope-stack.md"
     },
@@ -25845,7 +25847,7 @@
         "example.md": "**Claim (A):** a.\n\n---\n\n> [meta: status] open\n"
       },
       "id": "scope-stack-29",
-      "line": 642,
+      "line": 643,
       "rule": "S8 scope-stack",
       "source": "docs/conformance/scope-stack.md"
     },
@@ -25901,7 +25903,7 @@
         "example.md": "## **Goal (G):** g.\n\n**Claim (A):** a.\n\n---\n\n- **Risk (R):** r.\n"
       },
       "id": "scope-stack-30",
-      "line": 662,
+      "line": 663,
       "rule": "S8 scope-stack",
       "source": "docs/conformance/scope-stack.md"
     },
@@ -25940,7 +25942,7 @@
         "example.md": "**Claim (A):** a.\n\n* * *\n\n- **Risk (R):** r.\n"
       },
       "id": "scope-stack-31",
-      "line": 688,
+      "line": 689,
       "rule": "S8 scope-stack",
       "source": "docs/conformance/scope-stack.md"
     },
@@ -25979,7 +25981,7 @@
         "example.md": "**Claim (A):** a.\n\n> ---\n\n- **Risk (R):** r.\n"
       },
       "id": "scope-stack-32",
-      "line": 708,
+      "line": 709,
       "rule": "S8 scope-stack",
       "source": "docs/conformance/scope-stack.md"
     },
@@ -26021,7 +26023,7 @@
         "example.md": "**Claim (A):** a.\n\n- Plain item.\n\n  ---\n\n  - **Risk (R):** r.\n"
       },
       "id": "scope-stack-33",
-      "line": 728,
+      "line": 729,
       "rule": "S8 scope-stack",
       "source": "docs/conformance/scope-stack.md"
     },
@@ -26076,7 +26078,7 @@
         "example.md": "## **Goal (G):** g.\n\n**Claim (A):** a.\n===\n\n- **Risk (R):** r.\n"
       },
       "id": "scope-stack-34",
-      "line": 752,
+      "line": 753,
       "rule": "S8 scope-stack",
       "source": "docs/conformance/scope-stack.md"
     },
@@ -26275,7 +26277,7 @@
         "example.md": "**Claim (A):** a.\n\n***\n\n- **Risk (R1):** r.\n\n**Claim (B):** b.\n\n___\n\n- **Risk (R2):** r.\n\n**Claim (C):** c.\n\nProse.\n\n   ------\n\n- **Risk (R3):** r.\n\n**Claim (D):** d.\n***\n\n- **Risk (R4):** r.\n\n**Claim (E):** e.\n___\n\n- **Risk (R5):** r.\n\n**Claim (F):** f.\n- - -\n\n- **Risk (R6):** r.\n\n> **Claim (H):** h.\n>\n> ---\n>\n> - **Risk (R7):** r.\n\n**Claim (I):** i.\n\n> > ***\n\n- **Risk (R8):** r.\n\n**Claim (J):** j.\n\n- - -\n\n> - **Risk (R9):** r.\n"
       },
       "id": "scope-stack-35",
-      "line": 778,
+      "line": 779,
       "rule": "S8 scope-stack",
       "source": "docs/conformance/scope-stack.md"
     },
@@ -26317,7 +26319,7 @@
         "example.md": "---\n**Claim (X):** x.\n---\n**Claim (A):** a, and --- is a dash.\n\n```\n**Claim (X):** x.\n---\n```\n\n    ---\n\n<div>\n**Claim (X):** x.\n---\n</div>\n\n- **Risk (R):** r.\n"
       },
       "id": "scope-stack-36",
-      "line": 861,
+      "line": 862,
       "rule": "S8 scope-stack",
       "source": "docs/conformance/scope-stack.md"
     },
@@ -26429,7 +26431,7 @@
         "example.md": "***\n\n> ## **Goal (G):** g.\n\n**Claim (B):** b.\n\n---\n\n> [edge: supports] -> @claim:b\n> [meta: status] open\n\n- **Decision (D):** d.\n\n  **Claim (C):** c.\n\n  ---\n\n  See [-> @claim:b (refutes)].\n\n- **Decision (E):** e.\n\n  ---\n\n  - **Risk (R):** r.\n"
       },
       "id": "scope-stack-37",
-      "line": 896,
+      "line": 897,
       "rule": "S8 scope-stack",
       "source": "docs/conformance/scope-stack.md"
     },
@@ -26647,7 +26649,7 @@
         "example.md": "- Plain.\n\n  **Claim (A):** a.\n\n  ---\n\n  - **Risk (R1):** r.\n\n- **Goal (G):** g.\n\n  **Claim (B):** b.\n\n  > ---\n\n  - **Risk (R2):** r.\n\n  > **Claim (C):** c.\n\n  ---\n\n  - **Risk (R3):** r.\n\n  **Claim (D):** d.\n\n  - Plain.\n\n    ---\n\n  - **Risk (R4):** r.\n\n  - Plain.\n\n    **Claim (E):** e.\n\n    ---\n\n    - **Risk (R5):** r.\n\n  ## Notes\n\n  **Claim (F):** f.\n\n  ---\n\n  - **Risk (R6):** r.\n\n**Claim (H):** h.\n\n- **Goal (I):** i.\n\n  ---\n\n- **Risk (R7):** r.\n"
       },
       "id": "scope-stack-38",
-      "line": 947,
+      "line": 948,
       "rule": "S8 scope-stack",
       "source": "docs/conformance/scope-stack.md"
     },
@@ -26661,7 +26663,8 @@
         ],
         "edges": [],
         "lint": [
-          "W_MISSING_COLON"
+          "W_MISSING_COLON",
+          "W_SETEXT_HEADING"
         ],
         "nodes": {
           "@claim:a": {
@@ -26698,7 +26701,7 @@
         "example.md": "**Claim (A):** a.\n\nSome text.\n===\n\n- **Risk (R):** r.\n\n**Note (B):** b.\n---\n\nSee **Claim (C):** c.\n---\n\n**Claim (D)** d.\n---\n\n## **Claim (E):** e.\n"
       },
       "id": "scope-stack-39",
-      "line": 1041,
+      "line": 1042,
       "rule": "S8 scope-stack",
       "source": "docs/conformance/scope-stack.md"
     },
@@ -26810,7 +26813,7 @@
         "example.md": "## **Goal (G):** g.\n\n**Constraint (T):** t.\n---\n\n- **Risk (R1):** r.\n\n**Claim (B):** b.\n\n- **Decision (D):** d.\n\n  **Claim (A):** a.\n  ---\n\n  - **Risk (R2):** r.\n"
       },
       "id": "scope-stack-40",
-      "line": 1075,
+      "line": 1076,
       "rule": "S8 scope-stack",
       "source": "docs/conformance/scope-stack.md"
     },
@@ -26849,7 +26852,7 @@
         "example.md": "- Notes.\n\n  # **Goal (H):** h.\n\n  ---\n\n  - **Risk (R):** r.\n"
       },
       "id": "scope-stack-41",
-      "line": 1118,
+      "line": 1119,
       "rule": "S8 scope-stack",
       "source": "docs/conformance/scope-stack.md"
     },
@@ -26902,7 +26905,214 @@
         "example.md": "## **Goal (G):** g.\n\n**Claim (A):** a.\n\n> ## Notes\n\n- **Risk (R):** r.\n"
       },
       "id": "scope-stack-42",
-      "line": 1140,
+      "line": 1141,
+      "rule": "S8 scope-stack",
+      "source": "docs/conformance/scope-stack.md"
+    },
+    {
+      "config": null,
+      "expected": {
+        "check": [
+          "E_ORPHAN_NODE",
+          "E_ORPHAN_NODE"
+        ],
+        "edges": [],
+        "lint": [
+          "W_SETEXT_HEADING"
+        ],
+        "nodes": {
+          "@goal:g": {
+            "aliases": [],
+            "line": 1,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "G",
+            "type": "Goal"
+          },
+          "@risk:r": {
+            "aliases": [],
+            "line": 6,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "R",
+            "type": "Risk"
+          }
+        },
+        "refs": {}
+      },
+      "files": {
+        "example.md": "## **Goal (G):** g.\n\nNotes\n---\n\n- **Risk (R):** r.\n"
+      },
+      "id": "scope-stack-43",
+      "line": 1167,
+      "rule": "S8 scope-stack",
+      "source": "docs/conformance/scope-stack.md"
+    },
+    {
+      "config": null,
+      "expected": {
+        "check": [],
+        "edges": [
+          [
+            "@goal:g",
+            "@risk:r",
+            "contains"
+          ]
+        ],
+        "lint": [],
+        "nodes": {
+          "@goal:g": {
+            "aliases": [],
+            "line": 1,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "G",
+            "type": "Goal"
+          },
+          "@risk:r": {
+            "aliases": [],
+            "line": 6,
+            "metadata": {},
+            "parent": "@goal:g",
+            "qualifier": null,
+            "topic": "R",
+            "type": "Risk"
+          }
+        },
+        "refs": {}
+      },
+      "files": {
+        "example.md": "# **Goal (G):** g.\n\nNotes\n---\n\n- **Risk (R):** r.\n"
+      },
+      "id": "scope-stack-44",
+      "line": 1189,
+      "rule": "S8 scope-stack",
+      "source": "docs/conformance/scope-stack.md"
+    },
+    {
+      "config": null,
+      "expected": {
+        "check": [
+          "E_ORPHAN_NODE",
+          "E_ORPHAN_NODE"
+        ],
+        "edges": [],
+        "lint": [
+          "W_SETEXT_HEADING"
+        ],
+        "nodes": {
+          "@goal:g": {
+            "aliases": [],
+            "line": 1,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "G",
+            "type": "Goal"
+          },
+          "@risk:r": {
+            "aliases": [],
+            "line": 6,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "R",
+            "type": "Risk"
+          }
+        },
+        "refs": {}
+      },
+      "files": {
+        "example.md": "# **Goal (G):** g.\n\nNotes\n===\n\n- **Risk (R):** r.\n"
+      },
+      "id": "scope-stack-45",
+      "line": 1212,
+      "rule": "S8 scope-stack",
+      "source": "docs/conformance/scope-stack.md"
+    },
+    {
+      "config": null,
+      "expected": {
+        "check": [
+          "E_ORPHAN_NODE",
+          "E_ORPHAN_NODE"
+        ],
+        "edges": [],
+        "lint": [
+          "W_SETEXT_HEADING"
+        ],
+        "nodes": {
+          "@claim:b": {
+            "aliases": [],
+            "line": 1,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "B",
+            "type": "Claim"
+          },
+          "@risk:r": {
+            "aliases": [],
+            "line": 6,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "R",
+            "type": "Risk"
+          }
+        },
+        "refs": {}
+      },
+      "files": {
+        "example.md": "- **Claim (B):** b.\n\n  Notes\n  ---\n\n  - **Risk (R):** r.\n"
+      },
+      "id": "scope-stack-46",
+      "line": 1234,
+      "rule": "S8 scope-stack",
+      "source": "docs/conformance/scope-stack.md"
+    },
+    {
+      "config": null,
+      "expected": {
+        "check": [],
+        "edges": [
+          [
+            "@goal:g",
+            "@risk:r",
+            "contains"
+          ]
+        ],
+        "lint": [],
+        "nodes": {
+          "@goal:g": {
+            "aliases": [],
+            "line": 1,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "G",
+            "type": "Goal"
+          },
+          "@risk:r": {
+            "aliases": [],
+            "line": 6,
+            "metadata": {},
+            "parent": "@goal:g",
+            "qualifier": null,
+            "topic": "R",
+            "type": "Risk"
+          }
+        },
+        "refs": {}
+      },
+      "files": {
+        "example.md": "## **Goal (G):** g.\n\n- Notes\n  ---\n\n  - **Risk (R):** r.\n"
+      },
+      "id": "scope-stack-47",
+      "line": 1256,
       "rule": "S8 scope-stack",
       "source": "docs/conformance/scope-stack.md"
     },

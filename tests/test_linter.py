@@ -2680,3 +2680,245 @@ def test_setext_declaration_lint_cli(
         proc = runner(str(doc), "lint", *flags)
         assert proc.returncode == code, proc.stdout + proc.stderr
         assert f"{doc}:2 [W_SETEXT_DECLARATION] the '---' on this line" in proc.stdout
+
+
+# ===========================================================================
+# W_SETEXT_HEADING (S8 [scope-stack], *Advisory (lint)*; cn-setext-item)
+# ===========================================================================
+
+_SETEXT_TOP = (
+    "the '{u}' on this line makes the text that starts on line {first} a level-{lv} "
+    "heading, which closes {named}. Put a blank line above it and write '---' to make it "
+    "a thematic break, which ends every open lead but no heading's section, or, if you "
+    "mean a heading, write the text on one line after '{h} '."
+)
+_SETEXT_ITEM = (
+    "the '{u}' on this line makes the text that starts on line {first} a level-{lv} "
+    "heading, which hides {named} until this list item ends. Put a blank line above it "
+    "and write '---' to make it a thematic break, which ends only the leads declared in "
+    "this list item, or, if you mean a heading, write the text on one line after '{h} '."
+)
+
+
+def _top(u: str, first: int, named: str) -> str:
+    lv, h = (2, "##") if u[0] == "-" else (1, "#")
+    return _SETEXT_TOP.format(u=u, first=first, lv=lv, named=named, h=h)
+
+
+def _item(u: str, first: int, named: str) -> str:
+    lv, h = (2, "##") if u[0] == "-" else (1, "#")
+    return _SETEXT_ITEM.format(u=u, first=first, lv=lv, named=named, h=h)
+
+
+@pytest.mark.parametrize(
+    ("text", "line", "message"),
+    [
+        # Outside a list: it closes an open lead.
+        (
+            "**Claim (A):** a.\n\nNotes\n---\n\n- **Risk (R):** r.\n",
+            4,
+            _top("---", 3, "'@claim:a' (line 1)"),
+        ),
+        # A typed heading's section of its level, with no lead open.
+        ("## **Goal (G):** g.\n\nNotes\n---\n", 4, _top("---", 3, "'@goal:g' (line 1)")),
+        # ... or deeper: a level-2 heading closes a '###' section.
+        ("### **Goal (G):** g.\n\nNotes\n---\n", 4, _top("---", 3, "'@goal:g' (line 1)")),
+        # '=' is level 1: it closes a '#' section, which '---' does not.
+        ("# **Goal (G):** g.\n\nNotes\n===\n", 4, _top("===", 3, "'@goal:g' (line 1)")),
+        # The innermost node is named, then a count; the underline as written.
+        (
+            "## **Goal (G):** g.\n\n**Claim (A):** a.\n\nNotes\n--\n",
+            6,
+            _top("--", 5, "'@claim:a' (line 3) and 1 more"),
+        ),
+        (
+            "# **Goal (F):** f.\n\n## **Goal (G):** g.\n\n**Claim (A):** a.\n\nNotes\n=\n",
+            8,
+            _top("=", 7, "'@claim:a' (line 5) and 2 more"),
+        ),
+        # Only the scopes it closes: the '#' section stays open and is not counted.
+        (
+            "# **Goal (F):** f.\n\n## **Goal (G):** g.\n\nNotes\n---\n",
+            6,
+            _top("---", 5, "'@goal:g' (line 3)"),
+        ),
+        # Whitespace and '>' are not quoted; a text of several lines is named by its first.
+        ("**Claim (A):** a.\n\nNotes\n-\t\n", 4, _top("-", 3, "'@claim:a' (line 1)")),
+        ("**Claim (A):** a.\n\nNotes\n  -----  \n", 4, _top("-----", 3, "'@claim:a' (line 1)")),
+        ("**Claim (A):** a.\n\nNotes\nmore notes\n---\n", 5, _top("---", 3, "'@claim:a' (line 1)")),
+        ("**Claim (A):** a.\n\n> Notes\n> ---\n", 4, _top("---", 3, "'@claim:a' (line 1)")),
+        ("> **Claim (A):** a.\n>\n>\tNotes\n>\t---\n", 4, _top("---", 3, "'@claim:a' (line 1)")),
+        # Untyped: prose, a table-like line, a header of an unconfigured type, a header
+        # that is not the first child, a declaration-shaped continuation line.
+        ("**Claim (A):** a.\n\n| a | b |\n---\n", 4, _top("---", 3, "'@claim:a' (line 1)")),
+        ("**Claim (A):** a.\n\n**Note (N):** n.\n---\n", 4, _top("---", 3, "'@claim:a' (line 1)")),
+        ("**Claim (A):** a.\n\nSee **Claim (B):** b.\n---\n", 4, _top("---", 3, "'@claim:a' (line 1)")),
+        # In a list item: it hides the item's node.
+        (
+            "- **Claim (B):** b.\n\n  Notes\n  ---\n\n  - **Risk (R):** r.\n",
+            4,
+            _item("---", 3, "'@claim:b' (line 1)"),
+        ),
+        # ... a lead declared outside the list, when the heading opens the item.
+        ("**Claim (A):** a.\n\n- Notes\n  ---\n", 4, _item("---", 3, "'@claim:a' (line 1)")),
+        # ... every lead and item open before it, innermost first, but not a typed
+        # heading outside the list.
+        (
+            "## **Goal (G):** g.\n\n**Claim (A):** a.\n\n- **Claim (B):** b.\n\n"
+            "  **Claim (C):** c.\n\n  Notes\n  ===\n",
+            10,
+            _item("===", 9, "'@claim:c' (line 7) and 2 more"),
+        ),
+        (
+            "## **Goal (G):** g.\n\n- **Claim (B):** b.\n\n  Notes\n  ---\n",
+            6,
+            _item("---", 5, "'@claim:b' (line 3)"),
+        ),
+        # ... in a nested item and in a blockquote in an item.
+        (
+            "- **Claim (B):** b.\n  - **Claim (C):** c.\n\n    Notes\n    ---\n",
+            5,
+            _item("---", 4, "'@claim:c' (line 2) and 1 more"),
+        ),
+        (
+            "- **Claim (B):** b.\n\n  > Notes\n  > ---\n",
+            4,
+            _item("---", 3, "'@claim:b' (line 1)"),
+        ),
+        # ... and after an earlier untyped heading in the item, only what that heading
+        # does not hide already: the lead declared after it.
+        (
+            "- **Claim (B):** b.\n\n  ## Part\n\n  **Claim (C):** c.\n\n  Notes\n  ---\n",
+            8,
+            _item("---", 7, "'@claim:c' (line 5)"),
+        ),
+        # ... also when the earlier heading is in an enclosing item.
+        (
+            "- **Claim (B):** b.\n\n  ## Part\n\n  - **Claim (C):** c.\n\n    Notes\n    ---\n",
+            8,
+            _item("---", 7, "'@claim:c' (line 5)"),
+        ),
+        # In an invalid document that declares an ID twice, the frame's own line.
+        (
+            "**Claim (A):** a.\n\n**Claim (A):** again.\n\nNotes\n---\n",
+            6,
+            _top("---", 5, "'@claim:a' (line 3)"),
+        ),
+    ],
+)
+def test_setext_heading_warns_at_the_underline(text: str, line: int, message: str) -> None:
+    """Regression (cn-setext-item): an untyped setext heading that ends the scope
+    of a node draws W_SETEXT_HEADING at the underline's line, with the message of S8
+    *Advisory (lint)*."""
+    found = [w for w in lint_text(text, _CONFIG, file_path="t.md") if w.code == "W_SETEXT_HEADING"]
+    assert [(w.line, w.message) for w in found] == [(line, message)]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Notes\n---\n\n- **Risk (R):** r.\n",  # nothing open
+        "Notes\n===\n",
+        "**Claim (A):** a.\n\n## Notes\n",  # an ATX heading
+        "> **Claim (A):** a.\n>\n> Notes\n---\n",  # an underline is never lazy: a break
+        # In a list item: nothing to hide.
+        "- Notes\n  ---\n",
+        "- Plain.\n  - Notes\n    ---\n",
+        "**Claim (A):** a.\n\n---\n\n- Notes\n  ---\n",
+        # An earlier untyped heading in an enclosing item hides the item already.
+        "- **Claim (B):** b.\n\n  ## Part\n\n  - Plain\n\n    Notes\n    ---\n",
+        # Frontmatter that holds a declaration and '---' is never read.
+        "---\n**Claim (Z):** z.\n---\n\nNotes\n---\n",
+    ],
+)
+def test_setext_heading_silent(text: str) -> None:
+    """W_SETEXT_HEADING reports only an untyped setext heading that ends a scope."""
+    codes = [w.code for w in lint_text(text, _CONFIG, file_path="t.md")]
+    assert "W_SETEXT_HEADING" not in codes
+
+
+def test_setext_heading_once_per_heading_in_line_order() -> None:
+    """One warning per heading that ends something, merged in line order with the other
+    warnings; a second heading in the same item hides nothing new and draws nothing."""
+    text = (
+        "**Claim (A):** a.\n\nNotes\n---\n\n**Claimm (B):** b.\n\n**Claim (C):** c.\n\n"
+        "More\n===\n\n- **Claim (D):** d.\n\n  N1\n  ---\n\n  N2\n  ---\n"
+    )
+    found = [(w.line, w.code) for w in lint_text(text, _CONFIG, file_path="t.md")]
+    assert found == [
+        (4, "W_SETEXT_HEADING"),
+        (6, "W_SUSPECTED_TYPO"),
+        (11, "W_SETEXT_HEADING"),
+        (16, "W_SETEXT_HEADING"),
+    ]
+
+
+@pytest.mark.parametrize(
+    "runner", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"]
+)
+def test_setext_heading_lint_cli(
+    runner: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
+) -> None:
+    """Through the CLI: the code at the underline's line, a warning, exit 0 without
+    --strict-lint and 1 with it."""
+    doc = tmp_path / "d.md"
+    doc.write_text("**Claim (A):** a.\n\nNotes\n---\n", encoding="utf-8")
+    for flags, code in (([], 0), (["--strict-lint"], 1)):
+        proc = runner(str(doc), "lint", *flags)
+        assert proc.returncode == code, proc.stdout + proc.stderr
+        assert f"{doc}:4 [W_SETEXT_HEADING] the '---' on this line" in proc.stdout
+
+
+# Each container: (lines before the heading's text, the prefix of each line of the
+# heading and after, the blank line that keeps the block in its container), and the
+# parents of the risk with the setext heading and with the thematic break.
+_ADVICE_CONTAINERS = {
+    "top level": (
+        "## **Goal (G):** g.\n\n**Claim (A):** a.\n\n", "", "", None, "@goal:g"
+    ),
+    "blockquote": (
+        "## **Goal (G):** g.\n\n**Claim (A):** a.\n\n", "> ", ">", None, "@goal:g"
+    ),
+    "list item": (
+        "- **Claim (B):** b.\n\n  **Claim (C):** c.\n\n", "  ", "", None, "@claim:b"
+    ),
+}
+
+
+@pytest.mark.parametrize("underline", ["-", "--", "---", "-----", "=", "==="])
+@pytest.mark.parametrize("container", sorted(_ADVICE_CONTAINERS))
+@pytest.mark.parametrize("text_lines", [["Notes"], ["Notes", "more"]])
+def test_setext_heading_advice_is_true_when_followed(
+    underline: str, container: str, text_lines: list[str], tmp_path: Path
+) -> None:
+    """Regression (cn-setext-item): both pieces of advice hold for every underline, every
+    container and a text of several lines. A blank line above and '---' give a thematic
+    break and no warning: it ends the leads it says (every open lead; in a list item, the
+    item's own), and no heading's section or list item. One line after '## ' (or '# ')
+    gives an ATX heading, no warning, and the same graph as the setext heading."""
+    head, pre, blank, setext_parent, break_parent = _ADVICE_CONTAINERS[container]
+    body = "".join(f"{pre}{t}\n" for t in text_lines)
+    risk = f"\n{pre}- **Risk (R):** r.\n" if pre != "> " else "\n- **Risk (R):** r.\n"
+    before = f"{head}{body}{pre}{underline}\n{risk}"
+    warned = [w for w in lint_text(before, _CONFIG, file_path="t.md") if w.code == "W_SETEXT_HEADING"]
+    assert len(warned) == 1
+    level = 2 if underline[0] == "-" else 1
+    assert "Put a blank line above it and write '---' to make it a thematic break" in warned[0].message
+    assert f"write the text on one line after '{'#' * level} '" in warned[0].message
+    setext_graph = _parents(before, tmp_path)
+    assert setext_graph["@risk:r"] == setext_parent
+
+    as_break = f"{head}{body}{blank}\n{pre}---\n{risk}"
+    assert "W_SETEXT_HEADING" not in [w.code for w in lint_text(as_break, _CONFIG, file_path="t.md")]
+    break_graph = _parents(as_break, tmp_path)
+    assert break_graph["@risk:r"] == break_parent
+    if container == "list item":
+        # Only the item's own lead closes; the item's node stays open.
+        assert "ends only the leads declared in this list item" in warned[0].message
+    else:
+        # Every open lead closes; the '##' section stays open.
+        assert "ends every open lead but no heading's section" in warned[0].message
+
+    as_atx = f"{head}{pre}{'#' * level} {' '.join(text_lines)}\n{risk}"
+    assert "W_SETEXT_HEADING" not in [w.code for w in lint_text(as_atx, _CONFIG, file_path="t.md")]
+    assert _parents(as_atx, tmp_path) == setext_graph

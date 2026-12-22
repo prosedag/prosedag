@@ -37,7 +37,9 @@ Implements advisory validation rules:
   for its content, FR6 [code-fence-isolation] rule 1; fenced code is never read)
 - S8 [scope-stack]: W_SETEXT_DECLARATION (a typed heading whose setext underline, a run
   of '-' or '=', is under its declaration paragraph: the paragraph became a heading, and a
-  '-' underline is no thematic break)
+  '-' underline is no thematic break), W_SETEXT_HEADING (an untyped heading with a setext
+  underline that ends the scope of at least one node: outside a list it closes an open
+  lead or a typed heading's section, in a list item it hides a lead or a list item's node)
 """
 
 from __future__ import annotations
@@ -59,6 +61,7 @@ from prosedag.parsers.markdown_parser import (
     CROSS_EDGE_LINE_RE,
     CROSS_EDGE_RE,
     META_LINE_RE,
+    HeadingClosure,
     MetaSetting,
     _config_in_use,
     _frontmatter_blanked,
@@ -75,9 +78,9 @@ from prosedag.parsers.markdown_parser import (
     inline_prose_lines,
     inline_tokens,
     lazy_lines,
+    lint_facts,
     malformed_references,
     meta_line_matches,
-    metadata_lines,
     quote_markers,
     source_lines,
     span_close_index,
@@ -787,8 +790,10 @@ def lint_text(
     qualifiers: dict[str, list[str]] = config.get("qualifiers", {})
     relations = _known_relations(config)
     metadata_schema: dict[str, dict[str, Any]] = config.get("metadata", {})
-    # S18 [metadata-grammar]: the node each valid F7 line sets, from the parser's walker.
-    meta_by_line = {m.line: m for m in metadata_lines(text, config)}
+    # From the parser's walker: the node each valid F7 line sets (S18 [metadata-grammar]),
+    # and what each untyped heading closes (S8 [scope-stack]).
+    facts = lint_facts(text, config)
+    meta_by_line = {m.line: m for m in facts.meta_settings}
 
     text = _frontmatter_blanked(text)
 
@@ -828,6 +833,11 @@ def lint_text(
         # An inline's opener: a heading_open or a paragraph_open (whose markup is empty).
         warnings.extend(
             _setext_declaration_warnings(tokens[tok_idx - 1], tok, types, src_lines, file_path)
+        )
+        warnings.extend(
+            _setext_heading_warnings(
+                tokens[tok_idx - 1], facts.heading_closures, src_lines, file_path
+            )
         )
 
     warnings = _merged_by_line(
@@ -1131,6 +1141,48 @@ def _setext_declaration_warnings(
         )
     return [
         LintWarning(code="W_SETEXT_DECLARATION", message=message, line=under_line, file=file_path)
+    ]
+
+
+def _setext_heading_warnings(
+    opener: Token,
+    closures: dict[int, HeadingClosure],
+    src_lines: list[str],
+    file_path: str,
+) -> list[LintWarning]:
+    """W_SETEXT_HEADING for an untyped heading with a setext underline that ends the
+    scope of at least one node (S8 [scope-stack], *Advisory (lint)*), at the underline's
+    line.
+
+    opener is the token before an inline. closures holds the untyped headings the walker
+    read, by first line: outside a list what each closes, in a list item what it hides.
+    """
+    if opener.markup not in ("-", "="):
+        return []
+    first_line, under_line = opener.map or (0, 0)
+    closure = closures.get(first_line + 1)
+    if closure is None or not closure.closed:
+        return []
+    underline = src_lines[under_line - 1].strip(" \t>")
+    level = 2 if opener.markup == "-" else 1
+    nid, decl_line = closure.closed[0]
+    named = f"'{nid}' (line {decl_line})"
+    if len(closure.closed) > 1:
+        named += f" and {len(closure.closed) - 1} more"
+    if closure.in_list:
+        effect = f"hides {named} until this list item ends"
+        breaks = "only the leads declared in this list item"
+    else:
+        effect = f"closes {named}"
+        breaks = "every open lead but no heading's section"
+    message = (
+        f"the '{underline}' on this line makes the text that starts on line {first_line + 1} "
+        f"a level-{level} heading, which {effect}. Put a blank line above it and write "
+        f"'---' to make it a thematic break, which ends {breaks}, or, if you mean a "
+        f"heading, write the text on one line after '{'#' * level} '."
+    )
+    return [
+        LintWarning(code="W_SETEXT_HEADING", message=message, line=under_line, file=file_path)
     ]
 
 
