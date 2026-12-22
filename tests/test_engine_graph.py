@@ -140,6 +140,27 @@ def test_orphans_are_sorted() -> None:
     assert build(ir).orphans() == sorted(orphans)
 
 
+def test_build_gives_an_ambiguous_alias_no_attr() -> None:
+    """Regression (chain-alias-label): a parser may also key attrs by alias. An alias two
+    nodes declare binds to neither (FR2 [id-collision]), so its vertex has no type or
+    topic. Display attrs for an undeclared endpoint that is no node's alias still apply."""
+    from prosedag.engine import build
+    from prosedag.ir import GraphIR, NodeAttr
+
+    d = NodeAttr(type="Decision", topic="D", aliases=["@AMB"])
+    e = NodeAttr(type="Decision", topic="E", aliases=["@AMB"])
+    c = NodeAttr(type="Claim", topic="C")
+    ext = NodeAttr(type="External", topic="X")
+    ir = GraphIR(
+        nodes={"@decision:d", "@decision:e", "@claim:c"},
+        edges=[("@claim:c", "@AMB", "supports"), ("@claim:c", "ext:x", "supports")],
+        attrs={"@decision:d": d, "@decision:e": e, "@AMB": e, "@claim:c": c, "ext:x": ext},
+    )
+    assert build(ir).nodes == {
+        "@decision:d": d, "@decision:e": e, "@AMB": NodeAttr(), "@claim:c": c, "ext:x": ext,
+    }
+
+
 # ---------------------------------------------------------------------------
 # Relation classes (S17 [causal-acyclicity])
 # ---------------------------------------------------------------------------

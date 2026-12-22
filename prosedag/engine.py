@@ -9,7 +9,14 @@ from __future__ import annotations
 from collections import deque
 from collections.abc import Iterator
 
-from prosedag.ir import GraphIR, NodeAttr, _relation_classes, bind_targets, is_flow
+from prosedag.ir import (
+    GraphIR,
+    NodeAttr,
+    _name_owners,
+    _relation_classes,
+    bind_targets,
+    is_flow,
+)
 
 # ---------------------------------------------------------------------------
 # DAG
@@ -285,8 +292,11 @@ def build(ir: GraphIR) -> Graph:
         dag._declared.add(node_id)
     for u, v, relation in bound.edges:
         dag.add_edge(u, v, relation)
-    # Apply attrs to nodes absent from ir.nodes (display metadata only)
+    # Apply display attrs to undeclared vertices. A parser may also key attrs by alias;
+    # one still unbound here is ambiguous and names no node (FR2 [id-collision]), so
+    # skip it.
+    names = _name_owners(bound)
     for node_id, attr in bound.attrs.items():
-        if node_id in dag.nodes:
+        if node_id in dag.nodes and node_id not in names:
             dag.add_node(node_id, attr)
     return dag

@@ -2314,6 +2314,29 @@ def test_chain_tie_break_is_the_smallest_id_sequence(
     )
 
 
+@pytest.mark.parametrize("target", ["@AMB", "@ghost"])
+@pytest.mark.parametrize("runner", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
+def test_chain_shows_an_ambiguous_alias_without_type_or_topic(
+    runner: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path, target: str
+) -> None:
+    """Regression (chain-alias-label): an alias two nodes declare binds to neither
+    (FR2 [id-collision]), so chain shows it as it shows an unknown target, not with the
+    type and topic of a node that declares it."""
+    (tmp_path / "doc.md").write_text(
+        "**Decision (D) [@AMB]:** d.\n\n"
+        "**Decision (E) [@AMB]:** e.\n\n"
+        f"**Claim (C):** c [-> {target} (supports)].\n",
+        encoding="utf-8",
+    )
+    proc = runner("doc.md", "chain", cwd=tmp_path)
+    assert (proc.returncode, proc.stderr) == (0, ""), proc.stderr
+    assert proc.stdout == (
+        "Longest path (2 nodes):\n"
+        "  1. @claim:c [Claim] — C\n"
+        f"  2. {target} [] — \n"
+    )
+
+
 _BROKEN_MESSAGE_PARSER = """\
 import os
 

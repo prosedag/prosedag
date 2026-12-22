@@ -40,7 +40,7 @@
 
 The `GraphIR` and `NodeAttr` fields are listed in [extension_guide.md](extension_guide.md#graphir--the-shared-boundary) (source: `prosedag/ir.py`).
 
-**Key invariant:** `nodes` holds the declared content nodes only. An untyped heading is scope only: it is never a node and never appears in `edges`. A heading that carries a declaration header declares a node like any other declaration (spec F1, F2, S8 [scope-stack]). `attrs` may hold display metadata for vertices that are not declared, and `build()` applies it to any such vertex it creates. So `len(ir.nodes)` is a count of declared content nodes, not of all graph vertices.
+**Key invariant:** `nodes` holds the declared content nodes only. An untyped heading is scope only: it is never a node and never appears in `edges`. A heading that carries a declaration header declares a node like any other declaration (spec F1, F2, S8 [scope-stack]). `attrs` may hold display metadata for vertices that are not declared, and `build()` applies it to any such vertex it creates. So `len(ir.nodes)` is a count of declared content nodes, not of all graph vertices. A parser may also key `attrs` by alias (the default one does). An alias that is still a vertex after binding is ambiguous and binds to no node (FR2 [id-collision]), so `build()` gives it no type or topic.
 
 `cross_edges` records which edges were written as F6 [cross-boundary-edge] blocks. A parser that leaves it empty still works, but `check` then reports every orphan edge as a typed edge rather than a cross-boundary edge.
 
