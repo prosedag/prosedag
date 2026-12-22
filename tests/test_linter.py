@@ -492,8 +492,8 @@ def test_lazy_invalid_edge_line_hint_depends_on_whether_it_has_a_gt() -> None:
     each keeps what follows those words: the line's own message, or 'fix the line too'
     beside the W_UNQUOTED_PATH_WITH_SPACES it keeps. A line with two '>' at depth 3 has
     some '>' too, and the note says which the line has (P7-43)."""
-    with_gt = "Writing it with as many '>' as the blockquote's depth does not make it one"
-    no_gt = "Adding the '>' does not make it one"
+    with_gt = "Writing it with as many '>' as the blockquote's depth is not enough"
+    no_gt = "Adding the '>' is not enough"
     for line, follows, others in (
         ("[edge: Supports] -> @claim:a", ": ", []),
         ("[edge: supports] -> my dir/x.md#@claim:a", ": fix the line too.", ["W_UNQUOTED_PATH_WITH_SPACES"]),
@@ -1626,7 +1626,7 @@ def test_malformed_edge_messages_say_the_line_gives_no_f6_edge() -> None:
     for text, hint in (
         ("> **Claim (E):** e.\n[edge: supports] -> @claim:a\n", "Add the '>'"),
         ("> > **Claim (E):** e.\n> [edge: supports] -> @claim:a\n", "as many '>'"),
-        ("> **Claim (E):** e.\n[edge: supports] @claim:a\n", "Adding the '>' does not make it one"),
+        ("> **Claim (E):** e.\n[edge: supports] @claim:a\n", "Adding the '>' is not enough"),
         ("[edge: supports] -> @claim:a\n", "Write it as"),
         ("> [edge: supports] @claim:a\n", "Use '> [edge: <rel>] -> @target'"),
     ):
@@ -2746,8 +2746,8 @@ _SETEXT_DASH = (
 )
 _SETEXT_EQUALS = (
     "the '{u}' on this line underlines '{span}' on line {first}, so it makes that "
-    "declaration a level-1 heading. Remove the '{u}', or write '# ' before the "
-    "declaration if you mean a heading."
+    "declaration a level-1 heading. Remove the '{u}'; if you mean a heading, also "
+    "write the declaration on one line after '# '."
 )
 
 
@@ -3068,3 +3068,123 @@ def test_setext_heading_advice_is_true_when_followed(
     as_atx = f"{head}{pre}{'#' * level} {' '.join(text_lines)}\n{risk}"
     assert "W_SETEXT_HEADING" not in [w.code for w in lint_text(as_atx, _CONFIG, file_path="t.md")]
     assert _parents(as_atx, tmp_path) == setext_graph
+
+
+# ===========================================================================
+# Message accuracy: edge file paths, lazy lines, dropped citation items
+# ===========================================================================
+
+
+@pytest.mark.parametrize(
+    ("path", "held", "also"),
+    [
+        ("my file.md", "spaces", ""),
+        ("my\tfile.md", "whitespace", ""),
+        ("my\u00a0file.md", "whitespace", ""),
+        ("my \tfile.md", "whitespace", ""),
+        ("my file#2.md", "spaces", " A path holds no '#' either."),
+    ],
+)
+def test_edge_path_warning_names_the_path_and_what_it_holds(
+    path: str, held: str, also: str
+) -> None:
+    """The path ends at the last '#'; the message says what kind of whitespace it holds."""
+    ws = _lint(f"**Claim (A):** a.\n\n> [edge: supports] -> {path}#@claim:a\n")
+    assert [(w.code, w.message) for w in ws] == [
+        (
+            "W_UNQUOTED_PATH_WITH_SPACES",
+            f"F6 [cross-boundary-edge] edge file path '{path}' contains {held}. "
+            f"Use hyphens or underscores instead.{also}",
+        )
+    ]
+
+
+@pytest.mark.parametrize(
+    "target",
+    [
+        "@claim:a # see #12",
+        "my file.md#@claim:a and more",
+        "my file.md# @claim:a",
+        "@claim:a see #the notes",
+        "#@claim:a",
+    ],
+)
+def test_edge_line_with_no_path_before_a_target_is_malformed(target: str) -> None:
+    """Only a line that ends in '#@Target' has a file path to report."""
+    ws = _lint(f"**Claim (A):** a.\n\n> [edge: supports] -> {target}\n")
+    assert [w.code for w in ws] == ["W_MALFORMED_EDGE"]
+
+
+_AS_MANY = "with as many '>' as the blockquote's depth"
+
+
+@pytest.mark.parametrize(
+    ("head", "marker", "has", "hint"),
+    [
+        ("> C\n", "", "no '>' of its own", "Add the '>': '> {form}'."),
+        ("> > C\n", "", "no '>' of its own", "Add the '>': '> > {form}'."),
+        ("> > > C\n", "", "no '>' of its own", "Add the '>': '> > > {form}'."),
+        ("> > C\n", "> ", "fewer '>' than its blockquote depth", f"Write it {_AS_MANY}."),
+        ("> > > C\n", "> > ", "fewer '>' than its blockquote depth", f"Write it {_AS_MANY}."),
+    ],
+)
+@pytest.mark.parametrize(
+    ("line", "form", "lost"),
+    [
+        ("[meta: owner] bob", "[meta: <key>] <value>", "sets no metadata"),
+        ("[edge: supports] -> @claim:a", "[edge: <rel>] -> @target",
+         "gives no F6 [cross-boundary-edge] edge"),
+    ],
+    ids=["meta", "edge"],
+)
+def test_lazy_line_advice_follows_its_markers_and_depth(
+    head: str, marker: str, has: str, hint: str, line: str, form: str, lost: str
+) -> None:
+    ws = _lint(f"**Claim (A):** a.\n\n{head}{marker}{line}\n")
+    assert [w.message for w in ws if w.line == 4] == [
+        f"'{line}' has {has} (a lazy continuation line), so it {lost}. "
+        + hint.format(form=form)
+    ]
+
+
+@pytest.mark.parametrize(
+    ("head", "marker", "needs"),
+    [
+        ("> C\n", "", "Adding the '>'"),
+        ("> > C\n", "", f"Writing it {_AS_MANY}"),
+        ("> > C\n", "> ", f"Writing it {_AS_MANY}"),
+        ("> > > C\n", "> > ", f"Writing it {_AS_MANY}"),
+    ],
+)
+def test_lazy_invalid_metadata_line_names_what_else_is_wrong(
+    head: str, marker: str, needs: str
+) -> None:
+    ws = _lint(f"**Claim (A):** a.\n\n{head}{marker}[meta: Owner] bob\n")
+    own = next(
+        w.message for w in _lint("**Claim (A):** a.\n\n> [meta: Owner] bob\n")
+    )
+    assert own.startswith("'[meta: Owner] bob' is not a valid F7")
+    [found] = [w for w in ws if w.line == 4]
+    assert found.code == "W_MALFORMED_METADATA"
+    assert found.message.endswith(f"sets no metadata. {needs} is not enough: {own}")
+
+
+@pytest.mark.parametrize(
+    ("block", "quoted"),
+    [
+        ("[-> @claim:a_b, a\\_b (supports)]", ["a\\_b"]),
+        ("[-> @claim:x, &#120; (supports)]", ["&#120;"]),
+        ("[-> @claim:x, junk\nmore (supports)]", ["junk more"]),
+        ("[-> @claim:x, junk  \nmore (supports)]", ["junk more"]),
+        ("[-> @claim:x, junk; junk, *a* `b c` (refutes)]", ["junk", "junk", "*a* `b c`"]),
+        ("[ref: @claim:a_b, a\\_b]", ["a\\_b"]),
+        ("[-> @claim:x; a\\_b, ![i](p.png) (supports); (refutes)]",
+         ["a\\_b", "![i](p.png)", "(refutes)"]),
+    ],
+)
+def test_dropped_citation_item_is_quoted_from_its_own_span(
+    block: str, quoted: list[str]
+) -> None:
+    ws = _lint(f"**Claim (A):** a {block}.\n")
+    found = [w.message for w in ws if w.code == "W_MALFORMED_CITATION"]
+    assert [m.split(" in a citation ")[0] for m in found] == [f"'{q}'" for q in quoted]

@@ -747,7 +747,7 @@ _TARGET_RE = re.compile(r"^(?:[^#\s\x00]+#)?@[A-Za-z0-9_.:-]+$")
 # F6 [cross-boundary-edge] (S7 [edge-block-grammar]). CROSS_EDGE_RE is the one strict pattern for the form; the
 # linter reaches it through CROSS_EDGE_RE. CROSS_EDGE_LINE_RE has the same
 # arrow and relation, with the target left open, so the linter can still flag a
-# path that has spaces (the strict pattern rejects it).
+# path that has whitespace (the strict pattern rejects it).
 _EDGE_ARROW = r"(?:->|→)"
 _EDGE_REL = r"\[edge:\s*([a-z][a-z0-9_-]*)\]"
 CROSS_EDGE_RE = re.compile(
@@ -909,8 +909,8 @@ def citation_clauses(prose: str) -> list[tuple[str | None, list[str], int]]:
     lines of inline_prose_lines.
     """
     return [
-        (rel, [t for t in items if _is_target(t)], start)
-        for rel, items, start in _citation_list_items(prose)
+        (rel, [prose[a:b] for a, b in spans if _is_target(prose[a:b])], start)
+        for rel, spans, start in _citation_list_items(prose)
     ]
 
 
@@ -933,8 +933,10 @@ def _arrow_clauses(
         yield (rm.group(1) if rm else None), items
 
 
-def _citation_list_items(prose: str) -> Iterator[tuple[str | None, list[str], int]]:
-    """(relation or None, list items, citation start) per clause of each citation.
+def _citation_list_items(
+    prose: str,
+) -> Iterator[tuple[str | None, list[tuple[int, int]], int]]:
+    """(relation or None, list item spans, citation start) per clause of each citation.
 
     An arrow bracket gives one entry per clause; a reference citation one entry
     with no relation (its list items, targets or not). A reference bracket that is
@@ -944,29 +946,34 @@ def _citation_list_items(prose: str) -> Iterator[tuple[str | None, list[str], in
         if bracket.ref:
             kind, spans = _ref_read(prose, bracket.body, bracket.close)
             if kind == "citation":
-                yield None, [prose[a:b] for a, b in spans], bracket.start
+                yield None, spans, bracket.start
             continue
         for rel, spans in _arrow_clauses(prose, bracket):
-            yield rel, [prose[a:b] for a, b in spans], bracket.start
+            yield rel, spans, bracket.start
 
 
 def citation_non_targets(prose: str) -> list[tuple[str, int]]:
-    """(item, citation start) per list item of a citation that is not a target.
+    """(item, citation start) per item of citation_non_target_spans."""
+    return [(prose[a:b], start) for (a, b), start in citation_non_target_spans(prose)]
+
+
+def citation_non_target_spans(prose: str) -> list[tuple[tuple[int, int], int]]:
+    """((start, end) of the item, citation start) per list item of a citation that is not a target.
 
     The parser drops such an item; the linter reports it. Only
     a bracket that holds at least one valid target is a citation: one with none is
     prose, and its items are not listed. A malformed reference citation is reported
     whole (malformed_references), not by item.
     """
-    blocks: dict[int, list[str]] = {}
-    for _, items, start in _citation_list_items(prose):
-        blocks.setdefault(start, []).extend(items)
+    blocks: dict[int, list[tuple[int, int]]] = {}
+    for _, spans, start in _citation_list_items(prose):
+        blocks.setdefault(start, []).extend(spans)
     return [
-        (item, start)
-        for start, items in blocks.items()
-        if any(_is_target(t) for t in items)
-        for item in items
-        if not _is_target(item)
+        ((a, b), start)
+        for start, spans in blocks.items()
+        if any(_is_target(prose[x:y]) for x, y in spans)
+        for a, b in spans
+        if not _is_target(prose[a:b])
     ]
 
 

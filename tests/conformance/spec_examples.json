@@ -13524,6 +13524,78 @@
     {
       "config": null,
       "expected": {
+        "check": [
+          "E_ORPHAN_NODE"
+        ],
+        "edges": [],
+        "lint": [
+          "W_UNQUOTED_PATH_WITH_SPACES"
+        ],
+        "nodes": {
+          "@claim:a": {
+            "aliases": [],
+            "line": 1,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "A",
+            "type": "Claim"
+          }
+        },
+        "refs": {}
+      },
+      "files": {
+        "example.md": "**Claim (A):** a.\n\n> [edge: supports] -> my\tfile.md#@claim:a\n"
+      },
+      "id": "edge-block-grammar-6",
+      "line": 85,
+      "rule": "S7 edge-block-grammar",
+      "source": "docs/conformance/edge-block-grammar.md"
+    },
+    {
+      "config": null,
+      "expected": {
+        "check": [
+          "E_ORPHAN_NODE",
+          "E_ORPHAN_NODE"
+        ],
+        "edges": [],
+        "lint": [
+          "W_MALFORMED_EDGE"
+        ],
+        "nodes": {
+          "@claim:a": {
+            "aliases": [],
+            "line": 1,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "A",
+            "type": "Claim"
+          },
+          "@claim:b": {
+            "aliases": [],
+            "line": 3,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "B",
+            "type": "Claim"
+          }
+        },
+        "refs": {}
+      },
+      "files": {
+        "example.md": "**Claim (A):** a.\n\n**Claim (B):** b.\n\n> [edge: supports] -> @claim:a  # see issue #12\n"
+      },
+      "id": "edge-block-grammar-7",
+      "line": 103,
+      "rule": "S7 edge-block-grammar",
+      "source": "docs/conformance/edge-block-grammar.md"
+    },
+    {
+      "config": null,
+      "expected": {
         "check": [],
         "edges": [
           [
@@ -13563,8 +13635,8 @@
       "files": {
         "example.md": "# Doc\n\n**Claim (A):** a.\n\n**Claim (B):** b.\n\n> [edge: supports] -> @claim:a\n> [edge: depends_on] -> @claim:a\n"
       },
-      "id": "edge-block-grammar-6",
-      "line": 85,
+      "id": "edge-block-grammar-8",
+      "line": 124,
       "rule": "S7 edge-block-grammar",
       "source": "docs/conformance/edge-block-grammar.md"
     },
@@ -13604,8 +13676,8 @@
       "files": {
         "example.md": "# Doc\n\n**Claim (A):** a.\n\n**Claim (B):** b.\n\nProse line\n[edge: supports] -> @claim:a\n"
       },
-      "id": "edge-block-grammar-7",
-      "line": 111,
+      "id": "edge-block-grammar-9",
+      "line": 150,
       "rule": "S7 edge-block-grammar",
       "source": "docs/conformance/edge-block-grammar.md"
     },
@@ -13645,8 +13717,8 @@
       "files": {
         "example.md": "# Doc\n\n**Claim (A):** a.\n\n**Claim (B):** b.\n\n- [edge: supports] -> @claim:a\n"
       },
-      "id": "edge-block-grammar-8",
-      "line": 135,
+      "id": "edge-block-grammar-10",
+      "line": 174,
       "rule": "S7 edge-block-grammar",
       "source": "docs/conformance/edge-block-grammar.md"
     },
@@ -13686,8 +13758,8 @@
       "files": {
         "example.md": "# Doc\n\n**Claim (A):** a.\n\n**Claim (B):** b.\n\n- item\n\n  [edge: supports] → @claim:a\n"
       },
-      "id": "edge-block-grammar-9",
-      "line": 158,
+      "id": "edge-block-grammar-11",
+      "line": 197,
       "rule": "S7 edge-block-grammar",
       "source": "docs/conformance/edge-block-grammar.md"
     },
@@ -13727,8 +13799,8 @@
       "files": {
         "example.md": "# Doc\n\n**Claim (A):** a.\n\n**Claim (B):** b.\n\n> ## [edge: supports] -> @claim:a\n"
       },
-      "id": "edge-block-grammar-10",
-      "line": 183,
+      "id": "edge-block-grammar-12",
+      "line": 222,
       "rule": "S7 edge-block-grammar",
       "source": "docs/conformance/edge-block-grammar.md"
     },
@@ -13768,8 +13840,8 @@
       "files": {
         "example.md": "# Doc\n\n**Claim (A):** a.\n\n**Claim (B):** b.\n\n> - [edge: supports] -> @claim:a\n"
       },
-      "id": "edge-block-grammar-11",
-      "line": 206,
+      "id": "edge-block-grammar-13",
+      "line": 245,
       "rule": "S7 edge-block-grammar",
       "source": "docs/conformance/edge-block-grammar.md"
     },
@@ -13809,8 +13881,8 @@
       "files": {
         "example.md": "# Doc\n\n**Claim (A):** a.\n\n**Claim (B):** b.\n\n> - item\n>\n>   [edge: supports] -> @claim:a\n"
       },
-      "id": "edge-block-grammar-12",
-      "line": 229,
+      "id": "edge-block-grammar-14",
+      "line": 268,
       "rule": "S7 edge-block-grammar",
       "source": "docs/conformance/edge-block-grammar.md"
     },
@@ -13851,8 +13923,8 @@
       "files": {
         "example.md": "# Doc\n\n**Claim (A):** a.\n\n**Claim (B):** b.\n\n- > [edge: supports] -> @claim:a\n"
       },
-      "id": "edge-block-grammar-13",
-      "line": 254,
+      "id": "edge-block-grammar-15",
+      "line": 293,
       "rule": "S7 edge-block-grammar",
       "source": "docs/conformance/edge-block-grammar.md"
     },
@@ -13893,8 +13965,8 @@
       "files": {
         "example.md": "# Doc\n\n**Claim (A):** a.\n\n**Claim (B):** b.\n\n> - item\n>\n>   > [edge: supports] -> @claim:a\n"
       },
-      "id": "edge-block-grammar-14",
-      "line": 276,
+      "id": "edge-block-grammar-16",
+      "line": 315,
       "rule": "S7 edge-block-grammar",
       "source": "docs/conformance/edge-block-grammar.md"
     },
@@ -13935,8 +14007,8 @@
       "files": {
         "example.md": "# Doc\n\n**Claim (A):** a.\n\n- **Claim (D):** d.\n\n  > [edge: supports] -> @claim:a\n"
       },
-      "id": "edge-block-grammar-15",
-      "line": 300,
+      "id": "edge-block-grammar-17",
+      "line": 339,
       "rule": "S7 edge-block-grammar",
       "source": "docs/conformance/edge-block-grammar.md"
     },
@@ -13976,8 +14048,8 @@
       "files": {
         "example.md": "**Claim (A):** a.\n\n**Claim (S):** s.\n\n> > Context.\n> [edge: supports] -> @claim:a\n"
       },
-      "id": "edge-block-grammar-16",
-      "line": 322,
+      "id": "edge-block-grammar-18",
+      "line": 361,
       "rule": "S7 edge-block-grammar",
       "source": "docs/conformance/edge-block-grammar.md"
     },
@@ -14017,8 +14089,8 @@
       "files": {
         "example.md": "**Claim (A):** a.\n\n**Claim (S):** s.\n\n> > > Context\n> > [edge: supports] -> @claim:a\n"
       },
-      "id": "edge-block-grammar-17",
-      "line": 344,
+      "id": "edge-block-grammar-19",
+      "line": 383,
       "rule": "S7 edge-block-grammar",
       "source": "docs/conformance/edge-block-grammar.md"
     },
@@ -14061,8 +14133,8 @@
       "files": {
         "example.md": "**Claim (A):** a.\n\n**Claim (S):** s.\n\n> > Context.\n> > [edge: supports] -> @claim:a\n"
       },
-      "id": "edge-block-grammar-18",
-      "line": 366,
+      "id": "edge-block-grammar-20",
+      "line": 405,
       "rule": "S7 edge-block-grammar",
       "source": "docs/conformance/edge-block-grammar.md"
     },
@@ -14105,8 +14177,8 @@
       "files": {
         "example.md": "**Claim (A):** a.\n\n**Claim (S):** s.\n\n- > Context\n  > [edge: supports] -> @claim:a\n"
       },
-      "id": "edge-block-grammar-19",
-      "line": 388,
+      "id": "edge-block-grammar-21",
+      "line": 427,
       "rule": "S7 edge-block-grammar",
       "source": "docs/conformance/edge-block-grammar.md"
     },
@@ -14136,8 +14208,8 @@
       "files": {
         "example.md": "# Doc\n\n**Claim (A):** a.\n\n> outer text\n>\n> > inner text\n>\n> [edge: supports] => @claim:a\n"
       },
-      "id": "edge-block-grammar-20",
-      "line": 410,
+      "id": "edge-block-grammar-22",
+      "line": 449,
       "rule": "S7 edge-block-grammar",
       "source": "docs/conformance/edge-block-grammar.md"
     },
@@ -14167,8 +14239,8 @@
       "files": {
         "example.md": "# Doc\n\n**Claim (A):** a.\n\n[edge: implements] -> specs/core systems/storage.md#@req:audit\n"
       },
-      "id": "edge-block-grammar-21",
-      "line": 434,
+      "id": "edge-block-grammar-23",
+      "line": 473,
       "rule": "S7 edge-block-grammar",
       "source": "docs/conformance/edge-block-grammar.md"
     },
@@ -14199,8 +14271,8 @@
       "files": {
         "example.md": "# Doc\n\n**Claim (A):** a.\n[edge: supports] -> @claim:a\nProse line\n[edge: depends_on] → @claim:a\n"
       },
-      "id": "edge-block-grammar-22",
-      "line": 454,
+      "id": "edge-block-grammar-24",
+      "line": 493,
       "rule": "S7 edge-block-grammar",
       "source": "docs/conformance/edge-block-grammar.md"
     },
@@ -14254,8 +14326,8 @@
       "files": {
         "example.md": "**Claim (A):** a.\n\n**Claim (B):** b.\n\n**Claim (S):** s.\n\n> [edge: supports] -> @claim:a\n[edge: supports] -> @claim:b\n"
       },
-      "id": "edge-block-grammar-23",
-      "line": 475,
+      "id": "edge-block-grammar-25",
+      "line": 514,
       "rule": "S7 edge-block-grammar",
       "source": "docs/conformance/edge-block-grammar.md"
     },
@@ -14285,8 +14357,8 @@
       "files": {
         "example.md": "- > **Claim (G):** g.\n  [edge: supports] -> @claim:a\n"
       },
-      "id": "edge-block-grammar-24",
-      "line": 501,
+      "id": "edge-block-grammar-26",
+      "line": 540,
       "rule": "S7 edge-block-grammar",
       "source": "docs/conformance/edge-block-grammar.md"
     },
@@ -14329,8 +14401,8 @@
       "files": {
         "example.md": "**Claim (B):** b.\n\n**Claim (S):** s.\n\n> [edge: supports] -> @claim:b\n   [edge: zzz] -> @claim:b\n"
       },
-      "id": "edge-block-grammar-25",
-      "line": 518,
+      "id": "edge-block-grammar-27",
+      "line": 557,
       "rule": "S7 edge-block-grammar",
       "source": "docs/conformance/edge-block-grammar.md"
     },
@@ -14360,8 +14432,8 @@
       "files": {
         "example.md": "---\ntitle: t\n---\n> **Claim (E):** e.\n[edge: supports] -> @claim:a\n"
       },
-      "id": "edge-block-grammar-26",
-      "line": 540,
+      "id": "edge-block-grammar-28",
+      "line": 579,
       "rule": "S7 edge-block-grammar",
       "source": "docs/conformance/edge-block-grammar.md"
     },
@@ -14379,8 +14451,8 @@
       "files": {
         "example.md": "> [edge: implements] → specs/core systems/storage.md#@req:audit\n"
       },
-      "id": "edge-block-grammar-27",
-      "line": 560,
+      "id": "edge-block-grammar-29",
+      "line": 599,
       "rule": "S7 edge-block-grammar",
       "source": "docs/conformance/edge-block-grammar.md"
     },
@@ -14437,8 +14509,8 @@
       "files": {
         "example.md": "# Doc\n\n**Claim (A):** a. [-> @claim:b (supports)]\n\n**Claim (B):** b.\n\n> [edge: supports] -> @claim:a\n> (see appendix)\n"
       },
-      "id": "edge-block-grammar-28",
-      "line": 573,
+      "id": "edge-block-grammar-30",
+      "line": 612,
       "rule": "S7 edge-block-grammar",
       "source": "docs/conformance/edge-block-grammar.md"
     },
@@ -14478,8 +14550,8 @@
       "files": {
         "example.md": "**Claim (A):** a.\n\n**Claim (S):** s.\n\n> [edge: supports] ->\n> @claim:a\n"
       },
-      "id": "edge-block-grammar-29",
-      "line": 602,
+      "id": "edge-block-grammar-31",
+      "line": 641,
       "rule": "S7 edge-block-grammar",
       "source": "docs/conformance/edge-block-grammar.md"
     },
@@ -14530,8 +14602,8 @@
       "files": {
         "example.md": "# Doc\n\n**Claim (A):** a. [-> @claim:b (supports)]\n\n**Claim (B):** b.\n\n[edge: supports] -> @claim:a\n\n- [edge: depends_on] -> @claim:a\n"
       },
-      "id": "edge-block-grammar-30",
-      "line": 624,
+      "id": "edge-block-grammar-32",
+      "line": 663,
       "rule": "S7 edge-block-grammar",
       "source": "docs/conformance/edge-block-grammar.md"
     },
@@ -14572,8 +14644,8 @@
       "files": {
         "example.md": "# Doc\n\n**Claim (A):** a.\n\n**Claim (B):** b.\n\n> ## [edge: supports] -> @claim:a\n\n> - [edge: depends_on] -> @claim:a\n"
       },
-      "id": "edge-block-grammar-31",
-      "line": 650,
+      "id": "edge-block-grammar-33",
+      "line": 689,
       "rule": "S7 edge-block-grammar",
       "source": "docs/conformance/edge-block-grammar.md"
     },
@@ -14603,8 +14675,8 @@
       "files": {
         "example.md": "# Doc\n\n**Claim (A):** a.\n\n> [edge: supports] → @claim:a (see appendix)\n"
       },
-      "id": "edge-block-grammar-32",
-      "line": 675,
+      "id": "edge-block-grammar-34",
+      "line": 714,
       "rule": "S7 edge-block-grammar",
       "source": "docs/conformance/edge-block-grammar.md"
     },
@@ -14634,8 +14706,8 @@
       "files": {
         "example.md": "# Doc\n\n**Claim (A):** a.\n\n> [edge: supports] => @claim:a\n"
       },
-      "id": "edge-block-grammar-33",
-      "line": 695,
+      "id": "edge-block-grammar-35",
+      "line": 734,
       "rule": "S7 edge-block-grammar",
       "source": "docs/conformance/edge-block-grammar.md"
     },
@@ -14665,8 +14737,8 @@
       "files": {
         "example.md": "# Doc\n\n**Claim (A):** a.\n\n> [edge: supports] -→ @claim:a\n"
       },
-      "id": "edge-block-grammar-34",
-      "line": 715,
+      "id": "edge-block-grammar-36",
+      "line": 754,
       "rule": "S7 edge-block-grammar",
       "source": "docs/conformance/edge-block-grammar.md"
     },
@@ -14696,8 +14768,8 @@
       "files": {
         "example.md": "# Doc\n\n**Claim (A):** a.\n\n> [edge: supports] ⟶ @claim:a\n"
       },
-      "id": "edge-block-grammar-35",
-      "line": 735,
+      "id": "edge-block-grammar-37",
+      "line": 774,
       "rule": "S7 edge-block-grammar",
       "source": "docs/conformance/edge-block-grammar.md"
     },
@@ -14727,8 +14799,8 @@
       "files": {
         "example.md": "# Doc\n\n**Claim (A):** a.\n\n> [edge: Supports] -> @claim:a\n"
       },
-      "id": "edge-block-grammar-36",
-      "line": 755,
+      "id": "edge-block-grammar-38",
+      "line": 794,
       "rule": "S7 edge-block-grammar",
       "source": "docs/conformance/edge-block-grammar.md"
     },
@@ -14758,8 +14830,8 @@
       "files": {
         "example.md": "# Doc\n\n**Claim (A):** a.\n\n> [edge: supports] -> claim:a\n"
       },
-      "id": "edge-block-grammar-37",
-      "line": 775,
+      "id": "edge-block-grammar-39",
+      "line": 814,
       "rule": "S7 edge-block-grammar",
       "source": "docs/conformance/edge-block-grammar.md"
     },
@@ -14789,8 +14861,8 @@
       "files": {
         "example.md": "# Doc\n\n**Claim (A):** a.\n\n> [edge: supports] - > @claim:a\n"
       },
-      "id": "edge-block-grammar-38",
-      "line": 795,
+      "id": "edge-block-grammar-40",
+      "line": 834,
       "rule": "S7 edge-block-grammar",
       "source": "docs/conformance/edge-block-grammar.md"
     },
@@ -14831,8 +14903,8 @@
       "files": {
         "example.md": "# Doc\n\n**Claim (A):** a.\n\n**Claim (B):** b.\n\n> [edge:\tsupports]\t->\t@claim:a\n"
       },
-      "id": "edge-block-grammar-39",
-      "line": 815,
+      "id": "edge-block-grammar-41",
+      "line": 854,
       "rule": "S7 edge-block-grammar",
       "source": "docs/conformance/edge-block-grammar.md"
     },
@@ -14873,8 +14945,8 @@
       "files": {
         "example.md": "**Claim (B):** b.\n\n> **Claim (A):** a.\n> [edge: supports] -> @claim:b\n"
       },
-      "id": "edge-block-grammar-40",
-      "line": 837,
+      "id": "edge-block-grammar-42",
+      "line": 876,
       "rule": "S7 edge-block-grammar",
       "source": "docs/conformance/edge-block-grammar.md"
     },
@@ -14915,8 +14987,8 @@
       "files": {
         "example.md": "**Claim (B):** b.\n\n> **Claim\n> (A)**: a.\n> [edge: supports] -> @claim:b\n"
       },
-      "id": "edge-block-grammar-41",
-      "line": 856,
+      "id": "edge-block-grammar-43",
+      "line": 895,
       "rule": "S7 edge-block-grammar",
       "source": "docs/conformance/edge-block-grammar.md"
     },
@@ -14959,8 +15031,8 @@
       "files": {
         "example.md": "**Claim (B):** b.\n\n> **Claim (A):** a long\n> body.\n> [edge: supports] -> @claim:b\n"
       },
-      "id": "edge-block-grammar-42",
-      "line": 876,
+      "id": "edge-block-grammar-44",
+      "line": 915,
       "rule": "S7 edge-block-grammar",
       "source": "docs/conformance/edge-block-grammar.md"
     },

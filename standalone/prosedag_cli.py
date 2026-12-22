@@ -1441,7 +1441,7 @@ _TARGET_RE = re.compile(r"^(?:[^#\s\x00]+#)?@[A-Za-z0-9_.:-]+$")
 # F6 [cross-boundary-edge] (S7 [edge-block-grammar]). CROSS_EDGE_RE is the one strict pattern for the form; the
 # linter reaches it through CROSS_EDGE_RE. CROSS_EDGE_LINE_RE has the same
 # arrow and relation, with the target left open, so the linter can still flag a
-# path that has spaces (the strict pattern rejects it).
+# path that has whitespace (the strict pattern rejects it).
 _EDGE_ARROW = r"(?:->|→)"
 _EDGE_REL = r"\[edge:\s*([a-z][a-z0-9_-]*)\]"
 CROSS_EDGE_RE = re.compile(
@@ -1592,8 +1592,8 @@ def citation_clauses(prose: str) -> list[tuple[str | None, list[str], int]]:
     lines of inline_prose_lines.
     """
     return [
-        (rel, [t for t in items if _is_target(t)], start)
-        for rel, items, start in _citation_list_items(prose)
+        (rel, [prose[a:b] for a, b in spans if _is_target(prose[a:b])], start)
+        for rel, spans, start in _citation_list_items(prose)
     ]
 
 def _arrow_clauses(
@@ -1614,8 +1614,10 @@ def _arrow_clauses(
             items = [(rm.start(), b)]
         yield (rm.group(1) if rm else None), items
 
-def _citation_list_items(prose: str) -> Iterator[tuple[str | None, list[str], int]]:
-    """(relation or None, list items, citation start) per clause of each citation.
+def _citation_list_items(
+    prose: str,
+) -> Iterator[tuple[str | None, list[tuple[int, int]], int]]:
+    """(relation or None, list item spans, citation start) per clause of each citation.
 
     An arrow bracket gives one entry per clause; a reference citation one entry
     with no relation (its list items, targets or not). A reference bracket that is
@@ -1625,28 +1627,32 @@ def _citation_list_items(prose: str) -> Iterator[tuple[str | None, list[str], in
         if bracket.ref:
             kind, spans = _ref_read(prose, bracket.body, bracket.close)
             if kind == "citation":
-                yield None, [prose[a:b] for a, b in spans], bracket.start
+                yield None, spans, bracket.start
             continue
         for rel, spans in _arrow_clauses(prose, bracket):
-            yield rel, [prose[a:b] for a, b in spans], bracket.start
+            yield rel, spans, bracket.start
 
 def citation_non_targets(prose: str) -> list[tuple[str, int]]:
-    """(item, citation start) per list item of a citation that is not a target.
+    """(item, citation start) per item of citation_non_target_spans."""
+    return [(prose[a:b], start) for (a, b), start in citation_non_target_spans(prose)]
+
+def citation_non_target_spans(prose: str) -> list[tuple[tuple[int, int], int]]:
+    """((start, end) of the item, citation start) per list item of a citation that is not a target.
 
     The parser drops such an item; the linter reports it. Only
     a bracket that holds at least one valid target is a citation: one with none is
     prose, and its items are not listed. A malformed reference citation is reported
     whole (malformed_references), not by item.
     """
-    blocks: dict[int, list[str]] = {}
-    for _, items, start in _citation_list_items(prose):
-        blocks.setdefault(start, []).extend(items)
+    blocks: dict[int, list[tuple[int, int]]] = {}
+    for _, spans, start in _citation_list_items(prose):
+        blocks.setdefault(start, []).extend(spans)
     return [
-        (item, start)
-        for start, items in blocks.items()
-        if any(_is_target(t) for t in items)
-        for item in items
-        if not _is_target(item)
+        ((a, b), start)
+        for start, spans in blocks.items()
+        if any(_is_target(prose[x:y]) for x, y in spans)
+        for a, b in spans
+        if not _is_target(prose[a:b])
     ]
 
 class UntypedArrow(NamedTuple):
@@ -2932,37 +2938,23 @@ def _edge_line_warnings(
         if n not in lazy:
             warnings.extend(own)
             continue
-        # A line with some '>' has fewer than its depth.
-        has = "fewer '>' than its blockquote depth" if markers[n] else "no '>' of its own"
-        lazy_note = (
-            f"'{s}' has {has} (a lazy continuation line), so it gives no "
-            "F6 [cross-boundary-edge] edge."
-        )
-        if CROSS_EDGE_RE.match(s):
-            # With some '>' already, the add-the-'>' hint repeats the form the author wrote.
-            hint = (
-                "Write it with as many '>' as the blockquote's depth."
-                if markers[n]
-                else "Add the '>': '> [edge: <rel>] -> @target'."
-            )
-            own = []
-        else:
-            # The '>' alone would not make it an edge, so the hint is what the line
-            # gets with all its '>'. With some '>' already, the '>' it needs is not one '>'.
-            malformed = [w for w in own if w.code == "W_MALFORMED_EDGE"]
-            own = [w for w in own if w.code != "W_MALFORMED_EDGE"]
-            needs = (
-                "Writing it with as many '>' as the blockquote's depth"
-                if markers[n]
-                else "Adding the '>'"
-            )
-            hint = f"{needs} does not make it one" + (
-                f": {malformed[0].message}" if malformed else ": fix the line too."
-            )
+        valid = CROSS_EDGE_RE.match(s) is not None
+        # For an invalid line the '>' alone is not enough, so the message adds what
+        # the line gets with all of them.
+        malformed = [w for w in own if w.code == "W_MALFORMED_EDGE"]
+        own = [w for w in own if w.code != "W_MALFORMED_EDGE"]
         warnings.append(
             LintWarning(
                 code="W_MALFORMED_EDGE",
-                message=f"{lazy_note} {hint}",
+                message=_lazy_line_message(
+                    s,
+                    markers,
+                    n,
+                    "gives no F6 [cross-boundary-edge] edge",
+                    "[edge: <rel>] -> @target",
+                    valid,
+                    malformed[0].message if malformed else "fix the line too.",
+                ),
                 line=line_no,
                 file=file_path,
             )
@@ -2970,18 +2962,50 @@ def _edge_line_warnings(
         warnings.extend(own)
     return warnings
 
+def _lazy_line_message(
+    s: str,
+    markers: list[int | None],
+    n: int,
+    lost: str,
+    form: str,
+    valid: bool,
+    problem: str,
+) -> str:
+    """The message for line n of a paragraph, a lazy '[edge:' or '[meta:' line s.
+
+    markers is quote_markers' list; lost says what the line does not do. valid: the
+    line matches form once it has all its '>'; if not, problem says what else is wrong.
+    """
+    some = bool(markers[n])  # A lazy line with some '>' has fewer than its depth.
+    depth = markers[0] or 1
+    has = "fewer '>' than its blockquote depth" if some else "no '>' of its own"
+    as_many = "with as many '>' as the blockquote's depth"
+    if valid:
+        # With some '>' already, the add-the-'>' hint repeats the form the author wrote.
+        hint = f"Write it {as_many}." if some else f"Add the '>': '{'> ' * depth}{form}'."
+    else:
+        # With some '>' already, or a depth over one, what it needs is not one '>'.
+        needs = f"Writing it {as_many}" if some or depth > 1 else "Adding the '>'"
+        hint = f"{needs} is not enough: {problem}"
+    return f"'{s}' has {has} (a lazy continuation line), so it {lost}. {hint}"
+
 def _edge_line_own_warnings(s: str, line_no: int, file_path: str) -> list[LintWarning]:
     """The warnings for an `[edge:` line with all its '>' (S7 [edge-block-grammar])."""
     m = CROSS_EDGE_LINE_RE.match(s)
-    if m and "#" in m.group(2):
-        path_part, _ = m.group(2).split("#", 1)
-        if " " in path_part:
+    if m:
+        # The line has a file path only if it ends in '#@Target'. EdgePath holds no
+        # '#', so the last one ends the path.
+        path, _, target = m.group(2).rpartition("#")
+        blanks = set(re.findall(r"\s", path))
+        if blanks and _is_target(target):
+            held = "spaces" if blanks == {" "} else "whitespace"
+            also = " A path holds no '#' either." if "#" in path else ""
             return [
                 LintWarning(
                     code="W_UNQUOTED_PATH_WITH_SPACES",
                     message=(
-                        f"F6 [cross-boundary-edge] edge file path '{path_part}' contains "
-                        "spaces. Use hyphens or underscores instead."
+                        f"F6 [cross-boundary-edge] edge file path '{path}' contains "
+                        f"{held}. Use hyphens or underscores instead.{also}"
                     ),
                     line=line_no,
                     file=file_path,
@@ -3127,17 +3151,14 @@ def _malformed_citation_warnings(
 
     The parser drops the item; a bracket with no valid target is prose and gets no
     warning. Each warning is at its citation's line. The
-    item is quoted from its source (sources): an entity as written, no NUL.
+    item is quoted from its own span of the source (sources): an entity as written, no
+    NUL, a line break as one space.
     So is each opener (an arrow, or '[ref:') that no ']' closes when a target follows
     it, from the opener to the target's end; it is not W_UNSPACED_ARROW.
     """
     warnings: list[LintWarning] = []
-    cursor = 0
-    for item, start in citation_non_targets(prose):
-        # The items come in the order of the prose, so each is searched from the last.
-        at = prose.find(item, max(cursor, start))
-        cursor = at + len(item)
-        quoted = "".join(sources[at:cursor])
+    for (a, b), start in citation_non_target_spans(prose):
+        quoted = _SPAN_BREAK_RE.sub(" ", "".join(sources[a:b]))
         warnings.append(
             LintWarning(
                 code="W_MALFORMED_CITATION",
@@ -3640,6 +3661,7 @@ def _metadata_warnings(
     warnings: list[LintWarning] = []
     first = tok.map[0] + 1 if tok.map else 1
     valid = {n for n, _ in meta_line_matches(tok.content, lazy, inert)}
+    markers = quote_markers(tok, src_lines)
     for n, bline in enumerate(tok.content.split("\n")):
         s = bline.strip()
         line_no = first + n
@@ -3673,9 +3695,14 @@ def _metadata_warnings(
                 warnings.extend(_policy_warnings(setting, schema, file_path))
         elif s.startswith("[meta:"):
             if n in lazy:
-                note = (
-                    f"'{s}' is a lazy continuation line, so it sets no metadata. "
-                    "Add the '>': '> [meta: <key>] <value>'."
+                note = _lazy_line_message(
+                    s,
+                    markers,
+                    n,
+                    "sets no metadata",
+                    "[meta: <key>] <value>",
+                    META_LINE_RE.match(s) is not None,
+                    _malformed_meta_text(s),
                 )
             else:
                 note = _malformed_meta_text(s)
@@ -3689,7 +3716,7 @@ def _metadata_warnings(
                     "one line, so write it on the line of its '[meta: <key>]'."
                 )
             else:
-                depth = quote_markers(tok, src_lines)[0] or 1
+                depth = markers[0] or 1
                 note = (
                     f"'{s}' is beside a metadata line and sets no metadata: put it in a "
                     f"paragraph of its own, with a line '{' '.join('>' * depth)}' between them."
@@ -3823,8 +3850,8 @@ def _setext_declaration_warnings(
         )
     else:
         message = (
-            f"{head}level-1 heading. Remove the '{underline}', or write '# ' before the "
-            "declaration if you mean a heading."
+            f"{head}level-1 heading. Remove the '{underline}'; if you mean a heading, "
+            "also write the declaration on one line after '# '."
         )
     return [
         LintWarning(code="W_SETEXT_DECLARATION", message=message, line=under_line, file=file_path)
@@ -5350,7 +5377,7 @@ COMMANDS: list[dict[str, Any]] = [
             "reference citation, a '[ref:' bracket with a valid target and a relation or "
             "a ';' anywhere in it, '[ref: @a (supports)]', which gives no ref and no edge), "
             "W_UNQUOTED_PATH_WITH_SPACES (F6 [cross-boundary-edge] "
-            "path with spaces), W_MALFORMED_EDGE (a line that gives no F6 "
+            "path with whitespace), W_MALFORMED_EDGE (a line that gives no F6 "
             "[cross-boundary-edge] edge, a citation on it still gives its edge: in a "
             "paragraph whose nearest enclosing container is a blockquote, an '[edge:' "
             "line that is not a valid F6 [cross-boundary-edge] edge, an '[edge:' lazy "
