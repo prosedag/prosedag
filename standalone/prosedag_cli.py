@@ -1937,9 +1937,7 @@ def extract_node_declaration(
 
     return type_name, qualifier, topic, aliases, "".join(body_parts).strip()
 
-_ITEM_SCAN_STOP = frozenset(
-    {"list_item_close", "heading_open", "bullet_list_open", "ordered_list_open"}
-)
+_ITEM_SCAN_STOP = frozenset({"list_item_close", "bullet_list_open", "ordered_list_open"})
 
 class _LinedStateInline(StateInline):
     """Inline state that tags each token with meta["line"]: the line, counted from 0
@@ -2477,40 +2475,42 @@ class _DocumentWalker:
         return i + 1
 
     def _on_list_item_open(self, i: int) -> int:
-        # List item open. Its first block is a heading or the first
-        # inline of a paragraph. Scan ahead to the first inline, but stop at a
-        # heading or nested list: those declare their own node, and reading
-        # into them would declare the same node twice.
+        # List item open: S8 [scope-stack] list-item rule 2. Scan ahead to the item's
+        # first heading or paragraph inline, past blocks with no inline (code, thematic
+        # breaks, HTML blocks) and into blockquotes; stop at the item's close or a
+        # nested list, whose items declare their own nodes. A typed heading or a
+        # declaration paragraph found there names the item.
         tokens = self.tokens
         line = self._line(i)
         depth = tokens[i].level
         inline_idx: int | None = None
-        heading_first = i + 1 < len(tokens) and tokens[i + 1].type == "heading_open"
-        if heading_first:
-            inline_idx = i + 2
-        else:
-            j = i + 1
-            while j < len(tokens) and tokens[j].type not in _ITEM_SCAN_STOP:
-                if tokens[j].type == "inline":
-                    inline_idx = j
-                    break
-                j += 1
+        # The token the item consumes if it declares: a heading_open or an inline.
+        declared_at = 0
+        j = i + 1
+        while j < len(tokens) and tokens[j].type not in _ITEM_SCAN_STOP:
+            if tokens[j].type == "heading_open":
+                inline_idx, declared_at = j + 1, j
+                break
+            if tokens[j].type == "inline":
+                inline_idx = declared_at = j
+                break
+            j += 1
         item_nid = None
         if inline_idx is not None and inline_idx < len(tokens):
             decl = extract_node_declaration(tokens[inline_idx].children, self.known_types)
             if decl:
                 t_name, qual, topic, aliases, body = decl
                 item_nid = make_canonical_id(t_name, topic)
-                # The declaration's line is its header's (spec 6.1): past a non-stop
-                # first block, or under an item marker alone on its line, that is not
-                # the item's line.
+                # The declaration's line is its header's (S15 [data-model]): past a
+                # first block with no inline, or under an item marker alone on its
+                # line, that is not the item's line.
                 decl_map = tokens[inline_idx].map
                 decl_line = decl_map[0] + 1 if decl_map else line
                 self.scope.on_enter_list_item(depth, item_nid, t_name, decl_line)
                 self.add_node(
                     item_nid, t_name, topic, qual, aliases, body, decl_line, tokens[inline_idx]
                 )
-                self.item_declared_at.add(i + 1 if heading_first else inline_idx)
+                self.item_declared_at.add(declared_at)
         self.list_item_stack.append((depth, item_nid))
         return i + 1
 

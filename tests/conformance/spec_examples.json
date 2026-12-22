@@ -27122,6 +27122,880 @@
         "check": [],
         "edges": [
           [
+            "@claim:a",
+            "@claim:b",
+            "contains"
+          ],
+          [
+            "@claim:b",
+            "@risk:r",
+            "contains"
+          ]
+        ],
+        "lint": [],
+        "nodes": {
+          "@claim:a": {
+            "aliases": [],
+            "line": 1,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "A",
+            "type": "Claim"
+          },
+          "@claim:b": {
+            "aliases": [],
+            "line": 7,
+            "metadata": {},
+            "parent": "@claim:a",
+            "qualifier": null,
+            "topic": "B",
+            "type": "Claim"
+          },
+          "@risk:r": {
+            "aliases": [],
+            "line": 11,
+            "metadata": {},
+            "parent": "@claim:b",
+            "qualifier": null,
+            "topic": "R",
+            "type": "Risk"
+          }
+        },
+        "refs": {}
+      },
+      "files": {
+        "example.md": "**Claim (A):** a.\n\n- ```\n  x\n  ```\n\n  **Claim (B):** b.\n\n  ---\n\n  - **Risk (R):** r.\n"
+      },
+      "id": "scope-stack-48",
+      "line": 1279,
+      "rule": "S8 scope-stack",
+      "source": "docs/conformance/scope-stack.md"
+    },
+    {
+      "config": null,
+      "expected": {
+        "check": [],
+        "edges": [
+          [
+            "@claim:b",
+            "@claim:a",
+            "supports"
+          ]
+        ],
+        "lint": [],
+        "nodes": {
+          "@claim:a": {
+            "aliases": [],
+            "line": 1,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "A",
+            "type": "Claim"
+          },
+          "@claim:b": {
+            "aliases": [],
+            "line": 5,
+            "metadata": {},
+            "parent": "@claim:a",
+            "qualifier": null,
+            "topic": "B",
+            "type": "Claim"
+          }
+        },
+        "refs": {}
+      },
+      "files": {
+        "example.md": "**Claim (A):** a.\n\n- ***\n\n  **Claim (B):** b.\n\n  ---\n\n  > [edge: supports] -> @claim:a\n"
+      },
+      "id": "scope-stack-49",
+      "line": 1309,
+      "rule": "S8 scope-stack",
+      "source": "docs/conformance/scope-stack.md"
+    },
+    {
+      "config": null,
+      "expected": {
+        "check": [],
+        "edges": [
+          [
+            "@claim:b",
+            "@claim:a",
+            "supports"
+          ]
+        ],
+        "lint": [],
+        "nodes": {
+          "@claim:a": {
+            "aliases": [],
+            "line": 1,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "A",
+            "type": "Claim"
+          },
+          "@claim:b": {
+            "aliases": [],
+            "line": 5,
+            "metadata": {},
+            "parent": "@claim:a",
+            "qualifier": null,
+            "topic": "B",
+            "type": "Claim"
+          }
+        },
+        "refs": {
+          "@claim:a": [
+            [
+              9,
+              "@claim:b"
+            ]
+          ]
+        }
+      },
+      "files": {
+        "example.md": "**Claim (A):** a.\n\n- <div>x</div>\n\n  **Claim (B):** b.\n\n  ---\n\n  See [-> @claim:a (supports)].\n"
+      },
+      "id": "scope-stack-50",
+      "line": 1335,
+      "rule": "S8 scope-stack",
+      "source": "docs/conformance/scope-stack.md"
+    },
+    {
+      "config": null,
+      "expected": {
+        "check": [],
+        "edges": [
+          [
+            "@claim:a",
+            "@claim:b",
+            "contains"
+          ],
+          [
+            "@claim:b",
+            "@risk:r",
+            "contains"
+          ]
+        ],
+        "lint": [],
+        "nodes": {
+          "@claim:a": {
+            "aliases": [],
+            "line": 1,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "A",
+            "type": "Claim"
+          },
+          "@claim:b": {
+            "aliases": [],
+            "line": 3,
+            "metadata": {},
+            "parent": "@claim:a",
+            "qualifier": null,
+            "topic": "B",
+            "type": "Claim"
+          },
+          "@risk:r": {
+            "aliases": [],
+            "line": 7,
+            "metadata": {},
+            "parent": "@claim:b",
+            "qualifier": null,
+            "topic": "R",
+            "type": "Risk"
+          }
+        },
+        "refs": {}
+      },
+      "files": {
+        "example.md": "**Claim (A):** a.\n\n- > **Claim (B):** b.\n\n  ---\n\n  - **Risk (R):** r.\n"
+      },
+      "id": "scope-stack-51",
+      "line": 1364,
+      "rule": "S8 scope-stack",
+      "source": "docs/conformance/scope-stack.md"
+    },
+    {
+      "config": null,
+      "expected": {
+        "check": [],
+        "edges": [
+          [
+            "@claim:a",
+            "@claim:b",
+            "contains"
+          ],
+          [
+            "@claim:b",
+            "@risk:r",
+            "contains"
+          ]
+        ],
+        "lint": [],
+        "nodes": {
+          "@claim:a": {
+            "aliases": [],
+            "line": 1,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "A",
+            "type": "Claim"
+          },
+          "@claim:b": {
+            "aliases": [],
+            "line": 7,
+            "metadata": {},
+            "parent": "@claim:a",
+            "qualifier": null,
+            "topic": "B",
+            "type": "Claim"
+          },
+          "@risk:r": {
+            "aliases": [],
+            "line": 11,
+            "metadata": {},
+            "parent": "@claim:b",
+            "qualifier": null,
+            "topic": "R",
+            "type": "Risk"
+          }
+        },
+        "refs": {}
+      },
+      "files": {
+        "example.md": "**Claim (A):** a.\n\n- ```\n  x\n  ```\n\n  ## **Claim (B):** b.\n\n  ---\n\n  - **Risk (R):** r.\n"
+      },
+      "id": "scope-stack-52",
+      "line": 1390,
+      "rule": "S8 scope-stack",
+      "source": "docs/conformance/scope-stack.md"
+    },
+    {
+      "config": null,
+      "expected": {
+        "check": [],
+        "edges": [
+          [
+            "@claim:a",
+            "@claim:b",
+            "contains"
+          ],
+          [
+            "@claim:b",
+            "@claim:c",
+            "contains"
+          ]
+        ],
+        "lint": [],
+        "nodes": {
+          "@claim:a": {
+            "aliases": [],
+            "line": 1,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "A",
+            "type": "Claim"
+          },
+          "@claim:b": {
+            "aliases": [],
+            "line": 3,
+            "metadata": {},
+            "parent": "@claim:a",
+            "qualifier": null,
+            "topic": "B",
+            "type": "Claim"
+          },
+          "@claim:c": {
+            "aliases": [],
+            "line": 5,
+            "metadata": {},
+            "parent": "@claim:b",
+            "qualifier": null,
+            "topic": "C",
+            "type": "Claim"
+          }
+        },
+        "refs": {}
+      },
+      "files": {
+        "example.md": "**Claim (A):** a.\n\n- > ## **Claim (B):** b.\n\n  **Claim (C):** c.\n"
+      },
+      "id": "scope-stack-53",
+      "line": 1420,
+      "rule": "S8 scope-stack",
+      "source": "docs/conformance/scope-stack.md"
+    },
+    {
+      "config": null,
+      "expected": {
+        "check": [],
+        "edges": [
+          [
+            "@claim:a",
+            "@claim:b",
+            "contains"
+          ],
+          [
+            "@claim:b",
+            "@claim:c",
+            "contains"
+          ],
+          [
+            "@claim:c",
+            "@risk:r",
+            "contains"
+          ]
+        ],
+        "lint": [],
+        "nodes": {
+          "@claim:a": {
+            "aliases": [],
+            "line": 1,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "A",
+            "type": "Claim"
+          },
+          "@claim:b": {
+            "aliases": [],
+            "line": 7,
+            "metadata": {},
+            "parent": "@claim:a",
+            "qualifier": null,
+            "topic": "B",
+            "type": "Claim"
+          },
+          "@claim:c": {
+            "aliases": [],
+            "line": 9,
+            "metadata": {},
+            "parent": "@claim:b",
+            "qualifier": null,
+            "topic": "C",
+            "type": "Claim"
+          },
+          "@risk:r": {
+            "aliases": [],
+            "line": 11,
+            "metadata": {},
+            "parent": "@claim:c",
+            "qualifier": null,
+            "topic": "R",
+            "type": "Risk"
+          }
+        },
+        "refs": {}
+      },
+      "files": {
+        "example.md": "**Claim (A):** a.\n\n- ```\n  x\n  ```\n\n  **Claim (B):** b.\n\n  **Claim (C):** c.\n\n  - **Risk (R):** r.\n"
+      },
+      "id": "scope-stack-54",
+      "line": 1444,
+      "rule": "S8 scope-stack",
+      "source": "docs/conformance/scope-stack.md"
+    },
+    {
+      "config": null,
+      "expected": {
+        "check": [],
+        "edges": [
+          [
+            "@claim:a",
+            "@claim:b",
+            "contains"
+          ],
+          [
+            "@claim:a",
+            "@risk:r",
+            "contains"
+          ]
+        ],
+        "lint": [],
+        "nodes": {
+          "@claim:a": {
+            "aliases": [],
+            "line": 1,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "A",
+            "type": "Claim"
+          },
+          "@claim:b": {
+            "aliases": [],
+            "line": 9,
+            "metadata": {},
+            "parent": "@claim:a",
+            "qualifier": null,
+            "topic": "B",
+            "type": "Claim"
+          },
+          "@risk:r": {
+            "aliases": [],
+            "line": 13,
+            "metadata": {},
+            "parent": "@claim:a",
+            "qualifier": null,
+            "topic": "R",
+            "type": "Risk"
+          }
+        },
+        "refs": {}
+      },
+      "files": {
+        "example.md": "**Claim (A):** a.\n\n- ```\n  x\n  ```\n\n  Prose.\n\n  **Claim (B):** b.\n\n  ---\n\n  - **Risk (R):** r.\n"
+      },
+      "id": "scope-stack-55",
+      "line": 1476,
+      "rule": "S8 scope-stack",
+      "source": "docs/conformance/scope-stack.md"
+    },
+    {
+      "config": null,
+      "expected": {
+        "check": [
+          "E_ORPHAN_NODE",
+          "E_ORPHAN_NODE"
+        ],
+        "edges": [],
+        "lint": [],
+        "nodes": {
+          "@claim:a": {
+            "aliases": [],
+            "line": 1,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "A",
+            "type": "Claim"
+          },
+          "@claim:b": {
+            "aliases": [],
+            "line": 9,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "B",
+            "type": "Claim"
+          }
+        },
+        "refs": {}
+      },
+      "files": {
+        "example.md": "**Claim (A):** a.\n\n- ```\n  x\n  ```\n\n  ## Notes\n\n  **Claim (B):** b.\n"
+      },
+      "id": "scope-stack-56",
+      "line": 1508,
+      "rule": "S8 scope-stack",
+      "source": "docs/conformance/scope-stack.md"
+    },
+    {
+      "config": null,
+      "expected": {
+        "check": [],
+        "edges": [
+          [
+            "@claim:a",
+            "@claim:b",
+            "contains"
+          ],
+          [
+            "@claim:a",
+            "@risk:r",
+            "contains"
+          ]
+        ],
+        "lint": [],
+        "nodes": {
+          "@claim:a": {
+            "aliases": [],
+            "line": 1,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "A",
+            "type": "Claim"
+          },
+          "@claim:b": {
+            "aliases": [],
+            "line": 9,
+            "metadata": {},
+            "parent": "@claim:a",
+            "qualifier": null,
+            "topic": "B",
+            "type": "Claim"
+          },
+          "@risk:r": {
+            "aliases": [],
+            "line": 7,
+            "metadata": {},
+            "parent": "@claim:a",
+            "qualifier": null,
+            "topic": "R",
+            "type": "Risk"
+          }
+        },
+        "refs": {}
+      },
+      "files": {
+        "example.md": "**Claim (A):** a.\n\n- ```\n  x\n  ```\n\n  - **Risk (R):** r.\n\n  **Claim (B):** b.\n"
+      },
+      "id": "scope-stack-57",
+      "line": 1532,
+      "rule": "S8 scope-stack",
+      "source": "docs/conformance/scope-stack.md"
+    },
+    {
+      "config": null,
+      "expected": {
+        "check": [],
+        "edges": [
+          [
+            "@claim:b",
+            "@risk:r",
+            "contains"
+          ],
+          [
+            "@claim:o",
+            "@claim:b",
+            "contains"
+          ]
+        ],
+        "lint": [],
+        "nodes": {
+          "@claim:b": {
+            "aliases": [],
+            "line": 5,
+            "metadata": {},
+            "parent": "@claim:o",
+            "qualifier": null,
+            "topic": "B",
+            "type": "Claim"
+          },
+          "@claim:o": {
+            "aliases": [],
+            "line": 1,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "O",
+            "type": "Claim"
+          },
+          "@risk:r": {
+            "aliases": [],
+            "line": 9,
+            "metadata": {},
+            "parent": "@claim:b",
+            "qualifier": null,
+            "topic": "R",
+            "type": "Risk"
+          }
+        },
+        "refs": {}
+      },
+      "files": {
+        "example.md": "- **Claim (O):** o.\n\n  - ***\n\n    **Claim (B):** b.\n\n    ---\n\n    - **Risk (R):** r.\n"
+      },
+      "id": "scope-stack-58",
+      "line": 1560,
+      "rule": "S8 scope-stack",
+      "source": "docs/conformance/scope-stack.md"
+    },
+    {
+      "config": null,
+      "expected": {
+        "check": [],
+        "edges": [
+          [
+            "@claim:a",
+            "@claim:b",
+            "contains"
+          ],
+          [
+            "@claim:a",
+            "@claim:c",
+            "contains"
+          ],
+          [
+            "@claim:a",
+            "@claim:d",
+            "contains"
+          ],
+          [
+            "@claim:a",
+            "@claim:e",
+            "contains"
+          ],
+          [
+            "@claim:a",
+            "@claim:f",
+            "contains"
+          ],
+          [
+            "@claim:b",
+            "@claim:b2",
+            "contains"
+          ],
+          [
+            "@claim:c",
+            "@claim:c2",
+            "contains"
+          ],
+          [
+            "@claim:d",
+            "@claim:d2",
+            "contains"
+          ],
+          [
+            "@claim:e",
+            "@claim:e2",
+            "contains"
+          ],
+          [
+            "@claim:f",
+            "@claim:f2",
+            "contains"
+          ]
+        ],
+        "lint": [
+          "W_SETEXT_DECLARATION"
+        ],
+        "nodes": {
+          "@claim:a": {
+            "aliases": [],
+            "line": 1,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "A",
+            "type": "Claim"
+          },
+          "@claim:b": {
+            "aliases": [],
+            "line": 5,
+            "metadata": {},
+            "parent": "@claim:a",
+            "qualifier": null,
+            "topic": "B",
+            "type": "Claim"
+          },
+          "@claim:b2": {
+            "aliases": [],
+            "line": 7,
+            "metadata": {},
+            "parent": "@claim:b",
+            "qualifier": null,
+            "topic": "B2",
+            "type": "Claim"
+          },
+          "@claim:c": {
+            "aliases": [],
+            "line": 11,
+            "metadata": {},
+            "parent": "@claim:a",
+            "qualifier": null,
+            "topic": "C",
+            "type": "Claim"
+          },
+          "@claim:c2": {
+            "aliases": [],
+            "line": 13,
+            "metadata": {},
+            "parent": "@claim:c",
+            "qualifier": null,
+            "topic": "C2",
+            "type": "Claim"
+          },
+          "@claim:d": {
+            "aliases": [],
+            "line": 17,
+            "metadata": {},
+            "parent": "@claim:a",
+            "qualifier": null,
+            "topic": "D",
+            "type": "Claim"
+          },
+          "@claim:d2": {
+            "aliases": [],
+            "line": 20,
+            "metadata": {},
+            "parent": "@claim:d",
+            "qualifier": null,
+            "topic": "D2",
+            "type": "Claim"
+          },
+          "@claim:e": {
+            "aliases": [],
+            "line": 28,
+            "metadata": {},
+            "parent": "@claim:a",
+            "qualifier": null,
+            "topic": "E",
+            "type": "Claim"
+          },
+          "@claim:e2": {
+            "aliases": [],
+            "line": 30,
+            "metadata": {},
+            "parent": "@claim:e",
+            "qualifier": null,
+            "topic": "E2",
+            "type": "Claim"
+          },
+          "@claim:f": {
+            "aliases": [],
+            "line": 34,
+            "metadata": {},
+            "parent": "@claim:a",
+            "qualifier": null,
+            "topic": "F",
+            "type": "Claim"
+          },
+          "@claim:f2": {
+            "aliases": [],
+            "line": 36,
+            "metadata": {},
+            "parent": "@claim:f",
+            "qualifier": null,
+            "topic": "F2",
+            "type": "Claim"
+          }
+        },
+        "refs": {}
+      },
+      "files": {
+        "example.md": "**Claim (A):** a.\n\n-     code\n\n  **Claim (B):** b.\n\n  **Claim (B2):** b2.\n\n- > ***\n\n  > > **Claim (C):** c.\n\n  **Claim (C2):** c2.\n\n- [x]: /u\n\n  **Claim (D):** d.\n  ===\n\n  **Claim (D2):** d2.\n\n- ~~~\n  x\n  ~~~\n\n  ___\n\n  **Claim (E):** e.\n\n  **Claim (E2):** e2.\n\n- <!-- c -->\n\n  **Claim (F):** f.\n\n  **Claim (F2):** f2.\n"
+      },
+      "id": "scope-stack-59",
+      "line": 1588,
+      "rule": "S8 scope-stack",
+      "source": "docs/conformance/scope-stack.md"
+    },
+    {
+      "config": null,
+      "expected": {
+        "check": [],
+        "edges": [
+          [
+            "@claim:a",
+            "@claim:b",
+            "contains"
+          ],
+          [
+            "@claim:a",
+            "@claim:b2",
+            "contains"
+          ],
+          [
+            "@claim:a",
+            "@claim:c",
+            "contains"
+          ],
+          [
+            "@claim:a",
+            "@claim:c2",
+            "contains"
+          ],
+          [
+            "@claim:a",
+            "@claim:d",
+            "contains"
+          ],
+          [
+            "@claim:a",
+            "@risk:r",
+            "contains"
+          ]
+        ],
+        "lint": [],
+        "nodes": {
+          "@claim:a": {
+            "aliases": [],
+            "line": 1,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "A",
+            "type": "Claim"
+          },
+          "@claim:b": {
+            "aliases": [],
+            "line": 5,
+            "metadata": {},
+            "parent": "@claim:a",
+            "qualifier": null,
+            "topic": "B",
+            "type": "Claim"
+          },
+          "@claim:b2": {
+            "aliases": [],
+            "line": 7,
+            "metadata": {},
+            "parent": "@claim:a",
+            "qualifier": null,
+            "topic": "B2",
+            "type": "Claim"
+          },
+          "@claim:c": {
+            "aliases": [],
+            "line": 11,
+            "metadata": {},
+            "parent": "@claim:a",
+            "qualifier": null,
+            "topic": "C",
+            "type": "Claim"
+          },
+          "@claim:c2": {
+            "aliases": [],
+            "line": 13,
+            "metadata": {},
+            "parent": "@claim:a",
+            "qualifier": null,
+            "topic": "C2",
+            "type": "Claim"
+          },
+          "@claim:d": {
+            "aliases": [],
+            "line": 16,
+            "metadata": {},
+            "parent": "@claim:a",
+            "qualifier": null,
+            "topic": "D",
+            "type": "Claim"
+          },
+          "@risk:r": {
+            "aliases": [],
+            "line": 9,
+            "metadata": {},
+            "parent": "@claim:a",
+            "qualifier": null,
+            "topic": "R",
+            "type": "Risk"
+          }
+        },
+        "refs": {}
+      },
+      "files": {
+        "example.md": "**Claim (A):** a.\n\n- > Quoted.\n\n  **Claim (B):** b.\n\n  **Claim (B2):** b2.\n\n- > - **Risk (R):** r.\n\n  **Claim (C):** c.\n\n  **Claim (C2):** c2.\n\n- ***\n- **Claim (D):** d.\n- <div>\n  **Claim (H):** h.\n"
+      },
+      "id": "scope-stack-60",
+      "line": 1660,
+      "rule": "S8 scope-stack",
+      "source": "docs/conformance/scope-stack.md"
+    },
+    {
+      "config": null,
+      "expected": {
+        "check": [],
+        "edges": [
+          [
             "@constraint:zero-copy",
             "@decision:engine",
             "satisfies"

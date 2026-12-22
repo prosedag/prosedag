@@ -61,7 +61,7 @@ Negative: a bold header whose type is not in the configured vocabulary is not a 
 }
 ```
 
-A header in a blockquote that opens a list item declares a node on its own line, and a nested item is its child (S15 [data-model], `line`).
+A header in a blockquote that opens a list item declares a node on its own line, and a nested item is its child (S15 [data-model], `line`; S8 [scope-stack], list-item rule 2).
 
 ````markdown
 # Doc
@@ -86,7 +86,7 @@ A header in a blockquote that opens a list item declares a node on its own line,
 }
 ```
 
-A fenced block before the header in a list item does not stop the declaration: the node's `line` is the line of its own header, and a nested item is its child (S15 [data-model], `line`).
+A fenced block before the header in a list item does not stop the declaration: the node's `line` is the line of its own header, and a nested item is its child (S15 [data-model], `line`; S8 [scope-stack], list-item rule 2).
 
 ````markdown
 # Doc
@@ -114,7 +114,7 @@ A fenced block before the header in a list item does not stop the declaration: t
 }
 ```
 
-An HTML block before the header in a list item does not move the node's `line`, which is the line of its own header (S15 [data-model], `line`).
+An HTML block before the header in a list item does not move the node's `line`, which is the line of its own header (S15 [data-model], `line`; S8 [scope-stack], list-item rule 2).
 
 ````markdown
 # Doc
@@ -143,7 +143,7 @@ An HTML block before the header in a list item does not move the node's `line`, 
 }
 ```
 
-A thematic break before the header in a list item does not move the node's `line`, which is the line of its own header (S15 [data-model], `line`).
+A thematic break before the header in a list item does not move the node's `line`, which is the line of its own header (S15 [data-model], `line`; S8 [scope-stack], list-item rule 2).
 
 ````markdown
 # Doc
@@ -273,7 +273,7 @@ A heading on the line after a bare ordered-list marker declares the item's node,
 }
 ```
 
-A header in a blockquote on the line after a bare list marker declares the item's node, and its `line` is the line of the header (S15 [data-model], `line`).
+A header in a blockquote on the line after a bare list marker declares the item's node, and its `line` is the line of the header (S15 [data-model], `line`; S8 [scope-stack], list-item rule 2).
 
 ````markdown
 # Doc

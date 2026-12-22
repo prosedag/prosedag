@@ -234,7 +234,7 @@ An ordered list nested in a bullet item, as in `- 1. **Claim (X):** body`, decla
 }
 ```
 
-A blockquote inside a declared list item holds a declaration whose parent is that item's node (S8 [scope-stack]: a header in a blockquote paragraph takes the item's node as parent).
+A blockquote that opens a nested list item holds that item's own declaration, whose parent is the enclosing item's node (S8 [scope-stack], list-item rule 2).
 
 ````markdown
 # Doc
@@ -1270,6 +1270,432 @@ Negative: an untyped heading in a list item does not hide a typed heading outsid
   },
   "edges": [
     ["@goal:g", "@risk:r", "contains"]
+  ]
+}
+```
+
+Tests list-item rule 2 with a code block first: the item's first block holds no inline, so the item is named by the declaration paragraph after it. That node is the item's frame, not a lead: the thematic break in the item does not close it, and the list after the break is its child (S8 [scope-stack], list-item rule 2 and *Thematic break*).
+
+````markdown
+**Claim (A):** a.
+
+- ```
+  x
+  ```
+
+  **Claim (B):** b.
+
+  ---
+
+  - **Risk (R):** r.
+````
+
+```json expected
+{
+  "nodes": {
+    "@claim:a": {"type": "Claim", "topic": "A", "line": 1},
+    "@claim:b": {"type": "Claim", "topic": "B", "parent": "@claim:a", "line": 7},
+    "@risk:r": {"type": "Risk", "topic": "R", "parent": "@claim:b", "line": 11}
+  },
+  "edges": [
+    ["@claim:a", "@claim:b", "contains"],
+    ["@claim:b", "@risk:r", "contains"]
+  ]
+}
+```
+
+A thematic break as an item's first block: the declaration paragraph after it names the item, so an F6 line after a later break in the item takes the item's node as its source, not the lead outside the list. The explicit edge supersedes the containment edge between the two (S8 [scope-stack], list-item rule 2; S9 [supersession]).
+
+```markdown
+**Claim (A):** a.
+
+- ***
+
+  **Claim (B):** b.
+
+  ---
+
+  > [edge: supports] -> @claim:a
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:a": {"type": "Claim", "topic": "A", "line": 1},
+    "@claim:b": {"type": "Claim", "topic": "B", "parent": "@claim:a", "line": 5}
+  },
+  "edges": [
+    ["@claim:b", "@claim:a", "supports"]
+  ]
+}
+```
+
+An HTML block as an item's first block: the declaration paragraph after it names the item, so a typed citation after a later break in the item takes the item's node as its source (S8 [scope-stack], list-item rule 2; S9 [supersession]).
+
+```markdown
+**Claim (A):** a.
+
+- <div>x</div>
+
+  **Claim (B):** b.
+
+  ---
+
+  See [-> @claim:a (supports)].
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:a": {"type": "Claim", "topic": "A", "line": 1},
+    "@claim:b": {"type": "Claim", "topic": "B", "parent": "@claim:a", "line": 5}
+  },
+  "edges": [
+    ["@claim:b", "@claim:a", "supports"]
+  ],
+  "refs": {
+    "@claim:a": [[9, "@claim:b"]]
+  }
+}
+```
+
+A blockquote as an item's first block is read into: the declaration paragraph in it names the item, and the break later in the item does not close it (S8 [scope-stack], list-item rule 2).
+
+```markdown
+**Claim (A):** a.
+
+- > **Claim (B):** b.
+
+  ---
+
+  - **Risk (R):** r.
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:a": {"type": "Claim", "topic": "A", "line": 1},
+    "@claim:b": {"type": "Claim", "topic": "B", "parent": "@claim:a", "line": 3},
+    "@risk:r": {"type": "Risk", "topic": "R", "parent": "@claim:b", "line": 7}
+  },
+  "edges": [
+    ["@claim:a", "@claim:b", "contains"],
+    ["@claim:b", "@risk:r", "contains"]
+  ]
+}
+```
+
+A typed heading that the look-ahead reaches past a code block names the item, as a declaration paragraph there does: its `line` is the heading's, and the break later in the item does not close it (S8 [scope-stack], list-item rule 2).
+
+````markdown
+**Claim (A):** a.
+
+- ```
+  x
+  ```
+
+  ## **Claim (B):** b.
+
+  ---
+
+  - **Risk (R):** r.
+````
+
+```json expected
+{
+  "nodes": {
+    "@claim:a": {"type": "Claim", "topic": "A", "line": 1},
+    "@claim:b": {"type": "Claim", "topic": "B", "parent": "@claim:a", "line": 7},
+    "@risk:r": {"type": "Risk", "topic": "R", "parent": "@claim:b", "line": 11}
+  },
+  "edges": [
+    ["@claim:a", "@claim:b", "contains"],
+    ["@claim:b", "@risk:r", "contains"]
+  ]
+}
+```
+
+A typed heading in a blockquote that opens an item names the item, so the declaration paragraph after it in the item is its child (S8 [scope-stack], list-item rules 2 and 3).
+
+```markdown
+**Claim (A):** a.
+
+- > ## **Claim (B):** b.
+
+  **Claim (C):** c.
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:a": {"type": "Claim", "topic": "A", "line": 1},
+    "@claim:b": {"type": "Claim", "topic": "B", "parent": "@claim:a", "line": 3},
+    "@claim:c": {"type": "Claim", "topic": "C", "parent": "@claim:b", "line": 5}
+  },
+  "edges": [
+    ["@claim:a", "@claim:b", "contains"],
+    ["@claim:b", "@claim:c", "contains"]
+  ]
+}
+```
+
+Two declarations after a code block: the first names the item, and the second is a declaration in that item, so its child; the nested list goes to the second, the item's lead (S8 [scope-stack], list-item rules 2 and 3).
+
+````markdown
+**Claim (A):** a.
+
+- ```
+  x
+  ```
+
+  **Claim (B):** b.
+
+  **Claim (C):** c.
+
+  - **Risk (R):** r.
+````
+
+```json expected
+{
+  "nodes": {
+    "@claim:a": {"type": "Claim", "topic": "A", "line": 1},
+    "@claim:b": {"type": "Claim", "topic": "B", "parent": "@claim:a", "line": 7},
+    "@claim:c": {"type": "Claim", "topic": "C", "parent": "@claim:b", "line": 9},
+    "@risk:r": {"type": "Risk", "topic": "R", "parent": "@claim:c", "line": 11}
+  },
+  "edges": [
+    ["@claim:a", "@claim:b", "contains"],
+    ["@claim:b", "@claim:c", "contains"],
+    ["@claim:c", "@risk:r", "contains"]
+  ]
+}
+```
+
+Negative: untyped prose is the first paragraph the look-ahead reaches, so the item is undeclared. The declaration after it is a lead in the item, which the break closes: the list after the break goes to the lead outside the list (S8 [scope-stack], list-item rules 2 and 3, *Thematic break*).
+
+````markdown
+**Claim (A):** a.
+
+- ```
+  x
+  ```
+
+  Prose.
+
+  **Claim (B):** b.
+
+  ---
+
+  - **Risk (R):** r.
+````
+
+```json expected
+{
+  "nodes": {
+    "@claim:a": {"type": "Claim", "topic": "A", "line": 1},
+    "@claim:b": {"type": "Claim", "topic": "B", "parent": "@claim:a", "line": 9},
+    "@risk:r": {"type": "Risk", "topic": "R", "parent": "@claim:a", "line": 13}
+  },
+  "edges": [
+    ["@claim:a", "@claim:b", "contains"],
+    ["@claim:a", "@risk:r", "contains"]
+  ]
+}
+```
+
+Negative: an untyped heading that the look-ahead reaches leaves the item undeclared, and it cuts the lead outside the list until the item ends, so the declaration after it has no parent (S8 [scope-stack], list-item rule 2; EC2 [nested-typed-citation]).
+
+````markdown
+**Claim (A):** a.
+
+- ```
+  x
+  ```
+
+  ## Notes
+
+  **Claim (B):** b.
+````
+
+```json expected
+{
+  "nodes": {
+    "@claim:a": {"type": "Claim", "topic": "A", "line": 1},
+    "@claim:b": {"type": "Claim", "topic": "B", "line": 9}
+  },
+  "check": ["E_ORPHAN_NODE", "E_ORPHAN_NODE"]
+}
+```
+
+Negative: the look-ahead stops at a nested list, whose items declare their own nodes, so the item is undeclared and the declaration after the nested list is a lead in the item (S8 [scope-stack], list-item rules 2 and 3).
+
+````markdown
+**Claim (A):** a.
+
+- ```
+  x
+  ```
+
+  - **Risk (R):** r.
+
+  **Claim (B):** b.
+````
+
+```json expected
+{
+  "nodes": {
+    "@claim:a": {"type": "Claim", "topic": "A", "line": 1},
+    "@risk:r": {"type": "Risk", "topic": "R", "parent": "@claim:a", "line": 7},
+    "@claim:b": {"type": "Claim", "topic": "B", "parent": "@claim:a", "line": 9}
+  },
+  "edges": [
+    ["@claim:a", "@risk:r", "contains"],
+    ["@claim:a", "@claim:b", "contains"]
+  ]
+}
+```
+
+In a nested item, a thematic break first: the declaration after it names the nested item, whose node is the child of the enclosing item's node; the break later in the nested item does not close it (S8 [scope-stack], list-item rules 1 to 3).
+
+```markdown
+- **Claim (O):** o.
+
+  - ***
+
+    **Claim (B):** b.
+
+    ---
+
+    - **Risk (R):** r.
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:o": {"type": "Claim", "topic": "O", "line": 1},
+    "@claim:b": {"type": "Claim", "topic": "B", "parent": "@claim:o", "line": 5},
+    "@risk:r": {"type": "Risk", "topic": "R", "parent": "@claim:b", "line": 9}
+  },
+  "edges": [
+    ["@claim:o", "@claim:b", "contains"],
+    ["@claim:b", "@risk:r", "contains"]
+  ]
+}
+```
+
+Every block without inline text is passed over, and a blockquote is read into: indented code, a blockquote that holds only a break, a link reference definition, a tilde fence followed by `___`, and an HTML comment. The declaration can also be a setext heading, or stand in a nested blockquote. Each item is named by it, so the declaration after it in the same item is its child (S8 [scope-stack], list-item rules 2 and 3).
+
+```markdown
+**Claim (A):** a.
+
+-     code
+
+  **Claim (B):** b.
+
+  **Claim (B2):** b2.
+
+- > ***
+
+  > > **Claim (C):** c.
+
+  **Claim (C2):** c2.
+
+- [x]: /u
+
+  **Claim (D):** d.
+  ===
+
+  **Claim (D2):** d2.
+
+- ~~~
+  x
+  ~~~
+
+  ___
+
+  **Claim (E):** e.
+
+  **Claim (E2):** e2.
+
+- <!-- c -->
+
+  **Claim (F):** f.
+
+  **Claim (F2):** f2.
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:a": {"type": "Claim", "topic": "A", "line": 1},
+    "@claim:b": {"type": "Claim", "topic": "B", "parent": "@claim:a", "line": 5},
+    "@claim:b2": {"type": "Claim", "topic": "B2", "parent": "@claim:b", "line": 7},
+    "@claim:c": {"type": "Claim", "topic": "C", "parent": "@claim:a", "line": 11},
+    "@claim:c2": {"type": "Claim", "topic": "C2", "parent": "@claim:c", "line": 13},
+    "@claim:d": {"type": "Claim", "topic": "D", "parent": "@claim:a", "line": 17},
+    "@claim:d2": {"type": "Claim", "topic": "D2", "parent": "@claim:d", "line": 20},
+    "@claim:e": {"type": "Claim", "topic": "E", "parent": "@claim:a", "line": 28},
+    "@claim:e2": {"type": "Claim", "topic": "E2", "parent": "@claim:e", "line": 30},
+    "@claim:f": {"type": "Claim", "topic": "F", "parent": "@claim:a", "line": 34},
+    "@claim:f2": {"type": "Claim", "topic": "F2", "parent": "@claim:f", "line": 36}
+  },
+  "edges": [
+    ["@claim:a", "@claim:b", "contains"],
+    ["@claim:b", "@claim:b2", "contains"],
+    ["@claim:a", "@claim:c", "contains"],
+    ["@claim:c", "@claim:c2", "contains"],
+    ["@claim:a", "@claim:d", "contains"],
+    ["@claim:d", "@claim:d2", "contains"],
+    ["@claim:a", "@claim:e", "contains"],
+    ["@claim:e", "@claim:e2", "contains"],
+    ["@claim:a", "@claim:f", "contains"],
+    ["@claim:f", "@claim:f2", "contains"]
+  ],
+  "lint": ["W_SETEXT_DECLARATION"]
+}
+```
+
+Negative: untyped prose in a blockquote and a nested list in a blockquote stop the reading, so two declarations after either are siblings. The item's end stops it too: the item that holds only a break does not take the declaration of the next one. An HTML block that holds the declaration's line declares nothing (S8 [scope-stack], list-item rules 2 and 3).
+
+```markdown
+**Claim (A):** a.
+
+- > Quoted.
+
+  **Claim (B):** b.
+
+  **Claim (B2):** b2.
+
+- > - **Risk (R):** r.
+
+  **Claim (C):** c.
+
+  **Claim (C2):** c2.
+
+- ***
+- **Claim (D):** d.
+- <div>
+  **Claim (H):** h.
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:a": {"type": "Claim", "topic": "A", "line": 1},
+    "@claim:b": {"type": "Claim", "topic": "B", "parent": "@claim:a", "line": 5},
+    "@claim:b2": {"type": "Claim", "topic": "B2", "parent": "@claim:a", "line": 7},
+    "@risk:r": {"type": "Risk", "topic": "R", "parent": "@claim:a", "line": 9},
+    "@claim:c": {"type": "Claim", "topic": "C", "parent": "@claim:a", "line": 11},
+    "@claim:c2": {"type": "Claim", "topic": "C2", "parent": "@claim:a", "line": 13},
+    "@claim:d": {"type": "Claim", "topic": "D", "parent": "@claim:a", "line": 16}
+  },
+  "edges": [
+    ["@claim:a", "@claim:b", "contains"],
+    ["@claim:a", "@claim:b2", "contains"],
+    ["@claim:a", "@risk:r", "contains"],
+    ["@claim:a", "@claim:c", "contains"],
+    ["@claim:a", "@claim:c2", "contains"],
+    ["@claim:a", "@claim:d", "contains"]
   ]
 }
 ```

@@ -577,6 +577,20 @@ def walk_file(path: str, text: str, md: MarkdownIt, types) -> FileResult:  # noq
                 for _l, key, val in meta_found:
                     owner.metadata.setdefault(key, val)
 
+    def find_item_block(open_i: int):
+        """Index of the paragraph/heading the item's reading reaches, or None.
+        S8 list-item rule 2 [item node]."""
+        j = open_i + 1
+        while j < len(tokens):
+            ty_ = tokens[j].type
+            if ty_ in ("paragraph_open", "heading_open"):
+                return j
+            if ty_ in ("bullet_list_open", "ordered_list_open", "list_item_close"):
+                return None
+            # fence, code_block, hr, html_block, blockquote_open/close: passed over
+            j += 1
+        return None
+
     i = 0
     while i < len(tokens):
         t = tokens[i]
@@ -593,10 +607,15 @@ def walk_file(path: str, text: str, md: MarkdownIt, types) -> FileResult:  # noq
         elif ty == "list_item_open":
             container.append("list_item")
             depth = list_depth_now()
-            first = tokens[i + 1] if i + 1 < len(tokens) else None
             node_id, cut = None, False
-            if first is not None and first.type in ("paragraph_open", "heading_open"):
-                inl, header = block_inline(i + 1)
+            # S8 list-item rule 2 [item node]: read the item from its start, past code blocks,
+            # thematic breaks, HTML blocks (link reference definitions leave no token) and
+            # into blockquotes; stop at the first paragraph or heading, a nested list, or the
+            # item's end.
+            fi = find_item_block(i)
+            if fi is not None:
+                first = tokens[fi]
+                inl, header = block_inline(fi)
                 if header:
                     assert first.map is not None  # block tokens always carry a map
                     node_id = declare(header, first.map[0] + 1)
@@ -605,7 +624,7 @@ def walk_file(path: str, text: str, md: MarkdownIt, types) -> FileResult:  # noq
             scope.on_enter_list_item(depth, node_id, cut)
             if node_id:
                 # S8 list-item rule 2: the item's own declaration; its block adds no scope
-                tokens[i + 1].meta = {"item_decl": True}
+                tokens[fi].meta = {"item_decl": True}
         elif ty == "hr":
             # S8 [scope-stack] *Thematic break* [lead reach]: markdown-it emits `hr` only for a
             # real break (no setext underline, code or HTML block, frontmatter: blanked).
