@@ -162,6 +162,53 @@ def test_mermaid_gives_every_node_a_line() -> None:
     assert len(outputs) == 1, outputs
 
 
+def _alias_ir(declared: dict[str, list[str]], edge: tuple[str, str, str]) -> GraphIR:
+    """A bound IR (the edge already names the canonical ID, or the ambiguous alias as
+    written) whose attrs, as the Markdown parser builds it, is keyed by each canonical
+    ID and by each alias; an alias two nodes declare keeps the last one's NodeAttr."""
+    from prosedag.ir import NodeAttr
+
+    attrs: dict[str, NodeAttr] = {}
+    for nid, aliases in declared.items():
+        attr = NodeAttr(type="Claim", topic=nid.rsplit(":", 1)[1].upper(), aliases=aliases)
+        attrs[nid] = attr
+        attrs.update((alias, attr) for alias in aliases)
+    return GraphIR(set(declared), [edge], attrs)
+
+
+@pytest.mark.parametrize(
+    ("ir", "expected"),
+    [
+        pytest.param(
+            _alias_ir({"@claim:a": ["@A-1"], "@claim:b": []}, ("@claim:b", "@claim:a", "supports")),
+            ['    claim_a["A"]', '    claim_b["B"]', '    claim_b -- "supports" --> claim_a'],
+            id="alias",
+        ),
+        pytest.param(
+            _alias_ir(
+                {"@claim:d": ["@AMB"], "@claim:e": ["@AMB"], "@claim:c": []},
+                ("@claim:c", "@AMB", "supports"),
+            ),
+            [
+                '    claim_d["D"]',
+                '    claim_e["E"]',
+                '    claim_c["C"]',
+                '    claim_c -- "supports" --> AMB',
+            ],
+            id="ambiguous-alias",
+        ),
+    ],
+)
+def test_mermaid_draws_one_box_per_node_not_per_alias(ir: GraphIR, expected: list[str]) -> None:
+    """Regression (mermaid-alias-boxes): a parser may also key attrs by alias, but only
+    an ID in nodes gets a node line (S15 [data-model]), so an alias adds no box, and an
+    ambiguous alias, which binds to no node (FR2 [id-collision]), is an edge endpoint
+    with no node line, not one carrying a declaring node's label."""
+    from prosedag.formatters.mermaid import format_mermaid
+
+    assert format_mermaid(ir).splitlines()[2:-1] == expected
+
+
 def test_mermaid_labels_an_edge_with_str_of_its_relation() -> None:
     """Regression (P7-8, mermaid-relation-str): the edge label is str(relation), before
     the escape; a string relation's line is unchanged."""

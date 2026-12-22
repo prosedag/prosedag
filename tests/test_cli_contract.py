@@ -2075,6 +2075,33 @@ def test_mermaid_export_reports_a_label_with_no_str(
         assert '    claim_a["A"]' in proc.stdout.splitlines(), proc.stdout
 
 
+@pytest.mark.parametrize("runner", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
+def test_mermaid_export_draws_one_box_per_node(
+    runner: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
+) -> None:
+    """Regression (mermaid-alias-boxes): export --format mermaid gives one node line per
+    graph node (S15 [data-model]), not one more per alias, on samples/argument.md (which
+    declares aliases) and on a small document; a cited alias is drawn as its node's box."""
+    def lines(doc: Path) -> list[str]:
+        proc = runner(str(doc), "export", "--format", "mermaid")
+        assert (proc.returncode, proc.stderr) == (0, ""), proc.stderr
+        return proc.stdout.splitlines()
+
+    def boxes(doc: Path) -> list[str]:
+        return [line for line in lines(doc) if line.endswith('"]')]
+
+    exported = json.loads(runner(str(DEMO), "export", "--format", "json").stdout)
+    assert len(exported["attrs"]) > len(exported["nodes"])  # the sample has an alias
+    assert len(boxes(DEMO)) == len(exported["nodes"]), boxes(DEMO)
+    doc = tmp_path / "a.md"
+    doc.write_text(
+        "**Risk (Outage) [@R-7]:** o.\n\n**Claim (Backup):** b [-> @R-7 (mitigates)].\n",
+        encoding="utf-8",
+    )
+    assert boxes(doc) == ['    risk_outage["Outage"]', '    claim_backup["Backup"]']
+    assert '    claim_backup -- "mitigates" --> risk_outage' in lines(doc)
+
+
 _MERMAID_PLUGIN = """\
 from prosedag.formatters.mermaid import format_mermaid
 
