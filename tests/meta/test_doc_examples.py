@@ -1,5 +1,5 @@
 """
-Meta-test: every Markdown example in README, docs and the spec actually parses.
+Meta-test: every Markdown example in README, docs, the spec and skills actually parses.
 
 P2 [verdict-integrity] / P4 [compiler-linter-parity]: an example that the parser
 silently ignores teaches syntax that produces an empty graph which still passes
@@ -32,7 +32,9 @@ from prosedag.parsers.markdown_parser import load_config, parse
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 # docs/*.md includes the canonical spec (docs/specification.md).
-_DOC_FILES = sorted([_REPO_ROOT / "README.md", *(_REPO_ROOT / "docs").glob("*.md")])
+_DOC_FILES = sorted(
+    [_REPO_ROOT / "README.md", *(_REPO_ROOT / "docs").glob("*.md"), *(_REPO_ROOT / "skills").glob("**/*.md")]
+)
 
 sys.path.insert(0, str(_REPO_ROOT / "scripts"))
 
@@ -169,6 +171,7 @@ def _check(example: Example, workdir: Path) -> str | None:
 def test_discovery_is_non_empty() -> None:
     examples = _all_examples()
     assert len(examples) >= 10, f"Expected >= 10 doc examples, found {len(examples)}"
+    assert _REPO_ROOT / "skills" / "prosedag" / "SKILL.md" in _DOC_FILES
 
 
 def test_doc_examples_canary(tmp_path: Path) -> None:

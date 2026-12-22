@@ -38,6 +38,7 @@ _SCAN_ROOTS: list[tuple[str, tuple[str, ...]]] = [
     ("tests", ("**/*.py", "**/*.md")),
     ("scripts", ("build_amalgam.py",)),
     ("docs", ("**/*.md",)),
+    ("skills", ("**/*.md",)),
     (".", ("README.md", "CLAUDE.md")),
     ("samples", ("**/*.md", "**/*.json")),
 ]
@@ -174,6 +175,7 @@ def _find_hits(regex: re.Pattern[str], files: list[Path]) -> list[str]:
 def test_discovery_is_non_empty() -> None:
     files = _scan_files()
     assert len(files) >= 40, f"Expected at least 40 files to scan, found {len(files)}"
+    assert _REPO_ROOT / "skills" / "prosedag" / "SKILL.md" in files
 
 
 def test_registry_slugs_unique() -> None:

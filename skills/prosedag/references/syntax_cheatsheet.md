@@ -6,14 +6,14 @@ Compact reference for authoring valid proseDAG Markdown (CommonMark AST-based).
 
 | Form | Name | Pattern | Effect |
 |---|---|---|---|
-| **F1** | Node declaration | `**Type (Topic):** Body...`<br>`**Type (Topic) [@Alias]:** Body...` | Declares `@type:topic-slug` (+ optional alias). |
-| **F2** | Qualified declaration | `**Type [Qualifier] (Topic):** Body...` | Declares `@type:topic-slug` with `qualifier`. |
-| **F3** | Containment edge | Nested list / section lead scope | Emits `parent -> child (default_rel)`. |
-| **F4** | Untyped citation *(older form)* | `[-> @target]` | Ref entry only, no edge. Prefer F8 (`lint` hints `H_UNTYPED_ARROW`). |
-| **F5** | Typed citation | `[-> @target (rel)]` | Emits `enclosing_node -> @target (rel)`. |
-| **F6** | Cross-boundary edge | `> [edge: rel] -> [file#]@target` | Emits `active_node -> target (rel)`. |
-| **F7** | Metadata line | `> [meta: key] value` | Attaches `key: value` to active node; no edge/ref. |
-| **F8** | Reference citation *(preferred)* | `[ref: @target]` or `[ref: @a, @b]` | Ref entry only, no edge. No relation or `;` allowed. |
+| **F1 [node-declaration]** | Node declaration | `**Type (Topic):** Body...`<br>`**Type (Topic) [@Alias]:** Body...` | Declares `@type:topic-slug` (+ optional alias). |
+| **F2 [qualified-declaration]** | Qualified declaration | `**Type [Qualifier] (Topic):** Body...` | Declares `@type:topic-slug` with `qualifier`. |
+| **F3 [containment-edge]** | Containment edge | Nested list / section lead scope | Emits `parent -> child (default_rel)`. |
+| **F4 [untyped-citation]** | Untyped citation *(older form)* | `[-> @target]` | Ref entry only, no edge. Prefer F8 (`lint` hints `H_UNTYPED_ARROW`). |
+| **F5 [typed-citation]** | Typed citation | `[-> @target (rel)]` | Emits `enclosing_node -> @target (rel)`. |
+| **F6 [cross-boundary-edge]** | Cross-boundary edge | `> [edge: rel] -> [file#]@target` | Emits `active_node -> target (rel)`. |
+| **F7 [metadata-line]** | Metadata line | `> [meta: key] value` | Attaches `key: value` to active node; no edge/ref. |
+| **F8 [ref-citation]** | Reference citation *(preferred)* | `[ref: @target]` or `[ref: @a, @b]` | Ref entry only, no edge. No relation or `;` allowed. |
 
 Both ASCII `->` and Unicode `→` work in F4–F6.
 
