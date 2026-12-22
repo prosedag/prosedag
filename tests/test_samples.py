@@ -1,11 +1,13 @@
-"""Reference sample validations and README quoted check output guards."""
+"""Reference sample validations and quoted CLI output guards."""
 
 from __future__ import annotations
 
 import re
+import shlex
 import subprocess
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from itertools import takewhile
 from pathlib import Path
 
 import pytest
@@ -20,6 +22,7 @@ from _cli_helpers import (
     _run_package_inproc,
 )
 from harness import compile_docs
+from markdown_it import MarkdownIt
 
 from prosedag.cli.query import main
 from prosedag.parsers.markdown_parser import parse
@@ -207,35 +210,34 @@ def test_sample_lints_clean_under_strict_lint(
     assert re.search(r"^0 warnings?(\(s\))?[.,]", proc.stdout, re.M), proc.stdout
 
 
-# Each doc quotes a check command and, as '# ' comment lines after it, its output.
-_QUOTED_CHECK_OUTPUTS = [
-    ("README.md", "prosedag samples/argument.md check", 4),
-    (
-        "samples/workspace/billing_service.md",
-        "prosedag samples/workspace/ --config samples/workspace/graph_config.json check",
-        6,
-    ),
-]
+def _quoted_cli_outputs() -> Iterator[tuple[str, list[str], list[str]]]:
+    parser = MarkdownIt()
+    for doc in [ROOT / "README.md", *sorted(SAMPLES_DIR.rglob("*.md"))]:
+        for block in parser.parse(doc.read_text(encoding="utf-8")):
+            if block.type != "fence" or block.info.strip() not in {"", "bash", "sh", "shell"}:
+                continue
+            lines = re.sub(r"\\\n[ \t]*", " ", block.content).splitlines()
+            for i, command in enumerate(lines):
+                if not command.startswith("prosedag "):
+                    continue
+                quoted = [
+                    line[2:] for line in takewhile(lambda s: s.startswith("# "), lines[i + 1 :])
+                ]
+                if quoted:
+                    yield f"{doc.relative_to(ROOT)}: {command}", shlex.split(command)[1:], quoted
 
 
 @pytest.mark.parametrize("run", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
 @pytest.mark.parametrize(
-    ("doc", "command", "n_lines"), _QUOTED_CHECK_OUTPUTS, ids=[d for d, _, _ in _QUOTED_CHECK_OUTPUTS]
+    ("argv", "quoted"), [pytest.param(argv, quoted, id=label) for label, argv, quoted in _quoted_cli_outputs()]
 )
-def test_quoted_check_output_matches_real_output(
-    doc: str, command: str, n_lines: int, run: Callable[..., subprocess.CompletedProcess[str]]
+def test_quoted_cli_output_matches_real_output(
+    argv: list[str], quoted: list[str], run: Callable[..., subprocess.CompletedProcess[str]]
 ) -> None:
-    """Regression (P3-51): the quoted output is the command's real output, line for line.
-
-    P4-39: in both runners, as README.md documents the command through standalone/prosedag_cli.py too.
-    """
-    lines = (ROOT / doc).read_text(encoding="utf-8").splitlines()
-    start = lines.index(command) + 1
-    quoted = lines[start : start + n_lines]
-    assert all(ln.startswith("# ") for ln in quoted), quoted
-    proc = run(*command.split()[1:])
+    """The comment lines immediately below a command quote its complete stdout."""
+    proc = run(*argv)
     assert proc.returncode == 0, proc.stdout + proc.stderr
-    assert [ln[2:] for ln in quoted] == proc.stdout.splitlines()
+    assert quoted == proc.stdout.splitlines()
 
 
 def test_db_migration_parses_cleanly() -> None:

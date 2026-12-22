@@ -41,6 +41,7 @@ prosedag samples/argument.md check
 # Cycles:        [PASS] 0
 # Orphans:       [PASS] 0
 # Citations:     [INFO] 8 sites, 8 resolved (refs --json lists each)
+
 # Exits 0 on a clean pass, 1 on causal cycles, isolated nodes (orphans), dangling edges,
 # orphan edges (no source node), ambiguous targets, provenance mismatches,
 # dangling refs (workspace mode) or, under --strict-qualifiers, unknown
