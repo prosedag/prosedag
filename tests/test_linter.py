@@ -90,6 +90,75 @@ def test_suspected_typo_qualified_header() -> None:
 
 
 @pytest.mark.parametrize(
+    ("header", "code", "advice"),
+    [
+        ("**Claim (A).**", "W_MISSING_COLON", ["write ':' instead of the '.'"]),
+        ("__Claim (A)?__", "W_MISSING_COLON", ["write ':' instead of the '?'"]),
+        ("**Claim (A)\uff1a**", "W_MISSING_COLON", ["is a fullwidth colon: write ':'"]),
+        ("**Claim (A)\uff1b**", "W_MISSING_COLON", ["write ':' instead of the '\uff1b'"]),
+        (
+            "**Claimm (A).**",
+            "W_MISSING_COLON",
+            ["instead of the '.'", "did you mean 'Claim'?"],
+        ),
+        ("**Claim ( ).**", "W_MISSING_COLON", ["at least one non-blank character"]),
+        ("**Claim(A):**", "W_MALFORMED_HEADER", ["needs a space before the '('"]),
+        ("**Claim(A)**:", "W_MALFORMED_HEADER", ["needs a space before the '('"]),
+        ("**Claim [Formal](A):**", "W_MALFORMED_HEADER", ["needs a space before the '('"]),
+        ("**Claim [Formal](A) [@x]:**", "W_MALFORMED_HEADER", ["needs a space before the '('"]),
+        ("**Claim [Formal](A(b)):**", "W_MALFORMED_HEADER", ["needs a space before the '('"]),
+        ("**Claim\n[Formal](A):**", "W_MALFORMED_HEADER", ["needs a space before the '('"]),
+        ("__Claim [Formal](A)__:", "W_MALFORMED_HEADER", ["needs a space before the '('"]),
+        (
+            "**Claim(A) (B):**",
+            "W_MALFORMED_HEADER",
+            ["needs a space before the '('", "one parenthesised group"],
+        ),
+        (
+            "**Claim(A) [@REQ#3]:**",
+            "W_MALFORMED_HEADER",
+            ["needs a space before the '('", "'[@REQ#3]'"],
+        ),
+        ("**Claimm(A):**", "W_SUSPECTED_TYPO", ["'Claim'", "needs a space before its '('"]),
+    ],
+)
+def test_near_miss_header_message_names_what_is_wrong(
+    header: str, code: str, advice: list[str]
+) -> None:
+    """A near miss of a header draws one warning, which quotes it and names each fix."""
+    ws = _lint(f"{header} text.\n")
+    assert [w.code for w in ws] == [code]
+    quoted = header.replace("\n", " ")
+    assert f"'{quoted}'" in ws[0].message
+    for words in advice:
+        assert words in ws[0].message
+
+
+@pytest.mark.parametrize(
+    "header",
+    [
+        "**Claim(A)**",
+        "**Claim(A).**",
+        "**Claim (A) .**",
+        "**Claim (A).**:",
+        "**Claim (A)...**",
+        "**Claim (1) and Claim (2).**",
+        "**Claim [see](url) and (more):**",
+        "**Claim (A) [docs](u):**",
+        "**Claim (A) and [spec](u)**:",
+        "**Claim [the RFC](https://example.org):**",
+        "**Claim [spec](spec.md):**",
+        "**Claim [above](#a):**",
+        "**Claim [RFC](u 'Title'):**",
+        "**Claim [spec](<my file>):**",
+        "**Note (see below).**",
+    ],
+)
+def test_shapes_beside_the_near_misses_are_prose(header: str) -> None:
+    assert _lint(f"{header} text.\n") == []
+
+
+@pytest.mark.parametrize(
     ("text", "codes"),
     [
         ("**Claim (1) and Claim (2)** prose.\n", []),

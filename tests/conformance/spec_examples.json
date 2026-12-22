@@ -10862,6 +10862,192 @@
       "source": "docs/conformance/compiler-linter-split.md"
     },
     {
+      "config": null,
+      "expected": {
+        "check": [],
+        "edges": [],
+        "lint": [
+          "W_MISSING_COLON",
+          "W_MISSING_COLON",
+          "W_MISSING_COLON",
+          "W_MISSING_COLON",
+          "W_MISSING_COLON",
+          "W_MISSING_COLON",
+          "W_MISSING_COLON"
+        ],
+        "nodes": {},
+        "refs": {}
+      },
+      "files": {
+        "example.md": "**Claim (A).** x.\n\n**Claim (B),** x.\n\n**Claim (C);** x.\n\n**Claim (D)!** x.\n\n**Claim (E)?** x.\n\n**Claim (F)：** x.\n\n**Claim (G)；** x.\n"
+      },
+      "id": "compiler-linter-split-58",
+      "line": 814,
+      "rule": "S5 compiler-linter-split",
+      "source": "docs/conformance/compiler-linter-split.md"
+    },
+    {
+      "config": null,
+      "expected": {
+        "check": [],
+        "edges": [],
+        "lint": [
+          "W_MISSING_COLON"
+        ],
+        "nodes": {},
+        "refs": {}
+      },
+      "files": {
+        "example.md": "**Claimm (A).** a.\n"
+      },
+      "id": "compiler-linter-split-59",
+      "line": 839,
+      "rule": "S5 compiler-linter-split",
+      "source": "docs/conformance/compiler-linter-split.md"
+    },
+    {
+      "config": null,
+      "expected": {
+        "check": [],
+        "edges": [],
+        "lint": [],
+        "nodes": {},
+        "refs": {}
+      },
+      "files": {
+        "example.md": "**Claim (A)...** a.\n"
+      },
+      "id": "compiler-linter-split-60",
+      "line": 852,
+      "rule": "S5 compiler-linter-split",
+      "source": "docs/conformance/compiler-linter-split.md"
+    },
+    {
+      "config": null,
+      "expected": {
+        "check": [],
+        "edges": [],
+        "lint": [],
+        "nodes": {},
+        "refs": {}
+      },
+      "files": {
+        "example.md": "**Claim (A).**: a.\n"
+      },
+      "id": "compiler-linter-split-61",
+      "line": 864,
+      "rule": "S5 compiler-linter-split",
+      "source": "docs/conformance/compiler-linter-split.md"
+    },
+    {
+      "config": null,
+      "expected": {
+        "check": [],
+        "edges": [],
+        "lint": [],
+        "nodes": {},
+        "refs": {}
+      },
+      "files": {
+        "example.md": "**Note (see below).** a.\n"
+      },
+      "id": "compiler-linter-split-62",
+      "line": 876,
+      "rule": "S5 compiler-linter-split",
+      "source": "docs/conformance/compiler-linter-split.md"
+    },
+    {
+      "config": null,
+      "expected": {
+        "check": [],
+        "edges": [],
+        "lint": [
+          "W_MALFORMED_HEADER"
+        ],
+        "nodes": {},
+        "refs": {}
+      },
+      "files": {
+        "example.md": "**Claim(A):** a.\n"
+      },
+      "id": "compiler-linter-split-63",
+      "line": 888,
+      "rule": "S5 compiler-linter-split",
+      "source": "docs/conformance/compiler-linter-split.md"
+    },
+    {
+      "config": null,
+      "expected": {
+        "check": [],
+        "edges": [],
+        "lint": [
+          "W_SUSPECTED_TYPO"
+        ],
+        "nodes": {},
+        "refs": {}
+      },
+      "files": {
+        "example.md": "**Claimm(A):** a.\n"
+      },
+      "id": "compiler-linter-split-64",
+      "line": 901,
+      "rule": "S5 compiler-linter-split",
+      "source": "docs/conformance/compiler-linter-split.md"
+    },
+    {
+      "config": null,
+      "expected": {
+        "check": [],
+        "edges": [],
+        "lint": [
+          "W_MALFORMED_HEADER"
+        ],
+        "nodes": {},
+        "refs": {}
+      },
+      "files": {
+        "example.md": "**Claim [Formal](A):** a.\n"
+      },
+      "id": "compiler-linter-split-65",
+      "line": 914,
+      "rule": "S5 compiler-linter-split",
+      "source": "docs/conformance/compiler-linter-split.md"
+    },
+    {
+      "config": null,
+      "expected": {
+        "check": [],
+        "edges": [],
+        "lint": [],
+        "nodes": {},
+        "refs": {}
+      },
+      "files": {
+        "example.md": "**Claim [the RFC](https://example.org):** a.\n\n**Claim (A) [docs](u):** b.\n"
+      },
+      "id": "compiler-linter-split-66",
+      "line": 927,
+      "rule": "S5 compiler-linter-split",
+      "source": "docs/conformance/compiler-linter-split.md"
+    },
+    {
+      "config": null,
+      "expected": {
+        "check": [],
+        "edges": [],
+        "lint": [],
+        "nodes": {},
+        "refs": {}
+      },
+      "files": {
+        "example.md": "**Claim(A)** a.\n"
+      },
+      "id": "compiler-linter-split-67",
+      "line": 941,
+      "rule": "S5 compiler-linter-split",
+      "source": "docs/conformance/compiler-linter-split.md"
+    },
+    {
       "config": {
         "types": [
           "Claim",
