@@ -437,3 +437,77 @@ Negative: the file exists and no file declares the node: `E_TARGET_NOT_FOUND_IN_
   "check": ["E_TARGET_NOT_FOUND_IN_FILE"]
 }
 ```
+
+Negative: a file part that starts or ends with `/` names no file, though the edge binds to the declared node: `/a.md`, `//a.md` and `a.md/` are each `E_FILE_NOT_FOUND` (EC6 [file-qualified-citation], which file a file part names).
+
+```markdown file=a.md
+**Claim (A):** a.
+```
+
+```markdown file=c.md
+**Claim (C):** c [-> /a.md#@claim:a (supports)].
+
+**Claim (D):** d [-> //a.md#@claim:a (supports)].
+
+**Claim (E):** e [-> a.md/#@claim:a (supports)].
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:a": {"type": "Claim", "topic": "A", "line": 1},
+    "@claim:c": {"type": "Claim", "topic": "C", "line": 1},
+    "@claim:d": {"type": "Claim", "topic": "D", "line": 3},
+    "@claim:e": {"type": "Claim", "topic": "E", "line": 5}
+  },
+  "edges": [
+    ["@claim:c", "@claim:a", "supports"],
+    ["@claim:d", "@claim:a", "supports"],
+    ["@claim:e", "@claim:a", "supports"]
+  ],
+  "refs": {
+    "@claim:a": [[1, "@claim:c"], [3, "@claim:d"], [5, "@claim:e"]]
+  },
+  "check": ["E_FILE_NOT_FOUND", "E_FILE_NOT_FOUND", "E_FILE_NOT_FOUND"]
+}
+```
+
+Between its first and last character, `.` and empty segments of a file part are dropped: `./b.md` and `specs//b.md` name `specs/b.md`, and `a.md/.`, which does not end with `/`, names `a.md` (EC6 [file-qualified-citation], which file a file part names).
+
+```markdown file=a.md
+**Claim (A):** a.
+```
+
+```markdown file=specs/b.md
+**Claim (B):** b.
+```
+
+```markdown file=c.md
+**Claim (C):** c [-> ./b.md#@claim:b (supports)].
+
+**Claim (D):** d [-> specs//b.md#@claim:b (supports)].
+
+**Claim (E):** e [-> a.md/.#@claim:a (supports)].
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:a": {"type": "Claim", "topic": "A", "line": 1},
+    "@claim:b": {"type": "Claim", "topic": "B", "line": 1},
+    "@claim:c": {"type": "Claim", "topic": "C", "line": 1},
+    "@claim:d": {"type": "Claim", "topic": "D", "line": 3},
+    "@claim:e": {"type": "Claim", "topic": "E", "line": 5}
+  },
+  "edges": [
+    ["@claim:c", "@claim:b", "supports"],
+    ["@claim:d", "@claim:b", "supports"],
+    ["@claim:e", "@claim:a", "supports"]
+  ],
+  "refs": {
+    "@claim:a": [[5, "@claim:e"]],
+    "@claim:b": [[1, "@claim:c"], [3, "@claim:d"]]
+  },
+  "check": []
+}
+```

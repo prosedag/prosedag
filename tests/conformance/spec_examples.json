@@ -15309,6 +15309,194 @@
       "config": null,
       "expected": {
         "check": [
+          "E_FILE_NOT_FOUND",
+          "E_FILE_NOT_FOUND",
+          "E_FILE_NOT_FOUND"
+        ],
+        "edges": [
+          [
+            "@claim:c",
+            "@claim:a",
+            "supports"
+          ],
+          [
+            "@claim:d",
+            "@claim:a",
+            "supports"
+          ],
+          [
+            "@claim:e",
+            "@claim:a",
+            "supports"
+          ]
+        ],
+        "lint": [],
+        "nodes": {
+          "@claim:a": {
+            "aliases": [],
+            "line": 1,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "A",
+            "type": "Claim"
+          },
+          "@claim:c": {
+            "aliases": [],
+            "line": 1,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "C",
+            "type": "Claim"
+          },
+          "@claim:d": {
+            "aliases": [],
+            "line": 3,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "D",
+            "type": "Claim"
+          },
+          "@claim:e": {
+            "aliases": [],
+            "line": 5,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "E",
+            "type": "Claim"
+          }
+        },
+        "refs": {
+          "@claim:a": [
+            [
+              1,
+              "@claim:c"
+            ],
+            [
+              3,
+              "@claim:d"
+            ],
+            [
+              5,
+              "@claim:e"
+            ]
+          ]
+        }
+      },
+      "files": {
+        "a.md": "**Claim (A):** a.\n",
+        "c.md": "**Claim (C):** c [-> /a.md#@claim:a (supports)].\n\n**Claim (D):** d [-> //a.md#@claim:a (supports)].\n\n**Claim (E):** e [-> a.md/#@claim:a (supports)].\n"
+      },
+      "id": "file-qualified-citation-13",
+      "line": 443,
+      "rule": "EC6 file-qualified-citation",
+      "source": "docs/conformance/file-qualified-citation.md"
+    },
+    {
+      "config": null,
+      "expected": {
+        "check": [],
+        "edges": [
+          [
+            "@claim:c",
+            "@claim:b",
+            "supports"
+          ],
+          [
+            "@claim:d",
+            "@claim:b",
+            "supports"
+          ],
+          [
+            "@claim:e",
+            "@claim:a",
+            "supports"
+          ]
+        ],
+        "lint": [],
+        "nodes": {
+          "@claim:a": {
+            "aliases": [],
+            "line": 1,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "A",
+            "type": "Claim"
+          },
+          "@claim:b": {
+            "aliases": [],
+            "line": 1,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "B",
+            "type": "Claim"
+          },
+          "@claim:c": {
+            "aliases": [],
+            "line": 1,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "C",
+            "type": "Claim"
+          },
+          "@claim:d": {
+            "aliases": [],
+            "line": 3,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "D",
+            "type": "Claim"
+          },
+          "@claim:e": {
+            "aliases": [],
+            "line": 5,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "E",
+            "type": "Claim"
+          }
+        },
+        "refs": {
+          "@claim:a": [
+            [
+              5,
+              "@claim:e"
+            ]
+          ],
+          "@claim:b": [
+            [
+              1,
+              "@claim:c"
+            ],
+            [
+              3,
+              "@claim:d"
+            ]
+          ]
+        }
+      },
+      "files": {
+        "a.md": "**Claim (A):** a.\n",
+        "c.md": "**Claim (C):** c [-> ./b.md#@claim:b (supports)].\n\n**Claim (D):** d [-> specs//b.md#@claim:b (supports)].\n\n**Claim (E):** e [-> a.md/.#@claim:a (supports)].\n",
+        "specs/b.md": "**Claim (B):** b.\n"
+      },
+      "id": "file-qualified-citation-14",
+      "line": 477,
+      "rule": "EC6 file-qualified-citation",
+      "source": "docs/conformance/file-qualified-citation.md"
+    },
+    {
+      "config": null,
+      "expected": {
+        "check": [
           "E_ORPHAN_NODE"
         ],
         "edges": [],

@@ -55,7 +55,7 @@ Each entry counts the examples in the file, besides the one in the spec.
 - [EC3 [`multi-target-citation`] - Multi-Target and Mixed-Relation Citations](multi-target-citation.md) (5 more examples)
 - [EC4 [`same-slug-different-type`] - Same Slug, Different Types](same-slug-different-type.md) (2 more examples)
 - [EC5 [`alias-citation`] - Citation to an Alias Code](alias-citation.md) (4 more examples)
-- [EC6 [`file-qualified-citation`] - File-Qualified Citation](file-qualified-citation.md) (11 more examples)
+- [EC6 [`file-qualified-citation`] - File-Qualified Citation](file-qualified-citation.md) (13 more examples)
 - [EC7 [`alert-in-blockquote`] - GFM Alert Inside Blockquote](alert-in-blockquote.md) (4 more examples)
 - [X1 [`single-document-example`] - Single-Document Technical Argument (`storage.md`)](single-document-example.md) (1 more example)
 - [X2 [`workspace-example`] - Multi-File Cross-Reference Workspace](workspace-example.md) (2 more examples)

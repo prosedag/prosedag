@@ -767,7 +767,10 @@ def parse(files: dict, packaged_config: dict, config: dict | None) -> dict:  # n
     normed = {p: _norm_path(p) for p in files}
 
     def named_files(part: str) -> set:
-        """EC6: the files a file part names: path equal to it or ending in `/` and it. [D-6]"""
+        """EC6: the files a file part names: path equal to it or ending in `/` and it. [D-6]
+        A part that starts or ends with `/` names none. [file-part-slashes]"""
+        if part.startswith("/") or part.endswith("/"):
+            return set()
         want = _norm_path(part)
         return {p for p, n in normed.items() if n == want or n.endswith("/" + want)}
 
