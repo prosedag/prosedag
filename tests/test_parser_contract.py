@@ -2518,3 +2518,33 @@ def test_every_parser_is_built_with_the_nesting_limit() -> None:
         for _ in re.findall(r"\bMarkdownIt\(", path.read_text(encoding="utf-8"))
     ]
     assert built == ["markdown_parser.py"]
+
+
+@pytest.mark.parametrize(
+    ("text", "kinds"),
+    [
+        ("a\nb", ["top", "top"]),
+        ("a  \nb\\\nc", ["top", "top", "top"]),
+        ("*a\nb*", ["top", "top"]),
+        ("[a\nb](u)\nc", ["top", "link", "top"]),
+        ("[*a\nb*](u)", ["top", "link"]),
+        ("*[a\nb](u)\nc*", ["top", "link", "top"]),
+        ("[a\nb][r]\n\n[r]: /u", ["top", "link"]),
+        ("[a][r\ns]\n\n[r s]: /u", ["top", "inert"]),
+        ('[a](\nu\n"t\nt")', ["top", "inert", "inert", "inert"]),
+        ("![a\nb](u)\nc", ["top", "inert", "top"]),
+        ("`a\nb`\nc", ["top", "inert", "top"]),
+        ("x <span\na='1\n2'> <!--\n-->\nz", ["top", "inert", "inert", "inert", "top"]),
+        ("[`a\nb`\nc](u)", ["top", "inert", "link"]),
+        ("[![a\nb](p)\nc](u)", ["top", "inert", "link"]),
+        ("[<b x='\n'>\nc](u)", ["top", "inert", "link"]),
+        ("[a <http://x.y>\nb](u)", ["top", "link"]),
+    ],
+)
+def test_line_start_kinds(text: str, kinds: list[str]) -> None:
+    """Each line of an inline starts at top level, in a link's text or in an inert
+    construct (S6 [citation-grammar] *Inert*), also when constructs nest."""
+    env: dict = {}
+    tokens = markdown_parser.commonmark_md().parse(text, env)
+    (inline,) = [t for t in tokens if t.type == "inline"]
+    assert markdown_parser.line_start_kinds(inline, env) == kinds

@@ -776,7 +776,7 @@ import unicodedata
 from collections.abc import Callable, Collection, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any, Literal, NamedTuple
 
 try:
     from markdown_it import MarkdownIt
@@ -2237,15 +2237,33 @@ def inline_tokens(tok: Token, env: dict) -> list[Token]:
     """
     return _PROSE_MD.parseInline(tok.content, dict(env))[0].children or []
 
+def line_start_kinds(tok: Token, env: dict) -> list[Literal["top", "link", "inert"]]:
+    """Where each line of an inline starts, one entry per line of tok.content (`env` as for
+    inline_tokens).
+
+    "top": outside any inline construct, as the first line is. "link": in a link's
+    text. "inert": in a part S6 [citation-grammar] *Inert* lists, also one inside a
+    link's text; a break there is part of that construct's token, so no softbreak or
+    hardbreak begins the line. Emphasis leaves its break tokens, so it changes no kind.
+    """
+    kinds: list[Literal["top", "link", "inert"]] = ["inert"] * len(tok.content.split("\n"))
+    kinds[0] = "top"
+    depth = 0
+    for c in inline_tokens(tok, env):
+        if c.type == "link_open":
+            depth += 1
+        elif c.type == "link_close":
+            depth -= 1
+        elif c.type in ("softbreak", "hardbreak"):
+            kinds[c.meta["line"] + 1] = "link" if depth else "top"
+    return kinds
+
 def edge_meta_inert_lines(tok: Token, env: dict) -> set[int]:
     """The inert lines (S7 [edge-block-grammar]) of an inline, for the readers of its F6
     [cross-boundary-edge] and F7 [metadata-line] lines; from 0, as cross_edge_matches counts.
 
-    An inert line starts inside a part S6 [citation-grammar] *Inert* lists (a code span,
-    inline HTML, an image, a link's parenthesised part or reference label): it is
-    literal text (FR6 [code-fence-isolation] rules 2 and 4), no F6 or F7 line. A break in
-    such a construct is in its token, so no softbreak or hardbreak begins the line. Link text
-    and emphasis are prose: a break in them is a break token, so their lines stay live.
+    An inert line (line_start_kinds) is literal text (FR6 [code-fence-isolation] rules
+    2 and 4), no F6 or F7 line. Link text and emphasis are prose, so their lines stay live.
 
     The set is empty when no line starts with `[edge:` or `[meta:`, even if the inline
     has inert lines: then no line is F6 or F7, and the linter's checks of the other
@@ -2255,11 +2273,7 @@ def edge_meta_inert_lines(tok: Token, env: dict) -> set[int]:
     lines = tok.content.split("\n")
     if not any(line.lstrip().startswith(("[edge:", "[meta:")) for line in lines):
         return set()
-    starts = {0}
-    for c in inline_tokens(tok, env):
-        if c.type in ("softbreak", "hardbreak"):
-            starts.add(c.meta["line"] + 1)
-    return set(range(len(lines))) - starts
+    return {n for n, kind in enumerate(line_start_kinds(tok, env)) if kind == "inert"}
 
 def inline_prose(tok: Token, env: dict) -> str:
     """The inline prose stream that citations are scanned in (S6 [citation-grammar], FR6 [code-fence-isolation]).
@@ -4717,24 +4731,6 @@ def _code_block_warnings(
             )
     return warnings
 
-def _top_level_line_starts(tok: Token, env: dict) -> set[int]:
-    """The lines (from 0) of an inline that start outside any inline construct.
-
-    A line starts so when the break before it is a softbreak or a hardbreak outside a
-    link's text. A break in a code span, an image, a link's title or destination or
-    inline HTML is in that token, so it is no break token at all.
-    """
-    starts: set[int] = set()
-    depth = 0
-    for c in inline_tokens(tok, env):
-        if c.type == "link_open":
-            depth += 1
-        elif c.type == "link_close":
-            depth -= 1
-        elif c.type in ("softbreak", "hardbreak") and depth == 0:
-            starts.add(c.meta["line"] + 1)
-    return starts
-
 def _continuation_warnings(
     tok: Token, first: int, quote_depth: int, types: set[str], env: dict, file_path: str
 ) -> list[LintWarning]:
@@ -4752,7 +4748,7 @@ def _continuation_warnings(
     if quote_depth:
         advice += f", or a line '{' '.join('>' * quote_depth)}' before it to keep it in the blockquote"
     warnings: list[LintWarning] = []
-    top: set[int] | None = None
+    kinds = None
     for k, text in enumerate(tok.content.split("\n")):
         if k == 0:
             continue
@@ -4760,10 +4756,10 @@ def _continuation_warnings(
         span = _declaration_span(rest, types, env)
         if span is None and not _ATX_OPENER_RE.match(rest):
             continue
-        if top is None:
-            top = _top_level_line_starts(tok, env)
-        if k not in top:
-            continue  # it starts inside a code span, a link's text or inline HTML
+        if kinds is None:
+            kinds = line_start_kinds(tok, env)
+        if kinds[k] != "top":
+            continue  # it starts in a link's text or an inert part
         quote, lost = (span, "declares no node") if span else (rest.rstrip(), "is no heading")
         warnings.append(
             LintWarning(

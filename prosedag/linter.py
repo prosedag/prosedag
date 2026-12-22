@@ -91,6 +91,7 @@ from prosedag.parsers.markdown_parser import (
     inline_prose_lines,
     inline_tokens,
     lazy_lines,
+    line_start_kinds,
     lint_facts,
     malformed_references,
     meta_line_matches,
@@ -1941,25 +1942,6 @@ def _code_block_warnings(
     return warnings
 
 
-def _top_level_line_starts(tok: Token, env: dict) -> set[int]:
-    """The lines (from 0) of an inline that start outside any inline construct.
-
-    A line starts so when the break before it is a softbreak or a hardbreak outside a
-    link's text. A break in a code span, an image, a link's title or destination or
-    inline HTML is in that token, so it is no break token at all.
-    """
-    starts: set[int] = set()
-    depth = 0
-    for c in inline_tokens(tok, env):
-        if c.type == "link_open":
-            depth += 1
-        elif c.type == "link_close":
-            depth -= 1
-        elif c.type in ("softbreak", "hardbreak") and depth == 0:
-            starts.add(c.meta["line"] + 1)
-    return starts
-
-
 def _continuation_warnings(
     tok: Token, first: int, quote_depth: int, types: set[str], env: dict, file_path: str
 ) -> list[LintWarning]:
@@ -1977,7 +1959,7 @@ def _continuation_warnings(
     if quote_depth:
         advice += f", or a line '{' '.join('>' * quote_depth)}' before it to keep it in the blockquote"
     warnings: list[LintWarning] = []
-    top: set[int] | None = None
+    kinds = None
     for k, text in enumerate(tok.content.split("\n")):
         if k == 0:
             continue
@@ -1985,10 +1967,10 @@ def _continuation_warnings(
         span = _declaration_span(rest, types, env)
         if span is None and not _ATX_OPENER_RE.match(rest):
             continue
-        if top is None:
-            top = _top_level_line_starts(tok, env)
-        if k not in top:
-            continue  # it starts inside a code span, a link's text or inline HTML
+        if kinds is None:
+            kinds = line_start_kinds(tok, env)
+        if kinds[k] != "top":
+            continue  # it starts in a link's text or an inert part
         quote, lost = (span, "declares no node") if span else (rest.rstrip(), "is no heading")
         warnings.append(
             LintWarning(
