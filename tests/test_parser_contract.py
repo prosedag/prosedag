@@ -2230,3 +2230,49 @@ def test_leading_bom_is_dropped_before_parsing(
         expected = parse(str(doc), _TEST_CONFIG).to_json()
     doc.write_bytes(_BOM * boms + text.encode("utf-8"))
     assert parse(str(doc), _TEST_CONFIG).to_json() == expected
+
+
+# ===========================================================================
+# What an untyped heading ends, for W_SETEXT_HEADING (S8 [scope-stack],
+# *Advisory (lint)*; cn-setext-item)
+# ===========================================================================
+
+
+def test_heading_closures_record_what_each_untyped_heading_ends() -> None:
+    """lint_facts records each untyped heading, setext or ATX, by its first line: outside
+    a list the frames on_heading closed, in a list item the frames the CUT hides,
+    innermost first, with their declaration lines. A typed heading is not recorded."""
+    from prosedag.parsers.markdown_parser import HeadingClosure, lint_facts
+
+    text = (
+        "# **Goal (F):** f.\n"  # 1
+        "\n"
+        "## **Goal (G):** g.\n"  # 3
+        "\n"
+        "**Claim (A):** a.\n"  # 5
+        "\n"
+        "## Notes\n"  # 7: closes the lead and the '##' section, not the '#' one
+        "\n"
+        "### Deeper\n"  # 9: nothing left to close at level 3
+        "\n"
+        "- **Claim (B):** b.\n"  # 11
+        "\n"
+        "  **Claim (C):** c.\n"  # 13
+        "\n"
+        "  Part\n"  # 15: hides the lead and the item, not the '#' heading
+        "  ---\n"
+        "\n"
+        "  Again\n"  # 18: an earlier CUT hides them already
+        "  ===\n"
+        "\n"
+        "Text\n"  # 21: the list is closed; the '#' section ends at a level-1 heading
+        "===\n"
+    )
+    facts = lint_facts(text, _TEST_CONFIG)
+    assert facts.heading_closures == {
+        7: HeadingClosure(7, (("@claim:a", 5), ("@goal:g", 3)), False),
+        9: HeadingClosure(9, (), False),
+        15: HeadingClosure(15, (("@claim:c", 13), ("@claim:b", 11)), True),
+        18: HeadingClosure(18, (), True),
+        21: HeadingClosure(21, (("@goal:f", 1),), False),
+    }

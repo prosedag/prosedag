@@ -1220,6 +1220,8 @@ class _StackFrame:
     node_type: str = ""
     heading_level: int | None = None
     list_depth: int | None = None
+    # The line of the frame's own declaration (S15 [data-model] `line`); 0 for a CUT.
+    line: int = 0
 
 @dataclass
 class _Candidate:
@@ -1282,28 +1284,33 @@ class _ScopeStack:
         node_id: str | None,
         node_type: str | None,
         line: int,
-    ) -> None:
+    ) -> list[_StackFrame]:
+        """Close the scopes a heading outside a list ends; return them, innermost first."""
+        closed: list[_StackFrame] = []
         while self.stack:
             top = self.stack[-1]
             if (
                 top.scope_type == "HEADING"
                 and top.heading_level is not None
                 and top.heading_level >= level
-            ):
-                self.stack.pop()
-            elif top.scope_type in ("SECTION_LEAD", "LIST_ITEM"):
-                self.stack.pop()
+            ) or top.scope_type in ("SECTION_LEAD", "LIST_ITEM"):
+                closed.append(self.stack.pop())
             else:
                 break
         if node_id:
             self._attach(node_id, node_type or "", line)
             self.stack.append(
                 _StackFrame(
-                    node_id, "HEADING", node_type=node_type or "", heading_level=level
+                    node_id,
+                    "HEADING",
+                    node_type=node_type or "",
+                    heading_level=level,
+                    line=line,
                 )
             )
+        return closed
 
-    def on_untyped_heading_in_list(self, depth: int) -> None:
+    def on_untyped_heading_in_list(self, depth: int) -> list[_StackFrame]:
         """An untyped heading in a list item severs scope as at top level.
 
         It hides the open list-item and lead frames behind a CUT frame at the
@@ -1311,8 +1318,18 @@ class _ScopeStack:
         [scope-stack] rule 2), so an enclosing heading frame stays visible. The
         item's close pops the CUT, so the enclosing items and leads are open
         again for their later siblings and content.
+
+        Returns the frames it hides, innermost first: the lead and list-item
+        frames above the nearest earlier CUT or heading frame (those below are
+        hidden already, or are headings, which stay visible).
         """
+        hidden: list[_StackFrame] = []
+        for frame in reversed(self.stack):
+            if frame.scope_type in ("CUT", "HEADING"):
+                break
+            hidden.append(frame)
         self.stack.append(_StackFrame("", "CUT", list_depth=depth))
+        return hidden
 
     def on_paragraph_node(
         self,
@@ -1337,7 +1354,9 @@ class _ScopeStack:
                 self.stack.pop()
         self._attach(node_id, node_type, line)
         self.stack.append(
-            _StackFrame(node_id, "SECTION_LEAD", node_type=node_type, list_depth=list_depth)
+            _StackFrame(
+                node_id, "SECTION_LEAD", node_type=node_type, list_depth=list_depth, line=line
+            )
         )
 
     def on_thematic_break(self, list_depth: int | None) -> None:
@@ -1373,7 +1392,7 @@ class _ScopeStack:
             self._attach(node_id, node_type or "", line)
             self.stack.append(
                 _StackFrame(
-                    node_id, "LIST_ITEM", node_type=node_type or "", list_depth=depth
+                    node_id, "LIST_ITEM", node_type=node_type or "", list_depth=depth, line=line
                 )
             )
 
@@ -2216,6 +2235,25 @@ class MetaSetting(NamedTuple):
     value: str
     kept: bool
 
+class HeadingClosure(NamedTuple):
+    """The scopes an untyped heading ends, as the walker read it (S8 [scope-stack]).
+
+    closed holds (node ID, line of the frame's declaration) pairs, innermost first; in
+    an invalid document that declares an ID twice, each frame keeps its own line. Outside a list
+    the leads and typed headings the heading closes, in a list item the leads and
+    list items it hides until the item closes (EC2 [nested-typed-citation]).
+    """
+
+    line: int
+    closed: tuple[tuple[str, int], ...]
+    in_list: bool
+
+class LintFacts(NamedTuple):
+    """What the linter reads from the walker parse() uses (lint_facts)."""
+
+    meta_settings: list[MetaSetting]
+    heading_closures: dict[int, HeadingClosure]
+
 class _DocumentWalker:
     """The token walk of parse(): one handler per token type, over an explicit
     token index (a heading consumes its inline, a list item reads ahead to its
@@ -2233,10 +2271,12 @@ class _DocumentWalker:
         lenient: bool = False,
     ) -> None:
         # lenient: a repeated declaration is skipped, not an error, so the walk
-        # always reaches the end (metadata_lines).
+        # always reaches the end (lint_facts).
         self.lenient = lenient
         # Every valid F7 [metadata-line] line, in document order (S18 [metadata-grammar]).
         self.meta_settings: list[MetaSetting] = []
+        # Each untyped heading, by its first line (S8 [scope-stack], *Advisory (lint)*).
+        self.heading_closures: dict[int, HeadingClosure] = {}
         self.doc_path = doc_path
         self.tokens = tokens
         self.md_env = md_env
@@ -2401,7 +2441,8 @@ class _DocumentWalker:
             # S8 [scope-stack] rule 2-3: heading levels carry no scope inside a list. A
             # heading that opens its item was declared with the item.
             if not decl:
-                scope.on_untyped_heading_in_list(list_item_stack[-1][0])
+                hidden = scope.on_untyped_heading_in_list(list_item_stack[-1][0])
+                self._record_closure(line, hidden, in_list=True)
             elif i not in self.item_declared_at:
                 t_name, qual, topic, aliases, body = decl
                 nid = make_canonical_id(t_name, topic)
@@ -2414,11 +2455,16 @@ class _DocumentWalker:
             scope.on_heading(level, nid, t_name, line)
             self.add_node(nid, t_name, topic, qual, aliases, body, line, inline_tok)
         else:
-            scope.on_heading(level, None, None, line)
+            closed = scope.on_heading(level, None, None, line)
+            self._record_closure(line, closed, in_list=False)
         # A heading's citations count like a paragraph's, from its scope.
         if inline_tok is not None and inline_tok.type == "inline":
             self.record_citations(inline_tok, line)
         return i + 2
+
+    def _record_closure(self, line: int, frames: list[_StackFrame], in_list: bool) -> None:
+        closed = tuple((f.node_id, f.line) for f in frames)
+        self.heading_closures[line] = HeadingClosure(line, closed, in_list)
 
     def _on_list_close(self, i: int) -> int:
         # List close: S8 [scope-stack] rule 1 closes only this list's items and their frames
@@ -2630,13 +2676,14 @@ def _parse_text(text: str, doc_path: str, cfg: dict[str, Any]) -> GraphIR:
     ir.relation_classes = dict(cfg.get("relation_classes", {}))
     return ir
 
-def metadata_lines(text: str, config: str | dict | None = None) -> list[MetaSetting]:
-    """The valid F7 [metadata-line] lines of *text*, in document order (S18 [metadata-grammar]).
+def lint_facts(text: str, config: str | dict | None = None) -> LintFacts:
+    """The F7 [metadata-line] lines and the untyped headings' closures of *text*.
 
-    The walker parse() uses reads them, so each line's node is the one parse()
-    sets it on, and a line a node already has the key for is not kept. A repeated
-    declaration is skipped here, not an error, so the linter, the one caller, reads
-    every line of a document that parse() would reject.
+    Both come from the walker parse() uses, so they hold what parse() reads: each F7
+    line's node is the one parse() sets it on (S18 [metadata-grammar]), and a line a
+    node already has the key for is not kept. A repeated declaration is skipped
+    here, not an error, so the linter, the one caller, reads every line of a
+    document that parse() would reject.
     """
     cfg = _config_in_use(config)
     md = MarkdownIt("commonmark")
@@ -2653,7 +2700,7 @@ def metadata_lines(text: str, config: str | dict | None = None) -> list[MetaSett
         lenient=True,
     )
     walker.walk_tokens()
-    return walker.meta_settings
+    return LintFacts(walker.meta_settings, walker.heading_closures)
 
 # ── 3. Linter ─────────────────────────────────────────────────────────────────
 import datetime
@@ -3340,8 +3387,10 @@ def lint_text(
     qualifiers: dict[str, list[str]] = config.get("qualifiers", {})
     relations = _known_relations(config)
     metadata_schema: dict[str, dict[str, Any]] = config.get("metadata", {})
-    # S18 [metadata-grammar]: the node each valid F7 line sets, from the parser's walker.
-    meta_by_line = {m.line: m for m in metadata_lines(text, config)}
+    # From the parser's walker: the node each valid F7 line sets (S18 [metadata-grammar]),
+    # and what each untyped heading closes (S8 [scope-stack]).
+    facts = lint_facts(text, config)
+    meta_by_line = {m.line: m for m in facts.meta_settings}
 
     text = _frontmatter_blanked(text)
 
@@ -3381,6 +3430,11 @@ def lint_text(
         # An inline's opener: a heading_open or a paragraph_open (whose markup is empty).
         warnings.extend(
             _setext_declaration_warnings(tokens[tok_idx - 1], tok, types, src_lines, file_path)
+        )
+        warnings.extend(
+            _setext_heading_warnings(
+                tokens[tok_idx - 1], facts.heading_closures, src_lines, file_path
+            )
         )
 
     warnings = _merged_by_line(
@@ -3675,6 +3729,47 @@ def _setext_declaration_warnings(
         )
     return [
         LintWarning(code="W_SETEXT_DECLARATION", message=message, line=under_line, file=file_path)
+    ]
+
+def _setext_heading_warnings(
+    opener: Token,
+    closures: dict[int, HeadingClosure],
+    src_lines: list[str],
+    file_path: str,
+) -> list[LintWarning]:
+    """W_SETEXT_HEADING for an untyped heading with a setext underline that ends the
+    scope of at least one node (S8 [scope-stack], *Advisory (lint)*), at the underline's
+    line.
+
+    opener is the token before an inline. closures holds the untyped headings the walker
+    read, by first line: outside a list what each closes, in a list item what it hides.
+    """
+    if opener.markup not in ("-", "="):
+        return []
+    first_line, under_line = opener.map or (0, 0)
+    closure = closures.get(first_line + 1)
+    if closure is None or not closure.closed:
+        return []
+    underline = src_lines[under_line - 1].strip(" \t>")
+    level = 2 if opener.markup == "-" else 1
+    nid, decl_line = closure.closed[0]
+    named = f"'{nid}' (line {decl_line})"
+    if len(closure.closed) > 1:
+        named += f" and {len(closure.closed) - 1} more"
+    if closure.in_list:
+        effect = f"hides {named} until this list item ends"
+        breaks = "only the leads declared in this list item"
+    else:
+        effect = f"closes {named}"
+        breaks = "every open lead but no heading's section"
+    message = (
+        f"the '{underline}' on this line makes the text that starts on line {first_line + 1} "
+        f"a level-{level} heading, which {effect}. Put a blank line above it and write "
+        f"'---' to make it a thematic break, which ends {breaks}, or, if you mean a "
+        f"heading, write the text on one line after '{'#' * level} '."
+    )
+    return [
+        LintWarning(code="W_SETEXT_HEADING", message=message, line=under_line, file=file_path)
     ]
 
 def _header_warnings(
@@ -5176,6 +5271,11 @@ COMMANDS: list[dict[str, Any]] = [
             "W_SETEXT_DECLARATION (a typed heading whose setext underline (a run of "
             "'-' or '=') is under its declaration paragraph: the paragraph became a "
             "heading, and a '-' underline is no thematic break; it changes no graph), "
+            "W_SETEXT_HEADING (an untyped heading whose setext underline (a run of "
+            "'-' or '=') ends the scope of at least one node: outside a list it closes "
+            "an open lead or the section of a typed heading of its level or deeper, in "
+            "a list item it hides the lead or list item that encloses it until the item "
+            "closes; it changes no graph), "
             "H_UNTYPED_ARROW (a hint, not a warning: an arrow "
             "citation with a target in a clause with no relation, '[-> @a, @b]' or "
             "'[-> @a (supports); @b]', with no dropped list item and no relation-only "

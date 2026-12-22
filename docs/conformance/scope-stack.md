@@ -588,7 +588,7 @@ A thematic break between two lists after a lead: the first list is the lead's, t
 }
 ```
 
-A `---` right under an untyped paragraph is a setext underline, not a thematic break: the paragraph is an untyped heading, which closes the lead as any heading does. No warning: only a declaration underlined so is reported (S8 [scope-stack], *Thematic break* and *Advisory (lint)*).
+A `---` right under an untyped paragraph is a setext underline, not a thematic break: the paragraph is an untyped heading, which closes the lead as any heading does. Lint reports it, since it closes a lead (S8 [scope-stack], *Thematic break* and *Advisory (lint)*, `W_SETEXT_HEADING`).
 
 ```markdown
 **Claim (A):** a.
@@ -605,7 +605,8 @@ Some text.
     "@claim:a": {"type": "Claim", "topic": "A", "line": 1},
     "@risk:r": {"type": "Risk", "topic": "R", "line": 6}
   },
-  "check": ["E_ORPHAN_NODE", "E_ORPHAN_NODE"]
+  "check": ["E_ORPHAN_NODE", "E_ORPHAN_NODE"],
+  "lint": ["W_SETEXT_HEADING"]
 }
 ```
 
@@ -1036,7 +1037,7 @@ Which leads a break in a list item closes: those of that item, a lead in a block
 }
 ```
 
-A setext underline under untyped text makes an untyped heading, which closes the lead. Text that declares no node draws no warning when underlined: an unconfigured type, a `Strong` span that is not first, a header without its colon; nor does an ATX heading (S8 [scope-stack], *Thematic break* and *Advisory (lint)*).
+A setext underline under untyped text makes an untyped heading, which closes the lead. Text that declares no node draws no `W_SETEXT_DECLARATION` when underlined: an unconfigured type, a `Strong` span that is not first, a header without its colon. Only `Some text.` ends a scope, so only it draws `W_SETEXT_HEADING`; the underlines after it close nothing, and an ATX heading draws neither (S8 [scope-stack], *Thematic break* and *Advisory (lint)*).
 
 ```markdown
 **Claim (A):** a.
@@ -1066,7 +1067,7 @@ See **Claim (C):** c.
     "@claim:e": {"type": "Claim", "topic": "E", "line": 17}
   },
   "check": ["E_ORPHAN_NODE", "E_ORPHAN_NODE", "E_ORPHAN_NODE"],
-  "lint": ["W_MISSING_COLON"]
+  "lint": ["W_SETEXT_HEADING", "W_MISSING_COLON"]
 }
 ```
 
@@ -1158,5 +1159,117 @@ A heading in a blockquote outside a list closes what any heading of its level cl
     ["@goal:g", "@claim:a", "supported_by"]
   ],
   "check": ["E_ORPHAN_NODE"]
+}
+```
+
+Tests `W_SETEXT_HEADING` with no lead open: a `---` under untyped text makes a level-2 heading, which closes the section of the typed `##` heading above it, so the list after it has no parent (S8 [scope-stack], *Advisory (lint)*).
+
+```markdown
+## **Goal (G):** g.
+
+Notes
+---
+
+- **Risk (R):** r.
+```
+
+```json expected
+{
+  "nodes": {
+    "@goal:g": {"type": "Goal", "topic": "G", "line": 1},
+    "@risk:r": {"type": "Risk", "topic": "R", "line": 6}
+  },
+  "check": ["E_ORPHAN_NODE", "E_ORPHAN_NODE"],
+  "lint": ["W_SETEXT_HEADING"]
+}
+```
+
+Negative: under a typed `#` heading, a `---` under untyped text makes a level-2 heading, which closes no section of a higher level. It ends no scope, so lint reports nothing, and the list stays in the goal's section (S8 [scope-stack], *Advisory (lint)*, `W_SETEXT_HEADING`).
+
+```markdown
+# **Goal (G):** g.
+
+Notes
+---
+
+- **Risk (R):** r.
+```
+
+```json expected
+{
+  "nodes": {
+    "@goal:g": {"type": "Goal", "topic": "G", "line": 1},
+    "@risk:r": {"type": "Risk", "topic": "R", "parent": "@goal:g", "line": 6}
+  },
+  "edges": [
+    ["@goal:g", "@risk:r", "contains"]
+  ]
+}
+```
+
+A `===` under untyped text makes a level-1 heading, which closes the section of any typed heading above it, a `#` one included (S8 [scope-stack], *Advisory (lint)*, `W_SETEXT_HEADING`).
+
+```markdown
+# **Goal (G):** g.
+
+Notes
+===
+
+- **Risk (R):** r.
+```
+
+```json expected
+{
+  "nodes": {
+    "@goal:g": {"type": "Goal", "topic": "G", "line": 1},
+    "@risk:r": {"type": "Risk", "topic": "R", "line": 6}
+  },
+  "check": ["E_ORPHAN_NODE", "E_ORPHAN_NODE"],
+  "lint": ["W_SETEXT_HEADING"]
+}
+```
+
+In a list item, a `---` indented to the item's text, under untyped text, makes an untyped heading in the item. It hides the item's node until the item ends, so the list nested after it has no parent, and lint reports it (S8 [scope-stack], *Advisory (lint)*, `W_SETEXT_HEADING`; list-item rule 2; EC2 [nested-typed-citation]).
+
+```markdown
+- **Claim (B):** b.
+
+  Notes
+  ---
+
+  - **Risk (R):** r.
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:b": {"type": "Claim", "topic": "B", "line": 1},
+    "@risk:r": {"type": "Risk", "topic": "R", "line": 6}
+  },
+  "check": ["E_ORPHAN_NODE", "E_ORPHAN_NODE"],
+  "lint": ["W_SETEXT_HEADING"]
+}
+```
+
+Negative: an untyped heading in a list item does not hide a typed heading outside the list. With no lead and no declared item around it, it ends no scope, and lint reports nothing (S8 [scope-stack], *Advisory (lint)*, `W_SETEXT_HEADING`; EC2 [nested-typed-citation]).
+
+```markdown
+## **Goal (G):** g.
+
+- Notes
+  ---
+
+  - **Risk (R):** r.
+```
+
+```json expected
+{
+  "nodes": {
+    "@goal:g": {"type": "Goal", "topic": "G", "line": 1},
+    "@risk:r": {"type": "Risk", "topic": "R", "parent": "@goal:g", "line": 6}
+  },
+  "edges": [
+    ["@goal:g", "@risk:r", "contains"]
+  ]
 }
 ```
