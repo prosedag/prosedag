@@ -2,15 +2,36 @@
 
 ## Unreleased
 
-- `lint` has a new warning, `W_HEADER_NOT_FIRST`: a declaration after a label such as `(a)`, `4.2` or a task box, or in a table cell, declares no node. The message names the node that a citation beside it belongs to, and says how to write the declaration ([#155](https://github.com/prosedag/prosedag/issues/155)).
-- Every finding of `check --json` has a `file` and a `line`: the place to fix it, or `null` when it is not known. A cycle and an ambiguous alias also have `locations`, a list of `[file, line]`. The existing keys stay as they are ([#156](https://github.com/prosedag/prosedag/issues/156)).
-- `lint` has a new warning, `W_DUPLICATE_ALIAS`: two nodes declare the same alias, cited or not. On a folder it compares all files. `check` does not change ([#157](https://github.com/prosedag/prosedag/issues/157)).
-- The annotation guide and the skill cover aliases and IDs shared by a workspace, numbered clauses and tables, exceptions to a rule, a rule for a whole section, and text that is not English. The `lint` message about a malformed alias says that its letters are ASCII letters ([#158](https://github.com/prosedag/prosedag/issues/158)).
+## 0.2.0 - 2026-12-23
+
+This version adds outputs and queries for daily work: search, comparing two versions, clean Markdown, and SARIF for code scanning. `lint` finds two more mistakes. The language did not change: a document gives the same nodes and edges as in 0.1.0.
+
+### New commands and outputs
+
 - A new command, `search "<words>"`, finds nodes by the words of their ID, aliases, topic and lead sentence, best match first. An exact ID or alias comes first. It takes `--type`, `--limit` and `--json` ([#162](https://github.com/prosedag/prosedag/issues/162)).
-- `ancestors` and `descendants` take `--depth N`, `--relation NAME` (repeatable) and `--json`, which gives the place and the distance of each node and the edge that reached it. The output without these options does not change ([#163](https://github.com/prosedag/prosedag/issues/163)).
-- `check --format sarif` and `lint --format sarif` write the findings as SARIF 2.1.0, for GitHub code scanning and editors. `check --format json` is the same as `check --json` ([#160](https://github.com/prosedag/prosedag/issues/160)).
 - A new command, `prosedag diff OLD NEW`, compares two files or two folders. It reports the nodes and edges that changed, who cited a removed or renamed node, which nodes have a path to a changed one, new cycles, and nodes that lost their last edge. It does not compare the text of nodes ([#161](https://github.com/prosedag/prosedag/issues/161)).
 - `export --format markdown` writes a document as plain Markdown, without the proseDAG syntax; a folder needs `--out-dir`. A header becomes a bold label with its topic, or goes as a whole with `--headers drop`. The command checks its result, and writes nothing and names the line when removing the syntax would change how the rest reads ([#159](https://github.com/prosedag/prosedag/issues/159)).
+- `check --format sarif` and `lint --format sarif` write the findings as SARIF 2.1.0, for GitHub code scanning and editors. `check --format json` is the same as `check --json` ([#160](https://github.com/prosedag/prosedag/issues/160)).
+- `ancestors` and `descendants` take `--depth N`, `--relation NAME` (repeatable) and `--json`, which gives the place and the distance of each node and the edge that reached it. The output without these options does not change ([#163](https://github.com/prosedag/prosedag/issues/163)).
+
+### Checks and guide
+
+- `lint` has a new warning, `W_HEADER_NOT_FIRST`: a declaration after a label such as `(a)`, `4.2` or a task box, or in a table cell, declares no node. The message names the node that a citation beside it belongs to, and says how to write the declaration ([#155](https://github.com/prosedag/prosedag/issues/155)).
+- `lint` has a new warning, `W_DUPLICATE_ALIAS`: two nodes declare the same alias, cited or not. On a folder it compares all files. `check` does not change ([#157](https://github.com/prosedag/prosedag/issues/157)).
+- Every finding of `check --json` has a `file` and a `line`: the place to fix it, or `null` when it is not known. A cycle and an ambiguous alias also have `locations`, a list of `[file, line]`. The existing keys stay as they are ([#156](https://github.com/prosedag/prosedag/issues/156)).
+- The annotation guide and the skill cover aliases and IDs shared by a workspace, numbered clauses and tables, exceptions to a rule, a rule for a whole section, and text that is not English. The `lint` message about a malformed alias says that its letters are ASCII letters ([#158](https://github.com/prosedag/prosedag/issues/158)).
+
+### What changes for existing use
+
+- `prosedag diff ...` is now always the new command. Write a document or folder named just `diff` as `./diff`.
+- `lint` can report warnings on documents that had none, so `lint --strict-lint` can now exit 1 on them. Without that option the exit code is still 0.
+
+### Known limits
+
+- `diff` does not see that the text of a node changed when its edges did not ([#188](https://github.com/prosedag/prosedag/issues/188)). It also does not report a change of `[ref: ...]` citations only.
+- `export --format markdown` works with the default parser only, and refuses some rare layouts.
+- `lint` says nothing about a declaration after a label in a table cell when an earlier cell of the row holds words ([#181](https://github.com/prosedag/prosedag/issues/181)).
+- No measurement yet shows how much the graph helps an agent or a reader.
 
 ## 0.1.0 - 2026-12-23
 
