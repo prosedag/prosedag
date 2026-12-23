@@ -40,11 +40,14 @@ Discover the exact CLI contract at runtime with `prosedag --schema`.
 
 1. **Bind the ontology first.** Inspect the active `graph_config.json` (or `--config` file) before writing. Emit only configured `types`, `qualifiers`, and `relations`. Nothing outside them fails `check`: a header with an unconfigured type is plain prose (no node, exit `0`, so compare the node count `check` reports with your plan), and an unconfigured relation still gives its edge (`lint` warns `W_UNKNOWN_RELATION`).
 2. **Apply the sparsity threshold.** Annotate a sentence only if removing it would disconnect or invalidate a downstream node. Leave background, framing, and narrative prose as plain Markdown.
-3. **Keep topics short and deterministic.** Use 2–4 words (<30 characters) in `**Type (Topic):**` so canonical IDs (`@type:slug`) never hit word-boundary truncation. Assign short aliases (`[@DEC-01]`) to hub nodes.
+3. **Keep topics short and deterministic.** Use 2–4 words (<30 characters) in `**Type (Topic):**` so canonical IDs (`@type:slug`) never hit word-boundary truncation. Assign short aliases with a prefix per document (`[@AUTH-DEC-01]`) to hub nodes and to cited nodes with non-English topics; aliases are ASCII only, and aliases and IDs are shared by the whole workspace. Only the `a-z0-9` part of a topic makes the ID: when a topic has any, that part must be unique.
+   - A declaration starts its block: put a clause label after the colon and declare a table's rule above the table.
 4. **Separate edges from references.**
-   - Causal/dependency edge: `[-> @target (relation)]` (or `> [edge: relation] -> [file#]@target` across sections/files).
+   - Causal/dependency edge: `[-> @target (relation)]` at the end of the node's prose, or `> [edge: relation] -> [file#]@target` on a line of its own; both reach other sections and files.
    - Non-edge reference ("see also"): `[ref: @target]` (never write an untyped arrow `[-> @target]`).
    - Node metadata: `> [meta: key] value` (adds no edge or ref).
+   - Exception to a rule: its own node with `[-> @rule (qualifies)]`, so `ancestors @rule` lists it. Write it beside the rule, never nested under it (`E_CYCLE` with an exception to an exception).
+   - Rule for a whole section: cite the typed heading's node, and let no nested node cite it. `ancestors @section` omits a node that cites only a child, so also run `ancestors` on each node written inside the section.
 5. **Run the deterministic validation loop.** Execute `check --json` and `lint --strict-lint` after every edit:
    - Exit `0`: graph is structurally sound and acyclic.
    - Exit `1`: read `findings` (`E_CYCLE`, `E_ORPHAN_NODE`, `E_ORPHAN_EDGE`, `E_TARGET_NOT_FOUND`, etc.) and `lint` warnings (`W_*`) or hints (`H_UNTYPED_ARROW`), fix the Markdown, and re-run until exit `0`.

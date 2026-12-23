@@ -19,7 +19,8 @@ Both ASCII `->` and Unicode `→` work in F4–F6.
 
 ## Header Invariants
 
-- The opening `**` must be the **first non-whitespace token** of the paragraph, list item, or heading.
+- The opening `**` must be the **first non-whitespace token** of the paragraph, list item, or heading. After a label (`(a)`, `4.2`, a task box) or in a table cell it declares no node (`W_HEADER_NOT_FIRST`, which misses labels with a word, such as `Article 5.`, and some table cells).
+- An alias is ASCII only and shared by the whole workspace, so prefix it per document (`[@AUTH-SLA]`).
 - A colon `:` must end the bold span (`**Type (Topic):**`) or immediately follow it (`**Type (Topic)**:`).
 - Bracket disambiguation: `[Qualifier]` precedes `(Topic)` and never starts with `@`; `[@Alias]` follows `(Topic)` and always starts with `@`.
 - Balanced nested parentheses and inline code spans are allowed inside topics: `**Decision (`mmap` Cache (LRU)):**`.
@@ -41,6 +42,7 @@ Both ASCII `->` and Unicode `→` work in F4–F6.
 ## Canonical IDs
 
 - Format: `@<slugify(Type)>:<slugify-capped(Topic, 64)>` (NFKC, lowercased, non-`[a-z0-9]` runs collapsed to `-`).
+- Only the `a-z0-9` part of a topic makes the ID. When a topic has any, that part must be unique in the workspace (`E_DUPLICATE_NODE_ID`; an alias does not help). A topic with none gets a hash ID (`u-...`).
 - Topics >64 chars truncate at a hyphen boundary >=32 if present, else at 64. Keep topics **2–4 words (<30 chars)** to avoid truncation ambiguity.
 - Moving or renaming a file never changes canonical IDs.
 

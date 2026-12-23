@@ -3034,7 +3034,7 @@ _MISSING_ERRNOS = frozenset(
 )
 
 # The Alias grammar (S4 [header-grammar]) as a message states it.
-_ALIAS_RULE = "'@' followed by letters, digits, '_', '.', ':' or '-'"
+_ALIAS_RULE = "'@' followed by ASCII letters, digits, '_', '.', ':' or '-'"
 # What may stand where a header's terminal colon belongs, the fullwidth colon and
 # semicolon included.
 _STRAY_PUNCTUATION = (".", ",", ";", "!", "?", "\uff1a", "\uff1b")
