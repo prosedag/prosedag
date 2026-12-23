@@ -3282,11 +3282,52 @@ def _edge_line_own_warnings(s: str, line_no: int, file_path: str) -> list[LintWa
         return [_malformed_edge_warning(s, line_no, file_path)]
     return []
 
+def _headings_that_join(tokens: list[Token]) -> set[int]:
+    """The first line of each heading in a blockquote that, written as _quoting_advice
+    says, would join the paragraph right above it.
+
+    A block's containers are the list items and blockquotes that hold it, outermost
+    first. The advised line continues the outermost blockquote or, in a list item, the
+    heading's own containers, with a new blockquote if the innermost is not one. It
+    joins a paragraph that is in all of these, also a deeper one (as a lazy
+    continuation line).
+    """
+    joins: set[int] = set()
+    containers: list[tuple[str, int]] = []
+    above: tuple[int, list[tuple[str, int]]] = (-1, [])
+    for i, t in enumerate(tokens):
+        if t.type in ("list_item_open", "blockquote_open"):
+            containers.append((t.type, i))
+        elif t.type in ("list_item_close", "blockquote_close"):
+            containers.pop()
+        elif t.type == "paragraph_open" and t.map:
+            above = (t.map[1], containers.copy())
+        elif t.type == "heading_open" and t.map and t.map[0] == above[0]:
+            held_by = above[1]
+            kinds = [kind for kind, _ in containers]
+            if "blockquote_open" not in kinds:
+                continue
+            line_in = containers if "list_item_open" in kinds else containers[:1]
+            size = len(line_in)
+            in_new_quote = kinds[size - 1] != "blockquote_open"
+            if held_by[:size] == line_in and (
+                not in_new_quote or [k for k, _ in held_by[size : size + 1]] == ["blockquote_open"]
+            ):
+                joins.add(t.map[0])
+    return joins
+
 def _quoting_advice(
-    tok: Token, n: int, form: str, heading: str, in_list_item: bool, src_lines: list[str]
+    tok: Token,
+    n: int,
+    form: str,
+    heading: str,
+    joins: bool,
+    in_list_item: bool,
+    src_lines: list[str],
 ) -> str:
     """How to write line n of a paragraph or heading that is not in a blockquote paragraph.
-    heading is the heading's markup ('##', '=' or '-'), empty for a paragraph.
+    heading is the heading's markup ('##', '=' or '-'), empty for a paragraph; joins says
+    whether tok is one of _headings_that_join.
 
     Outside a list item the line takes one '>'. In a list item a '>' at the margin
     starts a blockquote outside the item, so the quoted line starts with what stands
@@ -3294,9 +3335,10 @@ def _quoting_advice(
     later line, and no '#' of a heading. It adds a '>', except for a heading that is
     in a blockquote already. Tabs are given as the columns they stand for.
 
-    A heading then becomes a paragraph, so what is under it can join it: the
-    underline of a setext heading has to go, and the line after a '#' heading
-    needs a blank line before it.
+    A heading then becomes a paragraph, so what is around it can join it: the
+    underline of a setext heading has to go, the line after a '#' heading needs a
+    blank line before it, and so does the quoted line itself when it would join
+    text above the heading.
     """
     if not (tok.map and (in_list_item or heading)):
         return f"Write it as '> {form}'."
@@ -3314,24 +3356,36 @@ def _quoting_advice(
         advice = f"In the list item, write it as '{start}{form}'"
     else:
         advice = f"Write it as '> {form}'"
+    # Only the heading's first line: what is above a later line is the heading's text.
+    joins = joins and not n
+    before_it = "a blank line that keeps its '>' before it"
     end = tok.map[1]
     below = src_lines[end] if end < len(src_lines) else ""
     keeps = " that keeps its '>'" if below.lstrip().startswith(">") else ""
     blank = f"a blank line{keeps}"
     text = below.strip(" \t>")
     if heading.startswith("#"):
+        blanks = [before_it] if joins else []
         if text:
-            advice += f", and put {blank} after it"
+            # One blank line is named for both places when both keep their '>'.
+            blanks.append("after it" if joins and keeps else f"{blank} after it")
+        if blanks:
+            advice += f", and put {' and '.join(blanks)}"
     elif heading == "=" or (heading and (keeps or text == "--")):
         # Outside a blockquote, any other '-' underline ends the quoted paragraph (as a
         # thematic break or an empty list item), which is harmless.
+        if joins:
+            advice += f", put {before_it}"
         advice += f", and replace the '{text}' underline with {blank}"
+    elif joins:
+        advice += f", and put {before_it}"
     return advice + "."
 
 def _unquoted_edge_warnings(
     tok: Token,
     inert: set[int],
     heading: str,
+    joins: bool,
     in_list_item: bool,
     src_lines: list[str],
     file_path: str,
@@ -3351,7 +3405,7 @@ def _unquoted_edge_warnings(
                 f"'{s}' is not in a blockquote paragraph, so it gives no F6 "
                 "[cross-boundary-edge] edge. "
                 + _quoting_advice(
-                    tok, n, "[edge: <rel>] -> @target", heading, in_list_item, src_lines
+                    tok, n, "[edge: <rel>] -> @target", heading, joins, in_list_item, src_lines
                 )
             ),
             line=first + n,
@@ -3864,6 +3918,7 @@ def lint_text(
     # [cross-boundary-edge], the same set parse() uses.
     edge_inlines = edge_block_inlines(tokens)
     src_lines = source_lines(text)
+    joining_headings = _headings_that_join(tokens)
     open_items = 0
     for tok_idx, tok in enumerate(tokens):
         line = tok.map[0] + 1 if tok.map else 1
@@ -3891,6 +3946,7 @@ def lint_text(
                 meta_by_line,
                 metadata_schema,
                 types,
+                line - 1 in joining_headings,
             )
         )
         warnings.extend(_header_warnings(tok, md_env, types, qualifiers, line, file_path))
@@ -3948,15 +4004,15 @@ def _inline_citation_warnings(
     meta_by_line: dict[int, MetaSetting],
     metadata_schema: dict[str, dict[str, Any]],
     types: set[str],
+    joins: bool,
 ) -> list[LintWarning]:
     """One inline's edge-line or unquoted-edge, metadata, relation, malformed-citation
     and unspaced-arrow warnings, in that order (lint_text).
 
     in_edge_block: whether the inline is one of edge_block_inlines; heading: its
     heading's markup, empty for a paragraph; in_list_item: whether a list item holds
-    it. A valid F7
-    [metadata-line] line gets no citation warning: its value is text (S18
-    [metadata-grammar] item 3).
+    it; joins: whether it is one of _headings_that_join. A valid F7 [metadata-line]
+    line gets no citation warning: its value is text (S18 [metadata-grammar] item 3).
     """
     warnings: list[LintWarning] = []
     edge_lines: list[tuple[int, re.Match[str]]] = []
@@ -3991,10 +4047,14 @@ def _inline_citation_warnings(
         )
     else:
         warnings.extend(
-            _unquoted_edge_warnings(tok, inert, heading, in_list_item, src_lines, file_path)
+            _unquoted_edge_warnings(
+                tok, inert, heading, joins, in_list_item, src_lines, file_path
+            )
         )
         warnings.extend(
-            _unquoted_meta_warnings(tok, inert, heading, in_list_item, src_lines, file_path)
+            _unquoted_meta_warnings(
+                tok, inert, heading, joins, in_list_item, src_lines, file_path
+            )
         )
 
     # S11 [config-contract]: relations outside the configured vocabulary. F6
@@ -4131,6 +4191,7 @@ def _unquoted_meta_warnings(
     tok: Token,
     inert: set[int],
     heading: str,
+    joins: bool,
     in_list_item: bool,
     src_lines: list[str],
     file_path: str,
@@ -4146,7 +4207,7 @@ def _unquoted_meta_warnings(
         _malformed_metadata_warning(
             f"'{s}' is not in a blockquote paragraph, so it sets no metadata. "
             + _quoting_advice(
-                tok, n, "[meta: <key>] <value>", heading, in_list_item, src_lines
+                tok, n, "[meta: <key>] <value>", heading, joins, in_list_item, src_lines
             ),
             first + n,
             file_path,
