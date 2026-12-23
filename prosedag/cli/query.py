@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from prosedag import engine
+from prosedag.cli._manifest import VERSION
 from prosedag.engine import Graph
 from prosedag.ir import (
     DuplicateNodeError,
@@ -148,6 +149,12 @@ _DEFAULT_PARSER = "prosedag.parsers.markdown_parser"
 
 def _build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description="prosedag graph query engine")
+    p.add_argument(
+        "--version",
+        action="version",
+        version=f"prosedag {VERSION}",
+        help="Print the version and exit",
+    )
     p.add_argument("document", help="Path to document or workspace directory")
     p.add_argument(
         "--config",

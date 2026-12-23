@@ -1,0 +1,27 @@
+# Changelog
+
+## Unreleased
+
+## 0.1.0 - 2026-12-23
+
+The first release. proseDAG reads structured Markdown as a directed acyclic graph.
+
+- A bold label such as `**Claim (Topic):**` declares a node. Lists and sections under a declaration, citations with a relation and `> [edge: ...]` lines give the edges.
+- `check` finds cycles, isolated nodes and dangling edges in one file or a folder of files, and exits 1 when it finds one. A loop through a relation that the config classes as `flow` is allowed.
+- `ancestors`, `descendants`, `chain`, `cycles`, `edges` and `refs` query the graph.
+- `lint` warns about near misses, such as a misspelled type.
+- `export` writes Mermaid or JSON. `--schema` describes the command line as JSON.
+- It needs Python 3.10 or later and `markdown-it-py`. It also runs as a single file, `standalone/prosedag_cli.py`.
+
+### What may change
+
+Before version 1.0 of the tool, a minor version may change the command line, the JSON output and the Python API. This changelog says so when it does.
+
+The language has its own version: the specification calls itself 1.0. This changelog lists a change of the language under a heading of its own.
+
+### Known limits
+
+- A declaration after a clause label, such as `(a)`, or in a table cell declares no node, and `lint` says nothing. A citation that follows it can give its edge to the node above ([#155](https://github.com/prosedag/prosedag/issues/155)).
+- Two nodes may declare the same alias. Nothing says so until something cites the alias ([#157](https://github.com/prosedag/prosedag/issues/157)).
+- A node ID keeps only the letters `a` to `z` and the digits of a topic, in lower case. `Café Crème` becomes `caf-cr-me`. A topic with none of these gets a hash. Two topics that differ only in other characters get the same ID, and `check` rejects them.
+- No measurement yet shows how much the graph helps an agent or a reader.

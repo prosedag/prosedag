@@ -31,9 +31,10 @@ def _subcommands(parser: argparse.ArgumentParser) -> dict[str, argparse.Argument
 
 
 def _flags(parser: argparse.ArgumentParser) -> dict[str, Any]:
-    """Long option -> default, without --help."""
+    """Long option -> default, without --help. --version stores nothing, so argparse
+    gives it a marker for a default: it reads as False, a boolean flag that is off."""
     return {
-        opt: a.default
+        opt: False if isinstance(a, argparse._VersionAction) else a.default
         for a in parser._actions
         for opt in a.option_strings
         if opt.startswith("--") and opt != "--help"

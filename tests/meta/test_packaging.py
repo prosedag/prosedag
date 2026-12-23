@@ -1,6 +1,11 @@
 """
-Meta-test: every data file under prosedag/ ships in the built wheel, and the
-install lines of README.md and docs/getting_started.md pin markdown-it-py 3.
+Meta-test: every data file under prosedag/ ships in the built wheel, the install
+lines of README.md and docs/getting_started.md pin markdown-it-py 3, and every
+place that states the tool's version agrees.
+
+The version is stated by pyproject.toml, skills/prosedag/SKILL.md (version:), the
+--version output of the package and of the single file, the tag the README
+installs, and the newest released heading of CHANGELOG.md.
 
 Regression: setuptools packages only .py files unless package-data says
 otherwise. Without parsers/graph_config.json an installed prosedag silently
@@ -15,10 +20,15 @@ package directory) and checks they cover every prosedag/**/*.json.
 from __future__ import annotations
 
 import re
+import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from changelog import RELEASED_HEADING  # noqa: E402
 
 if sys.version_info >= (3, 11):
     import tomllib
@@ -30,6 +40,80 @@ _PACKAGE = "prosedag"
 # markdown-it-py>=3.0,<5 and the like: the major version of a lower bound, in
 # any order among the requirement's specifiers.
 _LOWER_BOUND = re.compile(r"markdown-it-py[\s\d.,*<=!~]*?(?:>=?|==|~=)\s*(?P<major>\d+)")
+
+
+_SINGLE_FILE = _REPO_ROOT / "standalone" / "prosedag_cli.py"
+_SKILL_VERSION = re.compile(r"\A---\n(?:(?!---\n).*\n)*?version: *(\S+)\n")
+_README_TAG = re.compile(r"github\.com/prosedag/prosedag@v(\S+)")
+_VERSION_LINE = re.compile(r"prosedag (\S+)\n")
+
+
+def _version_output(cwd: Path, *runner: str) -> str:
+    """The version that `runner --version` prints in *cwd*, a folder with no document."""
+    proc = subprocess.run(  # fixed argv: sys.executable + repo package or script
+        [sys.executable, *runner, "--version"], capture_output=True, text=True, cwd=cwd
+    )
+    assert (proc.returncode, proc.stderr) == (0, ""), proc.stderr
+    line = _VERSION_LINE.fullmatch(proc.stdout)
+    assert line, proc.stdout
+    return line[1]
+
+
+def _package_output(cwd: Path) -> str:
+    # -c puts the repo first on sys.path, so the checkout is read from any cwd.
+    code = f"import sys; sys.path.insert(0, {str(_REPO_ROOT)!r}); from prosedag.cli.query import main; main()"
+    return _version_output(cwd, "-c", code)
+
+
+def _stated_versions(pyproject: str, skill: str, readme: str, changelog: str) -> dict[str, str]:
+    """The version each file states, '' where none is found."""
+    skill_version = _SKILL_VERSION.match(skill)
+    tag = _README_TAG.search(readme)
+    released = RELEASED_HEADING.search(changelog)  # newest first
+    return {
+        "pyproject.toml": tomllib.loads(pyproject)["project"]["version"],
+        "SKILL.md": skill_version[1] if skill_version else "",
+        "README.md": tag[1] if tag else "",
+        "CHANGELOG.md": released[1] if released else "",
+    }
+
+
+def _file_texts() -> list[str]:
+    paths = ("pyproject.toml", "skills/prosedag/SKILL.md", "README.md", "CHANGELOG.md")
+    return [(_REPO_ROOT / p).read_text(encoding="utf-8") for p in paths]
+
+
+def test_every_stated_version_agrees(tmp_path: Path) -> None:
+    versions = _stated_versions(*_file_texts())
+    versions["package --version"] = _package_output(tmp_path)
+    versions["single file --version"] = _version_output(tmp_path, str(_SINGLE_FILE))
+    assert len(set(versions.values())) == 1, versions
+
+
+@pytest.mark.parametrize(
+    ("index", "place", "old", "new"),
+    [
+        (0, "pyproject.toml", 'version = "{}"', 'version = "9.9.9"'),
+        (1, "SKILL.md", "version: {}", "version: 9.9.9"),
+        (2, "README.md", "prosedag@v{}", "prosedag@v9.9.9"),
+        (3, "CHANGELOG.md", "## {} - ", "## 9.9.9 - "),
+    ],
+)
+def test_canary_a_changed_version_in_a_file_is_seen(index: int, place: str, old: str, new: str) -> None:
+    texts = _file_texts()
+    versions = _stated_versions(*texts)
+    texts[index] = texts[index].replace(old.format(versions[place]), new, 1)
+    assert _stated_versions(*texts) == {**versions, place: "9.9.9"}
+
+
+def test_canary_a_changed_version_in_the_single_file_is_seen(tmp_path: Path) -> None:
+    version = _version_output(tmp_path, str(_SINGLE_FILE))
+    source = _SINGLE_FILE.read_text(encoding="utf-8")
+    line = f'\nVERSION = "{version}"\n'
+    assert source.count(line) == 1  # the number is written once
+    changed = tmp_path / "prosedag_cli.py"
+    changed.write_text(source.replace(line, '\nVERSION = "9.9.9"\n'), encoding="utf-8")
+    assert _version_output(tmp_path, str(changed)) == "9.9.9"
 
 
 def _package_data() -> dict[str, list[str]]:

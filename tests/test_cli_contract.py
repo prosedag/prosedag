@@ -31,7 +31,7 @@ from _cli_helpers import (
     _run_package_inproc,
 )
 
-from prosedag.cli._manifest import COMMANDS
+from prosedag.cli._manifest import COMMANDS, VERSION
 from prosedag.cli.query import main
 from prosedag.engine import build
 from prosedag.ir import (
@@ -99,6 +99,21 @@ def test_schema_with_an_unknown_command_name_is_a_usage_error(
     assert result.stderr == (
         f"prosedag: error: --schema takes a command name, not '{shown}' (one of: {names})\n"
     )
+
+
+@pytest.mark.parametrize("runner", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
+def test_version_needs_no_document(
+    runner: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
+) -> None:
+    """--version prints one line and exits 0 with no document, and before a missing one;
+    --schema wins over it, and after the command it is a usage error like any global flag."""
+    for args in (("--version",), ("--version", "nosuch.md", "check")):
+        result = runner(*args, cwd=tmp_path)
+        assert (result.returncode, result.stdout, result.stderr) == (0, f"prosedag {VERSION}\n", ""), args
+    result = runner("--schema", "--version", cwd=tmp_path)
+    assert (result.returncode, result.stderr) == (0, "")
+    assert "--version" in json.loads(result.stdout)["global_flags"]
+    assert runner("nosuch.md", "check", "--version", cwd=tmp_path).returncode == 2
 
 
 @pytest.mark.parametrize("runner", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])

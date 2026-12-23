@@ -48,6 +48,7 @@ Never edit these files by hand. Change the source, then run the command.
 
 - Make one fix in each pull request. Write `Fixes #N` with the issue number.
 - Say what changes for users.
+- A change that users can notice adds a line under *Unreleased* in `CHANGELOG.md`.
 - Show that the test fails without the fix.
 
 ## Where to look

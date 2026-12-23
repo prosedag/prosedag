@@ -21,10 +21,13 @@ An arrow always means an edge. A reference that adds no edge, only a record in t
 ## Install
 
 ```bash
-# Option A: Package install (CLI command `prosedag`)
+# Option A: The tagged release, to use the tool (CLI command `prosedag`)
+pip install git+https://github.com/prosedag/prosedag@v0.1.0
+
+# Option B: Editable install from a checkout, to change the code
 pip install -e .
 
-# Option B: Single-file runner (no package install required)
+# Option C: Single-file runner from a checkout (no package install required)
 pip install "markdown-it-py>=3.0"
 python standalone/prosedag_cli.py samples/argument.md check
 ```
@@ -34,6 +37,8 @@ Python 3.10+.
 > **Contributors:** see [CONTRIBUTING.md](CONTRIBUTING.md), and run `python scripts/build_amalgam.py` after modifying package source to regenerate `standalone/prosedag_cli.py`.
 
 ## Quickstart
+
+The examples use files of this repo, so run them in a checkout.
 
 ```bash
 prosedag samples/argument.md check
@@ -55,12 +60,13 @@ prosedag samples/argument.md chain          # longest reasoning path
 prosedag samples/argument.md edges          # all typed directed edges
 prosedag samples/argument.md check --json   # machine-readable output
 prosedag --schema                       # full CLI contract as JSON
+prosedag --version                      # the version of the tool
 ```
 
 ## CLI reference
 
 ```
-prosedag [--schema]
+prosedag [--schema] [--version]
 prosedag <document|directory> [--config PATH] [--parser MODULE] <command>
 ```
 
@@ -111,3 +117,4 @@ Any module exporting `parse(doc_path, config=None) -> GraphIR` is a valid parser
 - **[Testing](docs/testing.md)** — running and listing the tests, fixture frontmatter and notes
 - **[Code audit criteria](docs/code_audit_criteria.md)** — adversarial review protocol (R1–R13, P1–P8) and enforcement status
 - **[Roadmap](docs/roadmap.md)** — planned work, extensions, and non-goals
+- **[Changelog](CHANGELOG.md)** — what each version contains, what may change and the known limits

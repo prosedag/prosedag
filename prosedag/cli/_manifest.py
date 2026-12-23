@@ -10,6 +10,10 @@ Command names, flags and defaults must match cli.query._build_parser()
 
 from typing import Any
 
+# The version of the tool, which --version prints. pyproject.toml, the skill, the
+# README install line and CHANGELOG.md state it too (tests/meta/test_packaging.py).
+VERSION = "0.1.0"
+
 _FINDING = (
     "Each finding: {code, category, message, ...detail}. category names the "
     "key that also lists it. A dangling_edges finding has 'file' and 'line', where "
@@ -517,11 +521,19 @@ GLOBAL_FLAGS: dict[str, dict[str, Any]] = {
             "Optionally pass a command name to get one entry: prosedag --schema check."
         ),
     },
+    "--version": {
+        "type": "boolean",
+        "default": False,
+        "description": (
+            "Print 'prosedag <version>' and exit 0; no document or command is needed. "
+            "It stands before the command."
+        ),
+    },
 }
 
 NOTES = [
     "Bootstrap: 'prosedag --schema' prints this manifest. 'prosedag --schema <command>' prints one entry.",
-    "Usage: 'prosedag <document> [--config PATH] [--parser MODULE] <command> [command arguments]'. <document>, a Markdown file or a directory of them, is required except with --schema or --help.",
+    "Usage: 'prosedag <document> [--config PATH] [--parser MODULE] <command> [command arguments]'. <document>, a Markdown file or a directory of them, is required except with --schema, --version or --help.",
     "Node IDs use the format @type:slug (e.g. @argument:source-orthogonality). Aliases [@ALIAS] and file.md#@id targets resolve to that ID through one workspace-wide resolver.",
     "The 'nodes' field in check --json counts declared nodes only; edge endpoints that resolve to no declared node are not counted.",
     "Exit codes: 0 = success; 1 = a check / cycles failure, lint --strict-lint warnings, or an error (missing input path, a path or directory that cannot be read, a found path that is not a regular file, a file that is not UTF-8 text, a document with content nested 100 or more levels deep, missing or invalid --config, parser import failure, a --parser result that is not a GraphIR, lint with a --parser other than the default, check --strict-qualifiers or --strict-metadata with a --parser other than the default, unknown or unloadable export format, a third-party formatter that raises, a mermaid label or relation that cannot be written, node not found); 2 = usage error (argparse: no command, unknown argument, missing node ID; or --schema followed by a word when no command name is given); 120 = stdout was closed before all output was written (for example by 'head'); the command's own exit code is lost.",

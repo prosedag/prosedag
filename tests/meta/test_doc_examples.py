@@ -1,6 +1,7 @@
 """
 Meta-test: every Markdown example in the root docs (README, AGENTS.md,
-CONTRIBUTING.md), docs/, the spec and skills actually parses.
+CONTRIBUTING.md, and CHANGELOG.md above its newest released heading:
+changelog.py), docs/, the spec and skills actually parses.
 
 P2 [verdict-integrity] / P4 [compiler-linter-parity]: an example that the parser
 silently ignores teaches syntax that produces an empty graph which still passes
@@ -32,11 +33,13 @@ from prosedag.parsers.markdown_parser import load_config, parse
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 # docs/*.md includes the canonical spec (docs/specification.md).
 _DOC_FILES = sorted(
-    [*(_REPO_ROOT / n for n in ("README.md", "AGENTS.md", "CONTRIBUTING.md")), *(_REPO_ROOT / "docs").glob("*.md"), *(_REPO_ROOT / "skills").glob("**/*.md")]
+    [*(_REPO_ROOT / n for n in ("README.md", "AGENTS.md", "CONTRIBUTING.md", "CHANGELOG.md")), *(_REPO_ROOT / "docs").glob("*.md"), *(_REPO_ROOT / "skills").glob("**/*.md")]
 )
 
 sys.path.insert(0, str(_REPO_ROOT / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from changelog import current_text  # noqa: E402
 from conformance_reader import SpecFormatError, group_fence_lines  # noqa: E402
 
 # A fence may be indented (inside a list item, as in docs/syntax_reference.md); its
@@ -124,7 +127,7 @@ def _all_examples() -> list[Example]:
     out: list[Example] = []
     for fpath in _DOC_FILES:
         rel = str(fpath.relative_to(_REPO_ROOT))
-        out.extend(_extract_examples(fpath.read_text(encoding="utf-8"), rel, skip_groups=True))
+        out.extend(_extract_examples(current_text(fpath), rel, skip_groups=True))
     return out
 
 
@@ -171,7 +174,7 @@ def test_discovery_is_non_empty() -> None:
     examples = _all_examples()
     assert len(examples) >= 10, f"Expected >= 10 doc examples, found {len(examples)}"
     assert _REPO_ROOT / "skills" / "prosedag" / "SKILL.md" in _DOC_FILES
-    for name in ("AGENTS.md", "CONTRIBUTING.md"):
+    for name in ("AGENTS.md", "CONTRIBUTING.md", "CHANGELOG.md"):
         assert _REPO_ROOT / name in _DOC_FILES, f"{name} is not scanned"
 
 
@@ -239,6 +242,17 @@ def test_no_lint_warnings_check_ignores_hints_and_counts_warnings(tmp_path: Path
     as_example = [Example("x.md", n, 1, body, "default") for n, body in enumerate((hinted, warned), 1)]
     assert _check(as_example[0], tmp_path) is None
     assert _check(as_example[1], tmp_path) is not None
+
+
+def test_canary_changelog_examples_are_read_above_its_releases_only(tmp_path: Path) -> None:
+    dead = "```markdown\nNo node here.\n```\n"
+    released = "## 0.1.0 - 2026-12-23\n"
+    doc = tmp_path / "CHANGELOG.md"
+    doc.write_text(f"## Unreleased\n\n{dead}\n{released}", encoding="utf-8")
+    (example,) = _extract_examples(current_text(doc), "CHANGELOG.md")
+    assert _check(example, tmp_path) is not None
+    doc.write_text(f"## Unreleased\n\n{released}\n{dead}", encoding="utf-8")
+    assert _extract_examples(current_text(doc), "CHANGELOG.md") == []
 
 
 def test_doc_examples_skip_conformance_groups() -> None:

@@ -77,8 +77,8 @@ not read are examples, not an exhaustive list.
   compared both ways, order and repeats aside. A run: value that is a block,
   quoted or continued on the next line is reported, as are a run key that is
   quoted or in braces and a workflow with no run: line.
-- Each link of README.md, AGENTS.md and CONTRIBUTING.md to a path in the repo
-  names a file or folder that exists; the anchor after a '#' is not checked.
+- Each link of README.md, AGENTS.md, CONTRIBUTING.md and CHANGELOG.md to a path
+  in the repo names a file or folder that exists; the anchor after a '#' is not checked.
 - Before its decision history, the spec has one definition of each nonterminal
   over all its ebnf blocks, and each rule quoted in a code span of its prose
   equals that definition, the (* comments *) dropped and whitespace aside,
@@ -98,9 +98,10 @@ not read are examples, not an exhaustive list.
   Qualifier on the qualifier text instead, as the empty separator makes one
   word there. S4's and S5's wording says spaces or tabs.
 
-The path and CLI guards scan README.md, AGENTS.md, CONTRIBUTING.md, every .md
-file under skills/ and every docs/*.md except docs/roadmap.md, whose commands and
-API are planned, not built. A
+The path and CLI guards scan README.md, AGENTS.md, CONTRIBUTING.md, CHANGELOG.md
+(above its newest released heading only: changelog.py), every .md file under
+skills/ and every docs/*.md except docs/roadmap.md, whose commands and API are
+planned, not built. A
 fenced block is read where a fence line starts, after at most three spaces, with
 three or more backticks or tildes: a backtick fence's info string holds no
 backtick, so a line that starts with a triple-backtick span is prose, and a fence
@@ -123,10 +124,15 @@ import re
 import shlex
 import sys
 from collections import Counter
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, NoReturn
 
 import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from changelog import CHANGELOG, current_text  # noqa: E402
 
 from prosedag.cli._manifest import COMMANDS, GLOBAL_FLAGS
 from prosedag.linter import lint_text
@@ -147,13 +153,14 @@ _SPEC_TEXT = _SPEC.read_text(encoding="utf-8")
 _README = _REPO_ROOT / "README.md"
 _AGENTS = _REPO_ROOT / "AGENTS.md"
 _CONTRIBUTING = _REPO_ROOT / "CONTRIBUTING.md"
+_CHANGELOG = _REPO_ROOT / CHANGELOG
 _CI = _REPO_ROOT / ".github" / "workflows" / "ci.yml"
 _ARCHITECTURE = _REPO_ROOT / "docs" / "architecture.md"
 _EXTENSION_GUIDE = _REPO_ROOT / "docs" / "extension_guide.md"
 _SKILL_DOCS = sorted((_REPO_ROOT / "skills").glob("**/*.md"))
 _SKILL = _REPO_ROOT / "skills" / "prosedag"
 _SKILL_CHEATSHEET = _SKILL / "references" / "syntax_cheatsheet.md"
-_SCANNED_DOCS = [_README, _AGENTS, _CONTRIBUTING, *_SKILL_DOCS] + [
+_SCANNED_DOCS = [_README, _AGENTS, _CONTRIBUTING, _CHANGELOG, *_SKILL_DOCS] + [
     p for p in sorted((_REPO_ROOT / "docs").glob("*.md")) if p.name != "roadmap.md"
 ]
 
@@ -435,7 +442,10 @@ class _ManifestParser(argparse.ArgumentParser):
 
 def _add_flags(parser: argparse.ArgumentParser, flags: dict[str, Any]) -> None:
     for flag, spec in flags.items():
-        parser.add_argument(flag, action="store_true" if spec["type"] == "boolean" else "store")
+        if flag == "--version":  # ends the parse, as --help does: no document needed
+            parser.add_argument(flag, action="version", version="")
+        else:
+            parser.add_argument(flag, action="store_true" if spec["type"] == "boolean" else "store")
 
 
 def _manifest_parser(commands: list[dict[str, Any]], global_flags: dict[str, Any]) -> argparse.ArgumentParser:
@@ -474,7 +484,7 @@ def _cli_problems(
     except ValueError as e:
         problems.append(f"{e}: {args}")
     except SystemExit:
-        pass  # --help
+        pass  # --help, --version
     return problems
 
 
@@ -970,24 +980,24 @@ def test_skill_docs_are_scanned() -> None:
 
 
 def test_root_docs_are_scanned() -> None:
-    assert {_README, _AGENTS, _CONTRIBUTING} <= set(_SCANNED_DOCS)
+    assert {_README, _AGENTS, _CONTRIBUTING, _CHANGELOG} <= set(_SCANNED_DOCS)
 
 
 def test_docs_name_paths() -> None:
-    spans = [s for d in _SCANNED_DOCS for s in _CODE_SPAN.findall(d.read_text(encoding="utf-8"))]
+    spans = [s for d in _SCANNED_DOCS for s in _CODE_SPAN.findall(current_text(d))]
     assert any(_REPO_PATH.search(s) for s in spans), "no backticked repo path found in the docs"
     assert any(_CALL.match(s) for s in spans), "no backticked call found in the docs"
 
 
 def test_backticked_paths_exist() -> None:
     missing = {
-        d.name: m for d in _SCANNED_DOCS if (m := _missing_paths(d.read_text(encoding="utf-8"), _REPO_ROOT))
+        d.name: m for d in _SCANNED_DOCS if (m := _missing_paths(current_text(d), _REPO_ROOT))
     }
     assert not missing, f"backticked paths that do not exist: {missing}"
 
 
 def test_skill_references_exist() -> None:
-    docs = {d.name: d.read_text(encoding="utf-8") for d in sorted(_SKILL.glob("**/*.md"))}
+    docs = {d.name: current_text(d) for d in sorted(_SKILL.glob("**/*.md"))}
     assert any(_references_paths(doc) for doc in docs.values()), "no backticked references/ path in the skill"
     missing = {name: m for name, doc in docs.items() if (m := _missing_references(doc, _SKILL))}
     assert not missing, f"references/ paths that do not exist in skills/prosedag/: {missing}"
@@ -996,18 +1006,18 @@ def test_skill_references_exist() -> None:
 def test_backticked_calls_are_defined() -> None:
     defined = _defined_names(_REPO_ROOT)
     unknown = {
-        d.name: u for d in _SCANNED_DOCS if (u := _unknown_calls(d.read_text(encoding="utf-8"), defined))
+        d.name: u for d in _SCANNED_DOCS if (u := _unknown_calls(current_text(d), defined))
     }
     assert not unknown, f"backticked calls not defined in prosedag/ or scripts/, or not in their qualifier: {unknown}"
 
 
 def test_docs_have_cli_lines() -> None:
-    assert sum(len(_cli_lines(d.read_text(encoding="utf-8"))) for d in _SCANNED_DOCS) >= 10
+    assert sum(len(_cli_lines(current_text(d))) for d in _SCANNED_DOCS) >= 10
 
 
 def test_bash_cli_lines_match_manifest() -> None:
     problems = {
-        d.name: p for d in _SCANNED_DOCS if (p := _doc_cli_problems(d.read_text(encoding="utf-8"), _REPO_ROOT))
+        d.name: p for d in _SCANNED_DOCS if (p := _doc_cli_problems(current_text(d), _REPO_ROOT))
     }
     assert not problems, f"shell lines that do not match the --schema manifest: {problems}"
 
@@ -1085,6 +1095,11 @@ def test_root_doc_links_exist() -> None:
         text = doc.read_text(encoding="utf-8")
         assert _REPO_LINK.search(text), f"{doc.name}: no link found"
         assert _dead_links(text) == [], doc.name
+
+
+def test_changelog_links_exist() -> None:
+    # No link is required: "Unreleased" may be empty.
+    assert _dead_links(current_text(_CHANGELOG)) == []
 
 
 def test_agents_check_commands_are_the_ci_commands() -> None:
@@ -1578,6 +1593,28 @@ def test_canary_dead_link_fires() -> None:
 
 def test_canary_workflow_without_run_lines_fires() -> None:
     assert _ci_commands("    steps:\n      - uses: x\n")[1] == ["no run: line in the workflow"]
+
+
+@pytest.mark.parametrize(
+    ("line", "guard"),
+    [
+        pytest.param("`prosedag/nosuch.py`", lambda d: _missing_paths(d, _REPO_ROOT), id="path"),
+        pytest.param("`nosuch_call()`", lambda d: _unknown_calls(d, _defined_names(_REPO_ROOT)), id="call"),
+        pytest.param("```bash\nprosedag a.md nosuch\n```", lambda d: _doc_cli_problems(d, _REPO_ROOT), id="command"),
+        pytest.param("[a](nosuch.md)", _dead_links, id="link"),
+    ],
+)
+def test_canary_changelog_is_read_above_its_releases_only(
+    line: str, guard: Callable[[str], list[str]], tmp_path: Path
+) -> None:
+    """What does not exist is reported under "Unreleased" and not in a released entry."""
+    doc = tmp_path / CHANGELOG
+    released = "## 0.1.0 - 2026-12-23\n"
+    doc.write_text(f"# Changelog\n\n## Unreleased\n\n{line}\n\n{released}", encoding="utf-8")
+    assert guard(current_text(doc))
+    doc.write_text(f"# Changelog\n\n## Unreleased\n\n{released}\n{line}\n", encoding="utf-8")
+    assert guard(current_text(doc)) == []
+    assert guard(doc.read_text(encoding="utf-8"))  # the old entry does hold the line
 
 
 def test_canary_unindexed_doc_fires() -> None:
