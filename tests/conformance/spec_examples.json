@@ -507,7 +507,7 @@
         "example.md": "**Decision (c (d)):** Nested.\n"
       },
       "id": "header-grammar-1",
-      "line": 368,
+      "line": 370,
       "rule": "S4 header-grammar",
       "source": "docs/specification.md"
     },
@@ -538,7 +538,7 @@
         "example.md": "**Claim (A):** Valid.\n\n**Decisoin (B):** Typo of Decision.\n"
       },
       "id": "compiler-linter-split-1",
-      "line": 411,
+      "line": 413,
       "rule": "S5 compiler-linter-split",
       "source": "docs/specification.md"
     },
@@ -587,7 +587,7 @@
         "example.md": "**Claim (A):** a.\n\n**Claim (B):** b [→   @claim:a ( supports ) ].\n"
       },
       "id": "citation-grammar-1",
-      "line": 501,
+      "line": 503,
       "rule": "S6 citation-grammar",
       "source": "docs/specification.md"
     },
@@ -629,7 +629,7 @@
         "example.md": "**Claim (A):** a.\n\n**Claim (B):** b.\n\n> [edge:supports]->@claim:a\n"
       },
       "id": "edge-block-grammar-1",
-      "line": 546,
+      "line": 548,
       "rule": "S7 edge-block-grammar",
       "source": "docs/specification.md"
     },
@@ -675,7 +675,7 @@
         "example.md": "**Claim (A):** a.\n\n**Decision (D):** d.\n\n> [meta: status] proposed\n> [edge: supports] -> @claim:a\n> [meta: status] accepted\n"
       },
       "id": "metadata-grammar-1",
-      "line": 595,
+      "line": 597,
       "rule": "S18 metadata-grammar",
       "source": "docs/specification.md"
     },
@@ -717,7 +717,7 @@
         "example.md": "**Claim (A):** a.\n\nSome explanation.\n\n- **Evidence (E):** e.\n"
       },
       "id": "scope-stack-1",
-      "line": 644,
+      "line": 646,
       "rule": "S8 scope-stack",
       "source": "docs/specification.md"
     },
@@ -756,7 +756,7 @@
         "example.md": "**Claim (A):** a.\n\n---\n\n- **Risk (R):** r.\n"
       },
       "id": "scope-stack-2",
-      "line": 666,
+      "line": 668,
       "rule": "S8 scope-stack",
       "source": "docs/specification.md"
     },
@@ -800,7 +800,7 @@
         "example.md": "**Claim (A):** a.\n---\n\n- **Risk (R):** r.\n"
       },
       "id": "scope-stack-3",
-      "line": 686,
+      "line": 688,
       "rule": "S8 scope-stack",
       "source": "docs/specification.md"
     },
@@ -851,7 +851,7 @@
         "example.md": "**Decision (Engine) [@DEC-01]:** Use LMDB.\n\n- **Risk (Map):** Growth [-> @DEC-01 (threatens)].\n"
       },
       "id": "supersession-1",
-      "line": 945,
+      "line": 947,
       "rule": "S9 supersession",
       "source": "docs/specification.md"
     },
@@ -916,7 +916,7 @@
         "example.md": "**Decision (D) [@DEC-01]:** d.\n\n- **Risk (R1):** a [-> @DEC-01 (threatens)].\n- **Risk (R2):** b.\n"
       },
       "id": "hierarchy-dag-separation-1",
-      "line": 982,
+      "line": 984,
       "rule": "S10 hierarchy-dag-separation",
       "source": "docs/specification.md"
     },
@@ -947,7 +947,7 @@
         "example.md": "**Decision (D):** d.\n    - **Risk (R):** r.\n"
       },
       "id": "indentation-guards-1",
-      "line": 1035,
+      "line": 1037,
       "rule": "S20 indentation-guards",
       "source": "docs/specification.md"
     },
@@ -1005,7 +1005,7 @@
         "example.md": "**Goal (G):** g.\n\n1. **Decision (D):** d.\n  - **Risk (R):** r.\n"
       },
       "id": "indentation-guards-2",
-      "line": 1052,
+      "line": 1054,
       "rule": "S20 indentation-guards",
       "source": "docs/specification.md"
     },
@@ -1036,7 +1036,7 @@
         "example.md": "**Decision (D):** d.\n\n    - **Risk (R):** r.\n"
       },
       "id": "indentation-guards-3",
-      "line": 1076,
+      "line": 1078,
       "rule": "S20 indentation-guards",
       "source": "docs/specification.md"
     },
@@ -1069,7 +1069,7 @@
         "example.md": "**Hypothesis (Cache Helps):** Caching reduces load.\n\n**Claim (Ignored):** Not a configured type.\n"
       },
       "id": "config-contract-1",
-      "line": 1160,
+      "line": 1162,
       "rule": "S11 config-contract",
       "source": "docs/specification.md"
     },
@@ -1100,7 +1100,7 @@
         "example.md": "**Sub-question [Zzz] (Hit Rate):** What is it?\n"
       },
       "id": "qualifier-policy-1",
-      "line": 1191,
+      "line": 1193,
       "rule": "S12 qualifier-policy",
       "source": "docs/specification.md"
     },
@@ -1142,7 +1142,7 @@
         "example.md": "## **Goal (G):** g.\n\n**Decision (D):** d.\n"
       },
       "id": "containment-precedence-1",
-      "line": 1216,
+      "line": 1218,
       "rule": "S13 containment-precedence",
       "source": "docs/specification.md"
     },
@@ -1181,7 +1181,7 @@
         "example.md": "**Claim (Latency & Throughput Targets):** a.\n\n[[Claim (Other)]]: b.\n"
       },
       "id": "immutable-syntax-1",
-      "line": 1248,
+      "line": 1250,
       "rule": "S14 immutable-syntax",
       "source": "docs/specification.md"
     },
@@ -1256,7 +1256,7 @@
         "example.md": "**Decision (D):** d.\n\n> [meta: status] accepted\n> [meta: owner] storage-team\n\n**Decision (E):** e.\n\n> [meta: status] maybe\n> [meta: priority] high\n\n**Claim (C):** c.\n\n> [meta: team] core\n"
       },
       "id": "metadata-policy-1",
-      "line": 1289,
+      "line": 1291,
       "rule": "S19 metadata-policy",
       "source": "docs/specification.md"
     },
@@ -1287,7 +1287,7 @@
         "example.md": "Some prose.\n\n**Sub-question [Formal] (Log Model) [@OQ-1]:** Body.\n"
       },
       "id": "data-model-1",
-      "line": 1412,
+      "line": 1414,
       "rule": "S15 data-model",
       "source": "docs/specification.md"
     },
@@ -1332,7 +1332,7 @@
         "specs/governance.md": "**Requirement (Audit Trail) [@AUD-01]:** Append-only log.\n"
       },
       "id": "path-provenance-1",
-      "line": 1435,
+      "line": 1437,
       "rule": "S16 path-provenance",
       "source": "docs/specification.md"
     },
@@ -1396,7 +1396,7 @@
         "example.md": "**Decision (Draft):** d [-> @decision:review (next_state)].\n\n**Decision (Review):** r [-> @decision:draft (next_state)].\n"
       },
       "id": "causal-acyclicity-1",
-      "line": 1468,
+      "line": 1470,
       "rule": "S17 causal-acyclicity",
       "source": "docs/specification.md"
     },
@@ -1448,7 +1448,7 @@
         "example.md": "**Claim (A):** a [-> @claim:ghost (supports)].\n\n**Claim (B):** b.\n"
       },
       "id": "diagnostic-reporting-1",
-      "line": 1533,
+      "line": 1535,
       "rule": "S21 diagnostic-reporting",
       "source": "docs/specification.md"
     },
@@ -1494,7 +1494,7 @@
         "example.md": "**Claim (A):** a [-> @claim:ghost (supports)], again [-> @claim:ghost (supports)].\n"
       },
       "id": "finding-units-1",
-      "line": 1567,
+      "line": 1569,
       "rule": "S22 finding-units",
       "source": "docs/specification.md"
     },
@@ -1511,7 +1511,7 @@
         "example.md": "Note that **Claim (A):** is only bold prose here.\n"
       },
       "id": "false-positive-parse-1",
-      "line": 1592,
+      "line": 1594,
       "rule": "FR1 false-positive-parse",
       "source": "docs/specification.md"
     },
@@ -1524,7 +1524,7 @@
         "example.md": "**Claim (Latency SLA):** One.\n\n**Claim (latency-sla!):** Two.\n"
       },
       "id": "id-collision-1",
-      "line": 1606,
+      "line": 1608,
       "rule": "FR2 id-collision",
       "source": "docs/specification.md"
     },
@@ -1566,7 +1566,7 @@
         "b.md": "**Decision (D):** Pick [-> missing.md#@claim:a (supports)].\n"
       },
       "id": "cross-file-resolution-1",
-      "line": 1622,
+      "line": 1624,
       "rule": "FR3 cross-file-resolution",
       "source": "docs/specification.md"
     },
@@ -1618,7 +1618,7 @@
         "example.md": "**Claim (Latency SLO):** Peak p99 is low.\n\n**Decision (Store):** Pick LMDB [-> @claim:latency-sla (supports)].\n"
       },
       "id": "invisible-breakage-1",
-      "line": 1643,
+      "line": 1645,
       "rule": "FR4 invisible-breakage",
       "source": "docs/specification.md"
     },
@@ -1647,7 +1647,7 @@
         "example.md": "**Claim (A):** a.\n\n> See [edge] -> @claim:a for details.\n"
       },
       "id": "markdown-pattern-collision-1",
-      "line": 1669,
+      "line": 1671,
       "rule": "FR5 markdown-pattern-collision",
       "source": "docs/specification.md"
     },
@@ -1676,7 +1676,7 @@
         "example.md": "**Claim (A):** a.\n\n```\n**Claim (B):** b [-> @claim:a (supports)].\n```\n"
       },
       "id": "code-fence-isolation-1",
-      "line": 1688,
+      "line": 1690,
       "rule": "FR6 code-fence-isolation",
       "source": "docs/specification.md"
     },
@@ -1714,7 +1714,7 @@
         "example.md": "See [-> @claim:a].\n\n**Claim (A):** a.\n"
       },
       "id": "root-level-citation-1",
-      "line": 1761,
+      "line": 1763,
       "rule": "EC1 root-level-citation",
       "source": "docs/specification.md"
     },
@@ -1777,7 +1777,7 @@
         "example.md": "**Goal (G):** g.\n\n- **Decision (D):** d [-> @goal:g (satisfies)].\n  - **Risk (R):** r.\n"
       },
       "id": "nested-typed-citation-1",
-      "line": 1790,
+      "line": 1792,
       "rule": "EC2 nested-typed-citation",
       "source": "docs/specification.md"
     },
@@ -1846,7 +1846,7 @@
         "example.md": "**Claim (A):** a.\n\n**Claim (B):** b.\n\n**Decision (D):** d [-> @claim:a, @claim:b (supports)].\n"
       },
       "id": "multi-target-citation-1",
-      "line": 1820,
+      "line": 1822,
       "rule": "EC3 multi-target-citation",
       "source": "docs/specification.md"
     },
@@ -1895,7 +1895,7 @@
         "example.md": "**Claim (auth performance):** It is fast.\n\n**Decision (auth performance):** Keep it [-> @claim:auth-performance (supports)].\n"
       },
       "id": "same-slug-different-type-1",
-      "line": 1852,
+      "line": 1854,
       "rule": "EC4 same-slug-different-type",
       "source": "docs/specification.md"
     },
@@ -1946,7 +1946,7 @@
         "example.md": "**Sub-question [Empirical] (Failover) [@OQ-EC.4]:** q.\n\n**Decision (D):** d [-> @OQ-EC.4 (resolves)].\n"
       },
       "id": "alias-citation-1",
-      "line": 1881,
+      "line": 1883,
       "rule": "EC5 alias-citation",
       "source": "docs/specification.md"
     },
@@ -1996,7 +1996,7 @@
         "b.md": "**Decision (D):** d [-> a.md#@claim:q (supports)].\n"
       },
       "id": "file-qualified-citation-1",
-      "line": 1915,
+      "line": 1917,
       "rule": "EC6 file-qualified-citation",
       "source": "docs/specification.md"
     },
@@ -2025,7 +2025,7 @@
         "example.md": "**Claim (A):** a.\n\n> [!Note]\n> Remember to read this.\n"
       },
       "id": "alert-in-blockquote-1",
-      "line": 1940,
+      "line": 1942,
       "rule": "EC7 alert-in-blockquote",
       "source": "docs/specification.md"
     },
@@ -2165,7 +2165,7 @@
         "example.md": "# Storage Engine Evaluation\n\nWe are evaluating local embedded storage engines for the high-throughput ingest pipeline.\n\n**Decision (Storage Engine Choice) [@DEC-01]:** We select LMDB as the primary storage engine for local partition caching.\nThe ingest subsystem must handle sustained write traffic while supporting non-blocking concurrent reads.\n\n* **Risk (Virtual Memory Exhaustion):** LMDB requires a large virtual address allocation upfront, which may exhaust 32-bit address spaces or trigger strict OS memory overcommit alarms.\n  The host environment must run a 64-bit kernel with overcommit enabled.\n  [-> @DEC-01 (threatens)]\n\n* **Evidence (Sustained Ingest Benchmarks):** Benchmark runs over 48 hours demonstrated flat tail latency curves and zero page-fault cascades under 120,000 writes/sec.\n  Raw telemetry data can be inspected in [-> @benchmark-telemetry].\n  [-> @DEC-01 (supports)]\n\n* **Constraint (Zero Copy Requirement):** Storage engine reads must not copy buffer memory across the runtime FFI boundary.\n  LMDB directly maps disk pages to read-only pointers, fulfilling our data transfer budget.\n  [-> @DEC-01 (satisfies)]\n\n* **Risk (Disk Space Preallocation):** LMDB map size growth requires disk volume pre-allocation, which may fail on storage-constrained edge nodes.\n\n**Claim (Read Latency SLA):** Read latency under peak ingest will remain below 1.5 milliseconds at p99.\nThis claim builds upon our zero-copy guarantees and ingest benchmarks.\n[-> @constraint:zero-copy-requirement, @evidence:sustained-ingest-benchmarks (depends_on)]\n"
       },
       "id": "single-document-example-1",
-      "line": 1963,
+      "line": 1965,
       "rule": "X1 single-document-example",
       "source": "docs/specification.md"
     },
@@ -2257,7 +2257,7 @@
         "specs/governance.md": "# Architectural Governance\n\n**Requirement (Audit Trail Immutability) [@AUD-01]:** All state transitions must be committed to an append-only verifiable log prior to publishing acknowledgment packets.\n\n**Sub-question [Formal] (Log Consistency Model) [@OQ-GOV.1]:** Can we guarantee linearizable read-after-write semantics across distributed replicas during partition recovery?\nFormal mathematical proof verification is required before finalizing consensus topology.\n"
       },
       "id": "workspace-example-1",
-      "line": 2128,
+      "line": 2130,
       "rule": "X2 workspace-example",
       "source": "docs/specification.md"
     },
@@ -18322,6 +18322,221 @@
       },
       "id": "header-grammar-55",
       "line": 867,
+      "rule": "S4 header-grammar",
+      "source": "docs/conformance/header-grammar.md"
+    },
+    {
+      "config": null,
+      "expected": {
+        "check": [
+          "E_ORPHAN_NODE",
+          "E_ORPHAN_NODE"
+        ],
+        "edges": [],
+        "lint": [],
+        "nodes": {
+          "@claim:a-b": {
+            "aliases": [],
+            "line": 1,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "A b",
+            "type": "Claim"
+          },
+          "@claim:c-d": {
+            "aliases": [],
+            "line": 3,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "C d",
+            "type": "Claim"
+          }
+        },
+        "refs": {}
+      },
+      "files": {
+        "example.md": "**Claim (A&#10;b):** x.\n\n**Claim (C&NewLine;d):** y.\n"
+      },
+      "id": "header-grammar-56",
+      "line": 882,
+      "rule": "S4 header-grammar",
+      "source": "docs/conformance/header-grammar.md"
+    },
+    {
+      "config": null,
+      "expected": {
+        "check": [
+          "E_ORPHAN_NODE",
+          "E_ORPHAN_NODE"
+        ],
+        "edges": [],
+        "lint": [],
+        "nodes": {
+          "@claim:a-b": {
+            "aliases": [],
+            "line": 1,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "A b",
+            "type": "Claim"
+          },
+          "@claim:c-d": {
+            "aliases": [],
+            "line": 3,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "C  d",
+            "type": "Claim"
+          }
+        },
+        "refs": {}
+      },
+      "files": {
+        "example.md": "**Claim (A&#13;b):** x.\n\n**Claim (C&#13;&#10;d):** y.\n"
+      },
+      "id": "header-grammar-57",
+      "line": 900,
+      "rule": "S4 header-grammar",
+      "source": "docs/conformance/header-grammar.md"
+    },
+    {
+      "config": null,
+      "expected": {
+        "check": [
+          "E_ORPHAN_NODE"
+        ],
+        "edges": [],
+        "lint": [],
+        "nodes": {
+          "@claim:a": {
+            "aliases": [],
+            "line": 1,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "A",
+            "type": "Claim"
+          }
+        },
+        "refs": {}
+      },
+      "files": {
+        "example.md": "**Claim&#10;(A):** x.\n"
+      },
+      "id": "header-grammar-58",
+      "line": 918,
+      "rule": "S4 header-grammar",
+      "source": "docs/conformance/header-grammar.md"
+    },
+    {
+      "config": null,
+      "expected": {
+        "check": [
+          "E_ORPHAN_NODE"
+        ],
+        "edges": [],
+        "lint": [],
+        "nodes": {
+          "@claim:a": {
+            "aliases": [],
+            "line": 1,
+            "metadata": {},
+            "parent": null,
+            "qualifier": "Speculative Speculative",
+            "topic": "A",
+            "type": "Claim"
+          }
+        },
+        "refs": {}
+      },
+      "files": {
+        "example.md": "**Claim&#10;[Speculative&#10;Speculative] (A):** x.\n"
+      },
+      "id": "header-grammar-59",
+      "line": 933,
+      "rule": "S4 header-grammar",
+      "source": "docs/conformance/header-grammar.md"
+    },
+    {
+      "config": null,
+      "expected": {
+        "check": [
+          "E_ORPHAN_NODE"
+        ],
+        "edges": [],
+        "lint": [],
+        "nodes": {
+          "@claim:a": {
+            "aliases": [
+              "@x"
+            ],
+            "line": 1,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "A",
+            "type": "Claim"
+          }
+        },
+        "refs": {}
+      },
+      "files": {
+        "example.md": "**Claim (A)&#10;[@x]:** y.\n"
+      },
+      "id": "header-grammar-60",
+      "line": 948,
+      "rule": "S4 header-grammar",
+      "source": "docs/conformance/header-grammar.md"
+    },
+    {
+      "config": null,
+      "expected": {
+        "check": [],
+        "edges": [],
+        "lint": [
+          "W_MALFORMED_HEADER"
+        ],
+        "nodes": {},
+        "refs": {}
+      },
+      "files": {
+        "example.md": "**Claim (A) [@x&#10;y]:** z.\n"
+      },
+      "id": "header-grammar-61",
+      "line": 963,
+      "rule": "S4 header-grammar",
+      "source": "docs/conformance/header-grammar.md"
+    },
+    {
+      "config": null,
+      "expected": {
+        "check": [
+          "E_ORPHAN_NODE"
+        ],
+        "edges": [],
+        "lint": [],
+        "nodes": {
+          "@claim:a-10-b": {
+            "aliases": [],
+            "line": 1,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "a&#10;b",
+            "type": "Claim"
+          }
+        },
+        "refs": {}
+      },
+      "files": {
+        "example.md": "**Claim (`a&#10;b`):** x.\n"
+      },
+      "id": "header-grammar-62",
+      "line": 977,
       "rule": "S4 header-grammar",
       "source": "docs/conformance/header-grammar.md"
     },

@@ -2077,17 +2077,23 @@ def first_span_index(children: list[Token]) -> int:
         first_idx += 1
     return first_idx
 
+# The two characters that end a line (S14 [immutable-syntax]); only a character
+# reference can put one into a text token.
+_DECODED_BREAKS = str.maketrans("\n\r", "  ")
+
 def span_pieces(
     children: list[Token], open_idx: int, close_idx: int
 ) -> Iterator[tuple[Token, str]]:
     """(token, what it adds to a header's payload) inside the span from open_idx to
     close_idx (S4 [header-grammar], *Payload text*). A 'text_special' token is in
-    the source-offset parse only; the main parse joins it into its 'text'."""
+    the source-offset parse only; the main parse joins it into its 'text'. A line
+    break, a decoded one too, is a space; no piece changes its length, so offsets
+    into the pieces hold."""
     for tok in children[open_idx + 1 : close_idx]:
         if tok.type in ("softbreak", "hardbreak"):
             yield tok, " "
         elif tok.type in ("text", "text_special", "code_inline"):
-            yield tok, tok.content
+            yield tok, tok.content.translate(_DECODED_BREAKS)
 
 def extract_node_declaration(
     children: list[Token] | None,
@@ -5928,15 +5934,8 @@ def _span_payload(children: list[Token], open_idx: int) -> tuple[str, bool]:
     returned text never includes it. The span ends at its own closer, not a nested
     span's.
     """
-    parts: list[str] = []
     idx = span_close_index(children, open_idx)
-    for c in children[open_idx + 1 : idx]:
-        if c.type in ("softbreak", "hardbreak"):  # Either break is one space
-            parts.append(" ")
-        elif c.type in ("text", "code_inline"):
-            parts.append(c.content)
-
-    span = "".join(parts).strip()
+    span = "".join(piece for _, piece in span_pieces(children, open_idx, idx)).strip()
     if span.endswith(":"):
         return span[:-1].strip(), True
     next_idx = idx + 1

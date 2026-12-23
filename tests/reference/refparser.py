@@ -153,14 +153,15 @@ class Header:
 def inline_plain_text(tokens) -> str:
     """Text payload of a Strong span (S4, *Payload text*): text decoded, code spans their
     inner text, breaks a space; emphasis and link markers, link destinations, images and
-    inline HTML tags drop out. [conformance-triage-5]"""
+    inline HTML tags drop out. [conformance-triage-5] A line feed or carriage return that a
+    character reference writes is a space too. [decoded-line-break]"""
     out = []
     for t in tokens:
         if t.type in ("text", "text_special", "code_inline"):
             out.append(t.content)
         elif t.type in ("softbreak", "hardbreak"):
             out.append(" ")
-    return "".join(out)
+    return "".join(out).replace("\n", " ").replace("\r", " ")
 
 
 def parse_header(children, types) -> Header | None:

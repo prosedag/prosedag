@@ -2569,3 +2569,16 @@ def test_line_start_kinds(text: str, kinds: list[str]) -> None:
     tokens = markdown_parser.commonmark_md().parse(text, env)
     (inline,) = [t for t in tokens if t.type == "inline"]
     assert markdown_parser.line_start_kinds(inline, env) == kinds
+
+
+@pytest.mark.parametrize("ref", ["&#10;", "&#13;", "&#xA;", "&NewLine;"])
+def test_a_decoded_break_gives_the_hash_id_of_a_real_one(ref: str, tmp_path: Path) -> None:
+    """A topic with no ASCII letter or digit has a hash ID (S1 [canonical-id]); it
+    hashes the text with the space, as for a real line break (S4 [header-grammar])."""
+    nodes = []
+    for text in ("**Claim (\u03b2\n\u03b3):** x.\n", f"**Claim (\u03b2{ref}\u03b3):** x.\n"):
+        path = tmp_path / "d.md"
+        path.write_text(text, encoding="utf-8")
+        ir = parse(str(path))
+        nodes.append([(i, ir.attrs[i].topic) for i in ir.nodes])
+    assert nodes[0] == nodes[1]

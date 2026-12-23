@@ -105,6 +105,7 @@ from prosedag.parsers.markdown_parser import (
     quote_markers,
     source_lines,
     span_close_index,
+    span_pieces,
     tagged_emphasis,
     topic_is_well_formed,
     unclosed_citations,
@@ -1098,15 +1099,8 @@ def _span_payload(children: list[Token], open_idx: int) -> tuple[str, bool]:
     returned text never includes it. The span ends at its own closer, not a nested
     span's.
     """
-    parts: list[str] = []
     idx = span_close_index(children, open_idx)
-    for c in children[open_idx + 1 : idx]:
-        if c.type in ("softbreak", "hardbreak"):  # Either break is one space
-            parts.append(" ")
-        elif c.type in ("text", "code_inline"):
-            parts.append(c.content)
-
-    span = "".join(parts).strip()
+    span = "".join(piece for _, piece in span_pieces(children, open_idx, idx)).strip()
     if span.endswith(":"):
         return span[:-1].strip(), True
     next_idx = idx + 1
