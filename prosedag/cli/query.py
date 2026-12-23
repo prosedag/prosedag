@@ -10,7 +10,7 @@ Commands:  check | cycles | chain | edges | ancestors <id> | descendants <id>
 --parser  accepts any importable module exporting parse(doc_path, config=None) -> GraphIR.
           Default: prosedag.parsers.markdown_parser
 --config  path passed through to the parser (defaults to graph_config.json lookup)
---format  built-in names: json, mermaid. Entry-point names or 'pkg.module:fn'.
+--format  built-in names: json, mermaid, markdown. Entry-point names or 'pkg.module:fn'.
 """
 
 from __future__ import annotations
@@ -60,6 +60,7 @@ from prosedag.ir import (
     validate_workspace,
 )
 from prosedag.linter import _one_line
+from prosedag.parsers.markdown_clean import CleanError, apply_spans, clean_spans
 from prosedag.parsers.markdown_parser import (
     ConfigError,
     NestingLimitError,
@@ -295,7 +296,20 @@ def _build_parser() -> argparse.ArgumentParser:
     exp.add_argument(
         "--format",
         default="mermaid",
-        help="json, mermaid, entry-point name, or 'pkg.module:fn'",
+        help="json, mermaid, markdown, entry-point name, or 'pkg.module:fn'",
+    )
+    exp.add_argument(
+        "--headers",
+        metavar="{keep,drop}",
+        help=(
+            "--format markdown only: keep a declaration's topic as a bold label "
+            "(default), or drop the whole header"
+        ),
+    )
+    exp.add_argument(
+        "--out-dir",
+        metavar="DIR",
+        help="--format markdown only: write one file per input under DIR",
     )
 
     # diff takes two paths and no document: _diff_argv() puts it in this shape.
@@ -1569,6 +1583,119 @@ def _cmd_export(args: argparse.Namespace, ws: _Workspace) -> int:
     return 0
 
 
+def _cmd_export_markdown(args: argparse.Namespace) -> int:
+    """export --format markdown: each document without its proseDAG syntax.
+
+    It needs the source text, so the default parser, and it reads and writes bytes,
+    so line endings stay. Every input is read, parsed and checked before any byte
+    is written.
+    """
+    _require_default_parser(args, "export --format markdown")
+    if args.out_dir == "":  # not the current folder
+        _usage_error("--out-dir needs a folder name")
+    config = load_config(args.config)
+    target = Path(args.document)
+    try:
+        found = _stat_found(target)
+    except OSError as e:
+        sys.exit(f"Error: path cannot be read: '{_one_line(str(target))}': {e.strerror or e}")
+    if found is None:
+        sys.exit(f"Error: path does not exist: '{_one_line(str(target))}'")
+    folder = stat.S_ISDIR(found.st_mode)
+    if folder and args.out_dir is None:
+        _usage_error("export --format markdown of a folder needs --out-dir DIR")
+    try:
+        files = _discover_files(target) if folder else [target]
+    except OSError as e:
+        sys.exit(_read_error(e.filename, e))
+    if not files:
+        sys.exit(f"No .md files found under '{_one_line(str(target))}'")
+
+    outputs: list[Path] = []
+    if args.out_dir is not None:
+        names = [f.relative_to(target) if folder else Path(f.name) for f in files]
+        outputs = _output_paths(Path(args.out_dir), names, files, target if folder else None)
+
+    cleaned: list[bytes] = []
+    graphs: list[GraphIR] = []
+    for path in files:
+        name = str(path) if folder else args.document
+        try:
+            text = Path(name).read_bytes().decode("utf-8")
+        except (OSError, UnicodeDecodeError) as e:
+            sys.exit(_read_error(name, e))
+        source = _as_parsed(text)
+        graphs.append(_parse_text(source, name, config))
+        cleaned.append(_clean_text(text, config, args.headers or "keep", name).encode("utf-8"))
+    merge(graphs)  # an ID that two files declare is the error every command gives
+
+    if args.out_dir is None:
+        _write_bytes(cleaned[0])
+        return 0
+    for out, data in zip(outputs, cleaned, strict=True):
+        try:
+            out.parent.mkdir(parents=True, exist_ok=True)
+            with out.open("xb") as f:  # never over a file that is there
+                f.write(data)
+        except OSError as e:
+            sys.exit(f"Error: cannot write '{_one_line(str(out))}': {e.strerror or e}")
+    return 0
+
+
+def _usage_error(message: str) -> None:
+    print(f"prosedag: error: {message}", file=sys.stderr)
+    sys.exit(2)
+
+
+def _as_parsed(text: str) -> str:
+    """*text*, decoded from a document's bytes, as _read_document gives it."""
+    return text.removeprefix("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
+
+
+def _clean_text(text: str, config: Any, headers: str, name: str) -> str:
+    """*text* without its proseDAG syntax; an error line when it cannot be removed."""
+    try:
+        return apply_spans(text, clean_spans(text, config, headers, name))
+    except CleanError as e:
+        sys.exit(_one_line(f"Export error: {name}: {e}"))
+
+
+def _output_paths(
+    out_dir: Path, names: list[Path], inputs: list[Path], folder: Path | None
+) -> list[Path]:
+    """The file to write for each input, else an error line before anything is
+    written: no input is written over, nothing is written inside the input
+    folder, and no file that is there is replaced."""
+    outputs = [out_dir / name for name in names]
+    sources = {f.resolve() for f in inputs}
+    for out in outputs:
+        real = out.resolve()
+        shown = _one_line(str(out))
+        if real in sources:
+            sys.exit(f"Error: output '{shown}' is one of the inputs")
+        if folder is not None and real.is_relative_to(folder.resolve()):
+            sys.exit(f"Error: output '{shown}' is inside the input folder")
+        if os.path.lexists(out):
+            sys.exit(f"Error: output '{shown}' exists already")
+        blocked = next(
+            (p for p in out.parents if os.path.lexists(p) and not p.is_dir()), None
+        )
+        if blocked is not None:
+            sys.exit(f"Error: '{_one_line(str(blocked))}' is not a folder")
+    return outputs
+
+
+def _write_bytes(data: bytes) -> None:
+    """*data* on stdout as it is, with no newline translation."""
+    sys.stdout.flush()
+    buffer = getattr(sys.stdout, "buffer", None)
+    if buffer is None:  # a text stream with no bytes under it
+        sys.stdout.write(data.decode("utf-8"))
+    else:
+        buffer.write(data)
+        buffer.flush()
+
+
 # --- DIFF ---
 
 # Stands where argparse expects the document; no command line can hold a NUL.
@@ -1982,10 +2109,19 @@ def _main() -> None:
     # command that never loads the config can bypass it.
     if args.config is not None:
         _explicit_config_path(args.config)
+    markdown = args.command == "export" and args.format == "markdown"
+    if args.command == "export" and not markdown:
+        for flag, value in (("--headers", args.headers), ("--out-dir", args.out_dir)):
+            if value is not None:
+                _usage_error(f"{flag} needs --format markdown")
+    if markdown and args.headers not in (None, "keep", "drop"):
+        _usage_error(f"--headers is keep or drop, not '{_one_line(args.headers)}'")
     if args.command == "lint":
         code = _cmd_lint(args)
     elif args.command == "diff":
         code = _cmd_diff(args)
+    elif markdown:
+        code = _cmd_export_markdown(args)
     else:
         if args.command == "check":
             strict = ["--strict-qualifiers"] * args.strict_qualifiers

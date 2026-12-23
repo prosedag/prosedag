@@ -105,6 +105,8 @@ def format_name(ir: GraphIR, **kwargs) -> str:
 2. Installed entry-point in the `"prosedag.formatters"` group (third-party packages)
 3. Module path: `"pkg.module:function"` — resolved at runtime, no registration needed
 
+`export --format markdown` is no formatter: it writes the document's text, which the `GraphIR` does not hold. The command asks the parser layer (`parsers/markdown_clean.py`) for the spans of the source to cut or replace, found on the walk that `parse()` uses, and cuts them. It then compares the source and the result as CommonMark with tables, and refuses a result that reads differently. So it works with the default parser only.
+
 ```bash
 prosedag doc.md export --format mermaid
 prosedag doc.md export --format json
@@ -146,6 +148,7 @@ prosedag/
     __init__.py           Package marker (empty)
     graph_config.json     Packaged parser ontology (types, qualifiers, relations, containment_defaults)
     markdown_parser.py    Default parser: CommonMark AST → GraphIR
+    markdown_clean.py     Source spans of the syntax, for export --format markdown
   formatters/
     __init__.py           get_formatter() resolver (three-tier discovery)
     mermaid.py            format_mermaid(ir) → Mermaid graph TD string
@@ -175,6 +178,8 @@ cli/query.py
         └── engine.py
         └── ir.py
   └── parsers/markdown_parser.py
+  └── parsers/markdown_clean.py
+        └── parsers/markdown_parser.py
   └── linter.py
         └── parsers/markdown_parser.py
         └── markdown-it-py (external)

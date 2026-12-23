@@ -86,7 +86,7 @@ _SAMPLE_BARE = re.compile(rf"{_FORM}|{_SPELLED}")
 _OWN_SECTIONS = {
     "docs/syntax_guide.md": frozenset({"3", "6"}),
     # The sections of the standalone script.
-    "docs/extension_guide.md": frozenset({"2", "4"}),
+    "docs/extension_guide.md": frozenset({"2", "5"}),
     "samples/argument.md": frozenset({"1", "3", "4"}),
 }
 

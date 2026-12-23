@@ -33,7 +33,16 @@ try:
     from markdown_it.parser_block import ParserBlock
     from markdown_it.parser_inline import ParserInline
     from markdown_it.rules_block import StateBlock
-    from markdown_it.rules_inline import StateInline, autolink, backtick, image
+    from markdown_it.rules_inline import (
+        StateInline,
+        autolink,
+        backtick,
+        emphasis,
+        entity,
+        escape,
+        image,
+        link,
+    )
     from markdown_it.token import Token
 except ImportError:
     print("Error: pip install markdown-it-py", file=sys.stderr)
@@ -1298,6 +1307,31 @@ def span_close_index(children: list[Token], open_idx: int) -> int:
     return len(children)
 
 
+def first_span_index(children: list[Token]) -> int:
+    """The index of the first inline token that is not blank text."""
+    first_idx = 0
+    while (
+        first_idx < len(children)
+        and children[first_idx].type == "text"
+        and not children[first_idx].content.strip()
+    ):
+        first_idx += 1
+    return first_idx
+
+
+def span_pieces(
+    children: list[Token], open_idx: int, close_idx: int
+) -> Iterator[tuple[Token, str]]:
+    """(token, what it adds to a header's payload) inside the span from open_idx to
+    close_idx (S4 [header-grammar], *Payload text*). A 'text_special' token is in
+    the source-offset parse only; the main parse joins it into its 'text'."""
+    for tok in children[open_idx + 1 : close_idx]:
+        if tok.type in ("softbreak", "hardbreak"):
+            yield tok, " "
+        elif tok.type in ("text", "text_special", "code_inline"):
+            yield tok, tok.content
+
+
 def extract_node_declaration(
     children: list[Token] | None,
     known_types: set[str],
@@ -1307,24 +1341,13 @@ def extract_node_declaration(
         return None
 
     # Step 1: Strong must be the first non-whitespace inline
-    first_idx = 0
-    while (
-        first_idx < len(children)
-        and children[first_idx].type == "text"
-        and not children[first_idx].content.strip()
-    ):
-        first_idx += 1
+    first_idx = first_span_index(children)
     if first_idx >= len(children) or children[first_idx].type != "strong_open":
         return None
 
     # Collect Strong span with softbreak/hardbreak/code_inline normalization
-    parts: list[str] = []
     close_idx = span_close_index(children, first_idx)
-    for tok in children[first_idx + 1 : close_idx]:
-        if tok.type in ("softbreak", "hardbreak"):
-            parts.append(" ")
-        elif tok.type in ("text", "code_inline"):
-            parts.append(tok.content)
+    parts = [piece for _, piece in span_pieces(children, first_idx, close_idx)]
     if close_idx >= len(children):
         return None
     idx = close_idx
@@ -1505,6 +1528,116 @@ def _prose_md() -> MarkdownIt:
 _PROSE_MD = _prose_md()
 
 
+def tagged_emphasis(state: StateInline, silent: bool) -> bool:
+    """markdown-it's emphasis rule, with each delimiter token's offset in the inline's
+    content in meta["pos"].
+
+    The rule pushes one token per marker of a run before it moves past the run, so the
+    k-th is at the run's start plus k. Pending text is pushed first, so it is not
+    counted among them. One pass, so tagging is linear in the inline's size.
+    """
+    if silent or state.src[state.pos] not in "*_":
+        return emphasis.tokenize(state, silent)
+    if state.pending:
+        state.pushPending()
+    first, start = len(state.tokens), state.pos
+    found = emphasis.tokenize(state, silent)
+    for k in range(first, len(state.tokens)):
+        state.tokens[k].meta["pos"] = start + k - first
+    return found
+
+
+def _set_levels(state: StateInline) -> None:
+    """The token levels as markdown-it's fragments_join sets them, with no text token
+    joined, so each keeps its own offset."""
+    level = 0
+    for token in state.tokens:
+        if token.nesting < 0:
+            level -= 1
+        token.level = level
+        if token.nesting > 0:
+            level += 1
+
+
+class _OffsetStateInline(_LinedStateInline):
+    """_LinedStateInline that also tags each token with meta["pos"]: the offset in the
+    content where it was pushed, for a text token its first character's."""
+
+    def push(self, ttype: str, tag: str, nesting: Any) -> Token:
+        token = super().push(ttype, tag, nesting)
+        token.meta["pos"] = self.pos
+        return token
+
+    def pushPending(self) -> Token:  # noqa: N802 - markdown-it's name
+        token = super().pushPending()
+        # Pending text is source text as written that ends here, or short of the
+        # spaces the newline rule drops.
+        token.meta["pos"] = self.src.rfind(token.content, 0, self.pos)
+        return token
+
+
+class _OffsetParserInline(ParserInline):
+    """ParserInline whose tokens carry meta["line"] and meta["pos"]."""
+
+    def parse(self, src: str, md: Any, env: Any, tokens: list[Token]) -> list[Token]:
+        state = _OffsetStateInline(src, md, env, tokens)
+        self.tokenize(state)
+        for rule in self.ruler2.getRules(""):
+            rule(state)
+        return state.tokens
+
+
+def _flushing(
+    rule: Callable[[StateInline, bool], bool], ttype: str
+) -> Callable[[StateInline, bool], bool]:
+    """A rule that keeps the source of its ttype token (meta["source"], an autolink in
+    a link's text keeping its own), and pushes pending text first, so that text ends
+    where the construct starts: a link's rule moves past its '[' before it pushes."""
+
+    def keeping(state: StateInline, silent: bool) -> bool:
+        if not silent and state.pending and state.src[state.pos] in "![<`\\&":
+            state.pushPending()
+        start, first = state.pos, len(state.tokens)
+        if not rule(state, silent):
+            return False
+        if not silent:
+            for token in state.tokens[first:]:
+                if token.type == ttype:
+                    token.meta.setdefault("source", state.src[start : state.pos])
+        return True
+
+    return keeping
+
+
+def _offset_md() -> MarkdownIt:
+    md = commonmark_md().disable("text_join")
+    for name, rule, ttype in (
+        ("image", image, "image"),
+        ("backticks", backtick, "code_inline"),
+        ("autolink", autolink, "link_open"),
+        ("link", link, "link_open"),
+        ("escape", escape, "text_special"),
+        ("entity", entity, "text_special"),
+    ):
+        md.inline.ruler.at(name, _flushing(rule, ttype))
+    md.inline.ruler.at("emphasis", tagged_emphasis)
+    offset = _OffsetParserInline()
+    offset.ruler, offset.ruler2 = md.inline.ruler, md.inline.ruler2
+    md.inline = offset
+    md.inline.ruler2.at("fragments_join", _set_levels)
+    return md
+
+
+# The prose tokeniser for source offsets, for the clean export alone: every token of
+# its inline parse has meta["pos"], also the emphasis markers.
+_OFFSET_MD = _offset_md()
+
+
+def offset_tokens(tok: Token, env: dict) -> list[Token]:
+    """inline_tokens with each token's offset in tok.content in meta["pos"]."""
+    return _OFFSET_MD.parseInline(tok.content, dict(env))[0].children or []
+
+
 def inline_tokens(tok: Token, env: dict) -> list[Token]:
     """The inline children of tok as the prose stream reads them (`env` as for inline_prose).
 
@@ -1601,14 +1734,16 @@ def inline_prose_lines(tok: Token, env: dict) -> tuple[str, list[int]]:
     return "".join(parts), lines
 
 
-def _prose_token_parts(tok: Token, env: dict) -> Iterator[tuple[Token, str]]:
+def _prose_token_parts(
+    tok: Token, env: dict, children: list[Token] | None = None
+) -> Iterator[tuple[Token, str]]:
     """(token, what it adds to the prose stream) per inline token of tok (inline_prose).
 
     An autolink's link_open and link_close add a NUL each, and the text between them
     adds nothing.
     """
     in_autolink = False
-    for c in inline_tokens(tok, env):
+    for c in inline_tokens(tok, env) if children is None else children:
         if c.type in ("link_open", "link_close") and c.markup == "autolink":
             in_autolink = c.type == "link_open"
             yield c, "\x00"
@@ -1827,6 +1962,12 @@ class _DocumentWalker:
         # The inlines that can hold F6 [cross-boundary-edge] lines: blockquote paragraphs.
         self.edge_inlines = edge_block_inlines(tokens)
         self.src_lines = source_lines(raw_text)
+        # What was read, for the clean export: the inlines that declare a node, and
+        # per inline the lines that are F6 [cross-boundary-edge] or F7
+        # [metadata-line] lines, with the F7 ones apart. Keyed by id(token).
+        self.declaring: set[int] = set()
+        self.form_lines: dict[int, set[int]] = {}
+        self.value_lines: dict[int, set[int]] = {}
 
     def _local_symbol_table(self) -> dict[str, str]:
         # Phase 1: local symbol table, used only by the Explicit Supersession Rule
@@ -1897,6 +2038,8 @@ class _DocumentWalker:
                 return
             raise DuplicateNodeError(nid, self.declared[nid], attr)
         self.declared[nid] = attr
+        if inline is not None:
+            self.declaring.add(id(inline))
         self.ir.nodes.add(nid)
         self.ir.attrs[nid] = attr
         for a in aliases:
@@ -2125,6 +2268,10 @@ class _DocumentWalker:
                     kept,
                 )
             )
+        if meta_lines:
+            self.value_lines[id(tok)] = {n for n, _ in meta_lines}
+        if meta_lines or edge_lines:
+            self.form_lines[id(tok)] = {n for n, _ in (*edge_lines, *meta_lines)}
         # An edge line holds no `[->` citation, so this only sees the prose; a valid F7
         # line is value text, so its citations are not recorded.
         self.record_citations(tok, self._line(i), {n for n, _ in meta_lines})
@@ -2207,6 +2354,15 @@ def _parse_text(text: str, doc_path: str, cfg: dict[str, Any]) -> GraphIR:
     """parse() after its read, for a caller that needs the text again: a pipe can be
     read only once. *text* is what _read_document gave for *doc_path*, and *cfg* a
     config load_config returned: it is neither validated nor merged here."""
+    ir = walk_document(text, doc_path, cfg).walk()
+    ir.relation_classes = dict(cfg.get("relation_classes", {}))
+    return ir
+
+
+def walk_document(
+    text: str, doc_path: str, cfg: dict[str, Any], lenient: bool = False
+) -> _DocumentWalker:
+    """The walker of parse() over *text*, not walked yet (cfg as for _parse_text)."""
     known_types: set[str] = set(cfg.get("types", []))
     containment_rules: list[dict[str, str]] = cfg.get("containment_defaults", [])
 
@@ -2225,10 +2381,9 @@ def _parse_text(text: str, doc_path: str, cfg: dict[str, Any]) -> GraphIR:
             line=skipped,
         )
 
-    walker = _DocumentWalker(doc_path, tokens, md_env, raw_text, known_types, containment_rules)
-    ir = walker.walk()
-    ir.relation_classes = dict(cfg.get("relation_classes", {}))
-    return ir
+    return _DocumentWalker(
+        doc_path, tokens, md_env, raw_text, known_types, containment_rules, lenient
+    )
 
 
 def lint_facts(text: str, config: str | dict | None = None) -> LintFacts:

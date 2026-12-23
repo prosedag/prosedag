@@ -36,6 +36,7 @@ Discover the exact CLI contract at runtime with `prosedag --schema`.
 | Find longest causal reasoning chain | `prosedag <target> chain` |
 | List all directed edges / node IDs | `prosedag <target> edges` |
 | Export graph (`mermaid` or `json`) | `prosedag <target> export --format json` |
+| Plain Markdown without the proseDAG syntax | `prosedag <file> export --format markdown` (a folder: add `--out-dir <new-dir>`; `--headers drop` removes headers) |
 
 `--config` auto-discovers `graph_config.json` in the current directory and falls back to the packaged default ontology if omitted.
 

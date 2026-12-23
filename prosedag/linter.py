@@ -64,7 +64,6 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from markdown_it import MarkdownIt
-from markdown_it.rules_inline import StateInline, emphasis
 from markdown_it.token import Token
 
 from prosedag.ir import NodeAttr, _one_line
@@ -105,6 +104,7 @@ from prosedag.parsers.markdown_parser import (
     quote_markers,
     source_lines,
     span_close_index,
+    tagged_emphasis,
     topic_is_well_formed,
     unclosed_citations,
     untyped_arrow_citations,
@@ -193,36 +193,17 @@ _LINKED_QUALIFIER_RE = re.compile(
 _TOPIC_THEN_BRACKET_RE = re.compile(r"\)[ \t]*\[")
 
 
-def _tagged_emphasis(state: StateInline, silent: bool) -> bool:
-    """markdown-it's emphasis rule, with each delimiter token's offset in the inline's
-    content in meta["pos"], so a header is quoted from its source.
-
-    The rule pushes one token per marker of a run before it moves past the run, so the
-    k-th is at the run's start plus k. Pending text is pushed first, so it is not
-    counted among them. One pass, so tagging is linear in the inline's size.
-    """
-    if silent or state.src[state.pos] not in "*_":
-        return emphasis.tokenize(state, silent)
-    if state.pending:
-        state.pushPending()
-    first, start = len(state.tokens), state.pos
-    found = emphasis.tokenize(state, silent)
-    for k in range(first, len(state.tokens)):
-        state.tokens[k].meta["pos"] = start + k - first
-    return found
-
-
 def _lint_md() -> MarkdownIt:
     # inline_definitions: a link reference definition is a 'definition' token with
     # its lines, so the indentation guards see the block it starts (S20
     # [indentation-guards] item 2). No other check reads that token type.
     md = commonmark_md({"inline_definitions": True})
-    md.inline.ruler.at("emphasis", _tagged_emphasis)
+    md.inline.ruler.at("emphasis", tagged_emphasis)
     return md
 
 
 # The CommonMark parser the linter reads a document with: its emphasis delimiters
-# carry their source offsets (_tagged_emphasis).
+# carry their source offsets (tagged_emphasis).
 _LINT_MD = _lint_md()
 
 
@@ -1114,7 +1095,7 @@ def _written_span(
     ('**', '__', '*', '_' and any nested ones), its markup as written and the
     terminal colon where the source has it: inside the span, between two closers or
     after the span. Either line break is one space, as in _span_payload. The
-    delimiters' offsets are _tagged_emphasis's.
+    delimiters' offsets are tagged_emphasis's.
     """
     opener = children[open_idx]
     start = opener.meta["pos"] - len(opener.markup) + 1
