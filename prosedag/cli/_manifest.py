@@ -546,7 +546,8 @@ COMMANDS: list[dict[str, Any]] = [
         "output": {
             "json": (
                 "GraphIR serialised as JSON (nodes, edges, attrs: each node's type, "
-                "topic, ... and metadata, the F7 key -> value strings with sorted keys, refs, "
+                "topic, ... and metadata, the F7 key -> value strings with sorted keys, and "
+                "text_digest, a digest of its text or null, refs, "
                 "cross_edges: the edges written as cross-boundary blocks, "
                 "relation_classes: relation -> 'causal' or 'flow', keys sorted, "
                 "edge_sites: [source, target, relation, line] for each written edge, "
@@ -573,10 +574,11 @@ COMMANDS: list[dict[str, Any]] = [
             "What changed in the graph between two versions, and which nodes have a "
             "path to it. Called as 'prosedag diff OLD NEW', with no <document> before "
             "it (write ./diff for a document named diff). OLD and NEW are two files "
-            "or two directories. It does NOT compare the text of nodes: a node whose "
-            "words changed but whose graph data did not is not reported; only its "
-            "type, qualifier, topic, aliases, parent, file, metadata and edges are "
-            "compared. A [ref:] or untyped citation is no edge, so adding or "
+            "or two directories. Compared are each node's type, qualifier, topic, "
+            "aliases, parent, file, metadata and text, and the edges. The text is "
+            "compared by a digest and is never shown; citations, [edge:] and [meta:] "
+            "lines, HTML comments and line wraps are no change of text, and text "
+            "outside every node is not compared. A [ref:] or untyped citation is no edge, so adding or "
             "removing one is not reported; it only counts for who cited a removed "
             "or renamed node, and check finds the broken ones. "
             "Files are compared by their path from OLD and from NEW; two "
@@ -659,7 +661,8 @@ COMMANDS: list[dict[str, Any]] = [
                         "description": (
                             "A node of NEW, renamed ones included, with changes: "
                             "[{field, old, new}], field one of type, qualifier, topic, "
-                            "aliases, parent, file, metadata, in this order."
+                            "aliases, parent, file, metadata, text, in this order. The "
+                            "entry of text is {field: 'text'}, with no old and new."
                         ),
                     },
                     "edges_added": {
@@ -706,6 +709,24 @@ COMMANDS: list[dict[str, Any]] = [
                     "detached": {
                         "type": "array",
                         "description": "Nodes of NEW that have no edge and had one in OLD.",
+                    },
+                    "text_changed_edges_not": {
+                        "type": "array",
+                        "description": (
+                            "Nodes of NEW, renamed ones included, whose text changed "
+                            "and that are no end of an edge in edges_added, "
+                            "edges_removed or edges_relation_changed: their edges may "
+                            "be out of date."
+                        ),
+                    },
+                    "text_not_compared": {
+                        "type": "object",
+                        "description": (
+                            "{count, nodes}: the IDs in NEW of the nodes in both "
+                            "versions whose text was not compared, since the parser "
+                            "records no digest in one of them or both, or digests of "
+                            "two schemes. It is no difference: changed stays false."
+                        ),
                     },
                 },
             },

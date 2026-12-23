@@ -4,6 +4,8 @@
 
 - `lint`'s advice for a `[meta: ...]` or `[edge: ...]` line in a heading asks for a blank line above the quoted line in three more cases: the heading is outside the blockquote above it, the line is not the heading's first, or an HTML block or an open code fence in a deeper blockquote would take it ([#171](https://github.com/prosedag/prosedag/issues/171)).
 - `lint` reports `W_HEADER_NOT_FIRST` also for a declaration after a label in a table cell when an earlier cell of the row holds words, as in `| Limits | (c) **Constraint (Limit):** five. |`. A `lint --strict-lint` run that passed before can now exit 1 ([#181](https://github.com/prosedag/prosedag/issues/181)).
+- `diff` reports a node whose text changed, as the changed field `text`, without the words. A new section, "Text changed, edges not" (`text_changed_edges_not` in `--json`), lists the nodes whose edges may be out of date. The entry for `text` in `nodes_changed` has no `old` and `new`. Citations, `[edge: ...]` and `[meta: ...]` lines, HTML comments and line wraps are no change of text ([#188](https://github.com/prosedag/prosedag/issues/188)).
+- Each node of `export --format json` has a `text_digest`, a short digest of its text, or `null` with a `--parser` that records none. `diff` says how many texts it could not compare ([#188](https://github.com/prosedag/prosedag/issues/188)).
 
 ## 0.2.0 - 2026-12-23
 

@@ -1,7 +1,8 @@
 """What changed between two versions of a graph, and what has a path to it.
 
 Reads two bound GraphIR values, as the CLI compiles them. No parser and no
-Markdown here: the text of a node is not in a GraphIR, so it is not compared.
+Markdown here: a GraphIR holds no text of a node, only a digest of it
+(S15 [data-model]), so a changed text is seen but not shown.
 """
 
 from __future__ import annotations
@@ -70,6 +71,8 @@ class GraphDiff:
     dependents: list[Dependents]
     new_cycles: list[list[tuple[str, str]]]
     detached: list[str]  # new IDs of the nodes that had an edge and have none
+    text_only: list[str]  # new IDs: the text changed, no edge from or to the node did
+    text_not_compared: list[str]  # new IDs: in both versions, with no two digests to compare
     old_attrs: dict[str, NodeAttr | None]
     new_attrs: dict[str, NodeAttr | None]
 
@@ -112,7 +115,20 @@ def _plain_attr(attr: Any) -> NodeAttr | None:
         line=getattr(attr, "line", 0),
         source_file=_plain(getattr(attr, "source_file", "")),
         metadata=_plain(meta) if isinstance(meta, dict) else {},
+        text_digest=_digest(attr),
     )
+
+
+def _digest(attr: Any) -> str | None:
+    digest = getattr(attr, "text_digest", None)
+    return digest if isinstance(digest, str) else None
+
+
+def _same_scheme(before: str | None, after: str | None) -> bool:
+    """Whether two text digests can be compared: both set, with one version prefix."""
+    if before is None or after is None:
+        return False
+    return before.partition(":")[0] == after.partition(":")[0]
 
 
 def _relative_labels(ir: GraphIR, files: Mapping[str, str]) -> GraphIR:
@@ -262,6 +278,9 @@ def _changes(
             same = mapping.get(before, before) if name == "parent" and before else before
             if _words(same) != _words(after):
                 fields.append((name, before, after))
+        was, now = _digest(old_attrs[old_id]), _digest(new_attrs[new_id])
+        if _same_scheme(was, now) and was != now:
+            fields.append(("text", None, None))  # a digest is no value to show
         if fields:
             changed.append(NodeChange(old_id, new_id, fields))
     return changed
@@ -439,6 +458,8 @@ def compare(
         if (old_graph.in_degree(o) or old_graph.out_degree(o))
         and not (new_graph.in_degree(n) or new_graph.out_degree(n))
     )
+    edge_changes = [*edges_added, *edges_removed, *relabelled]
+    relinked = {end for change in edge_changes for end in change[:2]}
     return GraphDiff(
         removed=removed,
         added=added,
@@ -460,6 +481,14 @@ def compare(
         + _dependents(new_graph, {c.new_id for c in changed}, False),
         new_cycles=new_graph.cycles_outside(known),
         detached=detached,
+        text_only=[
+            c.new_id
+            for c in changed
+            if c.new_id not in relinked and any(f == "text" for f, _, _ in c.fields)
+        ],
+        text_not_compared=[
+            n for o, n in pairs if not _same_scheme(_digest(old_attrs[o]), _digest(new_attrs[n]))
+        ],
         old_attrs=old_attrs,
         new_attrs=new_attrs,
     )

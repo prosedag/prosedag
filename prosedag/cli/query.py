@@ -1789,7 +1789,10 @@ def _diff_json(args: argparse.Namespace, diff: GraphDiff) -> dict[str, Any]:
         "nodes_changed": [
             {
                 **new(c.new_id),
-                "changes": [{"field": f, "old": a, "new": b} for f, a, b in c.fields],
+                "changes": [
+                    {"field": f} if f == "text" else {"field": f, "old": a, "new": b}
+                    for f, a, b in c.fields
+                ],
             }
             for c in diff.changed
         ],
@@ -1808,6 +1811,11 @@ def _diff_json(args: argparse.Namespace, diff: GraphDiff) -> dict[str, Any]:
         "dependents": dependents,
         "new_cycles": diff.new_cycles,
         "detached": [new(n) for n in diff.detached],
+        "text_changed_edges_not": [new(n) for n in diff.text_only],
+        "text_not_compared": {
+            "count": len(diff.text_not_compared),
+            "nodes": diff.text_not_compared,
+        },
     }
 
 
@@ -1849,7 +1857,10 @@ def _diff_cited(entry: dict[str, Any]) -> list[str]:
 
 def _diff_change(change: dict[str, Any]) -> list[str]:
     """One changed field; metadata is one line for each changed key."""
-    field, before, after = change["field"], change["old"], change["new"]
+    field = change["field"]
+    if field == "text":
+        return ["    text: changed"]
+    before, after = change["old"], change["new"]
     if field != "metadata":
         return [f"    {field}: {_diff_value(before)} -> {_diff_value(after)}"]
     lines = []
@@ -1881,8 +1892,10 @@ def _diff_dependents(entries: list[dict[str, Any]]) -> list[str]:
 
 def _diff_text(report: dict[str, Any]) -> list[str]:
     """The text report of _diff_json's object, a section for each non-empty list."""
+    skipped = report["text_not_compared"]["count"]
+    note = [f"Text not compared for {skipped} node(s): no two digests of one version."]
     if not report["changed"]:
-        return ["No changes."]
+        return ["No changes.", *(note if skipped else [])]
     lines: list[str] = []
 
     def section(title: str, key: str, rows: Callable[[Any], list[str]]) -> None:
@@ -1927,7 +1940,8 @@ def _diff_text(report: dict[str, Any]) -> list[str]:
         lambda cycle: ["  " + _one_line(" -> ".join([u for u, _ in cycle] + [cycle[0][0]]))],
     )
     section("Nodes that have no edge now and had one", "detached", node)
-    return lines
+    section("Text changed, edges not", "text_changed_edges_not", node)
+    return lines + (note if skipped else [])
 
 
 def _cmd_diff(args: argparse.Namespace) -> int:

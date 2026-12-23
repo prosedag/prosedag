@@ -40,12 +40,15 @@ class NodeAttr:
     extra: dict[str, Any] = field(default_factory=dict)
     # F7 [metadata-line] key → value, as written, first value per key (S18 [metadata-grammar])
     metadata: dict[str, str] = field(default_factory=dict)
+    # A digest of the node's text, "v1:..." (S15 [data-model]); None when a parser records none
+    text_digest: str | None = None
 
 def _attr_json(attr: Any) -> dict[str, Any]:
     """One attr as to_json writes it: its fields, with metadata under sorted keys.
 
-    An attr object that lacks the attribute (a third-party parser's, or one built
-    before the field existed) exports an empty metadata and never raises. A value
+    An attr object that lacks one of the two attributes (a third-party parser's, or
+    one built before the field existed) exports an empty metadata or a null
+    text_digest and never raises. A value
     asdict cannot deep-copy, such as a generator or dict.keys() in extra, is taken
     as it is, and to_json writes it through _json_default.
     """
@@ -55,6 +58,8 @@ def _attr_json(attr: Any) -> dict[str, Any]:
         data = {f.name: getattr(attr, f.name) for f in fields(attr) if hasattr(attr, f.name)}
     meta = getattr(attr, "metadata", None)
     data["metadata"] = dict(sorted(meta.items())) if isinstance(meta, dict) else {}
+    digest = getattr(attr, "text_digest", None)
+    data["text_digest"] = digest if isinstance(digest, str) else None
     return data
 
 def _json_default(value: object) -> str:
@@ -779,6 +784,7 @@ import re
 import stat
 import sys
 import unicodedata
+from bisect import bisect_left
 from collections.abc import Callable, Collection, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -2354,7 +2360,8 @@ def _offset_md() -> MarkdownIt:
     md.inline.ruler2.at("fragments_join", _set_levels)
     return md
 
-# The prose tokeniser for source offsets, for the clean export alone: every token of
+# The prose tokeniser for source offsets, for the clean export and for the text
+# digest of an inline with form lines: every token of
 # its inline parse has meta["pos"], also the emphasis markers.
 _OFFSET_MD = _offset_md()
 
@@ -2445,28 +2452,35 @@ def inline_prose_lines(tok: Token, env: dict) -> tuple[str, list[int]]:
     The line is counted from 0, as in inline_tokens, so a citation is placed on its
     own line, not the block's first.
     """
-    parts: list[str] = []
+    return _joined_parts(_prose_token_parts(tok, env))
+
+def _joined_parts(parts: list[tuple[Token, str]]) -> tuple[str, list[int]]:
+    """inline_prose_lines of the (token, part) pairs of _prose_token_parts."""
     lines: list[int] = []
-    for c, part in _prose_token_parts(tok, env):
-        parts.append(part)
+    for c, part in parts:
         lines.extend([c.meta["line"]] * len(part))
-    return "".join(parts), lines
+    return "".join([part for _, part in parts]), lines
 
 def _prose_token_parts(
     tok: Token, env: dict, children: list[Token] | None = None
-) -> Iterator[tuple[Token, str]]:
+) -> list[tuple[Token, str]]:
     """(token, what it adds to the prose stream) per inline token of tok (inline_prose).
 
     An autolink's link_open and link_close add a NUL each, and the text between them
     adds nothing.
     """
+    parts: list[tuple[Token, str]] = []
     in_autolink = False
     for c in inline_tokens(tok, env) if children is None else children:
-        if c.type in ("link_open", "link_close") and c.markup == "autolink":
-            in_autolink = c.type == "link_open"
-            yield c, "\x00"
+        kind = c.type
+        if kind == "text" and not in_autolink:  # most tokens
+            parts.append((c, c.content))
+        elif kind in ("link_open", "link_close") and c.markup == "autolink":
+            in_autolink = kind == "link_open"
+            parts.append((c, "\x00"))
         else:
-            yield c, "" if in_autolink else _prose_part(c)
+            parts.append((c, "" if in_autolink else _prose_part(c)))
+    return parts
 
 def scan_citations(tok: Token, env: dict) -> list[tuple[str, str | None, int]]:
     """(target, relation or None, line) per cited target of an inline, in order (S6 [citation-grammar]).
@@ -2481,6 +2495,265 @@ def scan_citations(tok: Token, env: dict) -> list[tuple[str, str | None, int]]:
         for rel, targets, start in citation_clauses(prose)
         for tgt in targets
     ]
+
+# ---------------------------------------------------------------------------
+# Text digest (S15 [data-model], *Text digest*)
+# ---------------------------------------------------------------------------
+
+_TEXT_DIGEST_VERSION = "v1"
+_BLANKS = " \t\n"
+_BLANK_RUN_RE = re.compile(r"[ \t\n]+")
+
+# One part of a block's text: (kind, text). The kinds keep apart what could be
+# confused, such as code and prose.
+_Part = tuple[str, str]
+
+# Where a comment can open in an HTML block, and what hides '<!--': a tag (CommonMark's
+# open and closing tags, whose quoted attribute values can hold one), a script, pre,
+# style or textarea element, a CDATA section and a processing instruction. One that is
+# not closed runs to the end of the block, so that no part of it is read twice.
+_HTML_SCAN_RE = re.compile(
+    r"<!--"
+    r"|<(?P<raw>script|pre|style|textarea)(?=[\s/>]).*?(?:</(?P=raw)\s*>|\Z)"
+    r"|<[A-Za-z][A-Za-z0-9-]*"
+    r"""(?:\s+[A-Za-z_:][A-Za-z0-9_.:-]*(?:\s*=\s*(?:[^\s"'=<>`]+|'[^']*'|"[^"]*"))?)*\s*/?>"""
+    r"|</[A-Za-z][A-Za-z0-9-]*\s*>"
+    r"|<!\[CDATA\[.*?(?:\]\]>|\Z)"
+    r"|<\?.*?(?:\?>|\Z)",
+    re.DOTALL | re.IGNORECASE,
+)
+# The start of an HTML block of CommonMark's first kind.
+_RAW_TEXT_BLOCK_RE = re.compile(r" {0,3}<(?:script|pre|style|textarea)(?=[\s>]|$)", re.IGNORECASE)
+
+def _without_comments(html: str) -> str:
+    """html, an HTML block, without its comments, each with the white space before it.
+
+    Only a closed comment outside a tag goes; a block of CommonMark's first kind
+    (script, pre, style, textarea) is taken as written.
+    """
+    if "<!--" not in html or _RAW_TEXT_BLOCK_RE.match(html):
+        return html
+    parts: list[str] = []
+    done = pos = 0
+    closed = True  # no '-->' is left once one search for it has failed
+    while found := _HTML_SCAN_RE.search(html, pos):
+        pos = found.end()
+        if found.group() == "<!--":
+            end = html.find("-->", found.start() + 2) if closed else -1
+            if end < 0:
+                closed = False
+                continue
+            parts.append(html[done : found.start()].rstrip(_BLANKS))
+            done = pos = end + 3
+    parts.append(html[done:])
+    return "".join(parts)
+
+def _collapsed(text: str) -> str:
+    """text with each run of spaces, tabs and line breaks as one space."""
+    if "\n" in text or "  " in text or "\t" in text:  # most text has no run
+        return _BLANK_RUN_RE.sub(" ", text)
+    return text
+
+def _trim_end(prose: list[str]) -> None:
+    """Drop the white space at the end of the text collected in prose."""
+    while prose:
+        last = prose[-1].rstrip(_BLANKS)
+        if last:
+            prose[-1] = last
+            return
+        prose.pop()
+
+def _citation_cuts_in_prose(
+    pairs: list[tuple[Token, str]], starts: set[int], prose: str
+) -> list[tuple[int, int]]:
+    """(start, end) in the prose stream of each citation that begins at one of starts,
+    in order. A citation that takes a link's own bracket takes the whole link."""
+    links: list[tuple[int, int]] = []  # each link from its '[' to just past its ']'
+    opened: list[int] = []
+    pos = 0
+    for c, part in pairs:
+        if c.type in ("link_open", "link_close") and c.markup != "autolink":
+            if c.type == "link_open":
+                opened.append(pos)
+            else:
+                links.append((opened.pop(), pos + 1))
+        pos += len(part)
+    links.sort()
+    at = [a for a, _ in links]
+    cuts: list[tuple[int, int]] = []
+    for bracket in _brackets(prose):
+        if bracket.start not in starts:
+            continue
+        a, b = bracket.start, bracket.close + 1
+        k = bisect_left(at, b) - 1
+        while k >= 0 and links[k][1] > a:  # links do not nest
+            lo, hi = links[k]
+            if a <= lo < b or a <= hi - 1 < b:
+                a, b = min(a, lo), max(b, hi)
+            k -= 1
+        if cuts and a < cuts[-1][1]:
+            a, b = cuts[-1][0], max(b, cuts.pop()[1])
+        cuts.append((a, b))
+    return cuts
+
+def _header_end(children: list[Token]) -> tuple[int, bool]:
+    """(index after a declaration header's Strong span, whether its ':' follows it)."""
+    first = next(i for i, c in enumerate(children) if c.type == "strong_open")
+    close = span_close_index(children, first)
+    payload = "".join(piece for _, piece in span_pieces(children, first, close))
+    return close + 1, not payload.strip().endswith(":")
+
+# The inline tokens of a construct that can reach over several lines.
+_CONSTRUCTS = frozenset({"code_inline", "html_inline", "image", "link_open"})
+
+def _on_form_lines(c: Token, form_lines: Collection[int]) -> bool:
+    """Whether the construct of an inline token (a code span, link, image or inline
+    HTML; offset_tokens) stands wholly on form_lines. Any other token stands on its
+    own line."""
+    first = c.meta["line"]
+    source = c.content if c.type == "html_inline" else str(c.meta.get("source", ""))
+    return all(n in form_lines for n in range(first, first + source.count("\n") + 1))
+
+def _title(c: Token) -> str:
+    return _BLANK_RUN_RE.sub(" ", f"{c.attrGet('title') or ''}")
+
+def _alt(c: Token) -> str:
+    """The alt text of an image as plain text, without comments."""
+    alt = ""
+    for child in c.children or []:
+        if child.type == "html_inline" and child.content.startswith("<!--"):
+            alt = alt.rstrip(_BLANKS)
+        else:
+            alt += _body_text(child)
+    return _BLANK_RUN_RE.sub(" ", alt)
+
+def _construct_parts(c: Token, hrefs: list[tuple[str, str] | None]) -> list[_Part]:
+    """The parts of an inline token that is no text, line break or comment; none for
+    an emphasis marker. hrefs holds the destination and title of each open link,
+    None for one that is left out."""
+    if c.type == "code_inline":
+        return [("c", c.content)]
+    if c.type == "html_inline":
+        return [("h", _BLANK_RUN_RE.sub(" ", c.content))]
+    if c.type == "link_open":
+        hrefs.append((f"{c.attrGet('href')}", _title(c)))
+        if c.markup != "autolink":
+            return [("[", "")]
+        # An autolink's text is taken here, as written between '<' and '>'.
+        return [("[", ""), ("p", str(c.meta["source"])[1:-1])]
+    if c.type == "link_close":
+        link_of = hrefs.pop() if hrefs else None
+        return [("d", link_of[0]), ("t", link_of[1])] if link_of else []
+    if c.type == "image":
+        return [("i", f"{c.attrGet('src')}"), ("a", _alt(c)), ("t", _title(c))]
+    return []
+
+def _plain_text(pairs: list[tuple[Token, str]], declares: bool) -> list[_Part]:
+    """_inline_text of an inline with no cut, no form line and no token but text,
+    line breaks and emphasis markers, which have no content."""
+    skip, colon = _header_end([c for c, _ in pairs]) if declares else (0, False)
+    text = "".join([" " if part == "\n" else c.content for c, part in pairs[skip:]])
+    if colon:
+        text = text.removeprefix(":")
+    text = _collapsed(text).strip()  # as _strip_block
+    return [("p", text)] if text else []
+
+def _append_without_cuts(
+    prose: list[str], text: str, start: int, cuts: list[tuple[int, int]], k: int
+) -> None:
+    """Add to prose the text of a token that stands at start in the prose stream,
+    without the cuts from cuts[k] on, each with the white space before it."""
+    done, end = 0, start + len(text)
+    while k < len(cuts) and cuts[k][0] < end:
+        lo, hi = cuts[k]
+        prose.append(text[done : max(lo - start, done)])
+        _trim_end(prose)
+        done = max(hi - start, done)
+        k += 1
+    prose.append(text[done:])
+
+def _strip_block(out: list[_Part]) -> None:
+    """Drop the white space at the ends of a block, which is none of its text: any
+    Unicode white space, since some markdown-it versions drop that at the ends of a
+    paragraph and others keep it."""
+    for end, strip in ((0, str.lstrip), (-1, str.rstrip)):
+        while out and out[end][0] == "p":
+            text = strip(out[end][1])
+            if text:
+                out[end] = ("p", text)
+                break
+            del out[end]
+
+def _inline_text(
+    pairs: list[tuple[Token, str]],
+    cuts: list[tuple[int, int]],
+    declares: bool,
+    form_lines: Collection[int],
+) -> list[_Part]:
+    """The parts of an inline's text: without its declaration header (declares), the
+    citations (cuts) and the lines of form_lines.
+
+    Of a form line only its own text goes, and a construct that stands wholly on
+    form lines. When a construct starts on one, pairs are of offset_tokens, which
+    keep the source of every construct.
+    """
+    out: list[_Part] = []
+    prose: list[str] = []
+    hrefs: list[tuple[str, str] | None] = []  # of each open link (_construct_parts)
+    autolink = False  # in an autolink, whose text is taken from its source
+
+    def flush() -> None:
+        if prose:
+            text = _collapsed("".join(prose))
+            prose.clear()
+            if text:
+                out.append(("p", text))
+
+    skip, colon = _header_end([c for c, _ in pairs]) if declares else (0, False)
+    pos = k = 0  # the offset in the prose stream, the next cut
+    if skip:
+        pos = sum(len(part) for _, part in pairs[:skip])
+        pairs = pairs[skip:]
+    for c, part in pairs:
+        start, pos = pos, pos + len(part)
+        while k < len(cuts) and cuts[k][1] <= start:
+            k += 1
+        kind = c.type
+        # A text or a line break goes with its own line, a construct only when it
+        # stands on form lines as a whole.
+        on_form = bool(form_lines) and c.meta["line"] in form_lines
+        if kind in ("text", "text_special"):
+            if on_form or autolink:
+                continue
+            text = c.content
+            if colon and text:
+                text, colon = text.removeprefix(":"), False
+            _append_without_cuts(prose, text, start, cuts, k)
+            continue
+        if kind == "link_close":
+            autolink = False
+        elif on_form and (
+            kind in ("softbreak", "hardbreak") or _on_form_lines(c, form_lines)
+        ):
+            if kind == "link_open":
+                hrefs.append(None)
+                autolink = c.markup == "autolink"
+            continue
+        if kind == "link_open" and c.markup == "autolink":
+            autolink = True  # also when a citation takes it: its text goes then
+        if k < len(cuts) and cuts[k][0] < pos + (not part) and start < cuts[k][1]:
+            _trim_end(prose)
+            continue
+        if kind in ("softbreak", "hardbreak"):
+            prose.append(" ")
+        elif kind == "html_inline" and c.content.startswith("<!--"):
+            _trim_end(prose)
+        elif found := _construct_parts(c, hrefs):
+            flush()
+            out.extend(found)
+    flush()
+    _strip_block(out)
+    return out
 
 # A run of spaces, which a lead sentence reads as one space: a hard break's space
 # before its line break, or the spaces around a removed citation. The topic keeps
@@ -2656,6 +2929,8 @@ class _DocumentWalker:
         self.tokens = tokens
         self.md_env = md_env
         self.known_types = known_types
+        # extract_node_declaration of each declaring inline, by id(token), read once.
+        self.declarations: dict[int, tuple[str, str | None, str, list[str], str]] = {}
         self.symbol_table = self._local_symbol_table()
         self.ir = GraphIR()
         # Canonical ID → its own NodeAttr. ir.attrs also holds alias keys, which
@@ -2675,6 +2950,8 @@ class _DocumentWalker:
         self.declaring: set[int] = set()
         self.form_lines: dict[int, set[int]] = {}
         self.value_lines: dict[int, set[int]] = {}
+        # Each node's text, one string per block (S15 [data-model], *Text digest*).
+        self.text_blocks: dict[str, list[str]] = {}
 
     def _local_symbol_table(self) -> dict[str, str]:
         # Phase 1: local symbol table, used only by the Explicit Supersession Rule
@@ -2687,6 +2964,7 @@ class _DocumentWalker:
             if tok.type == "inline":
                 decl = extract_node_declaration(tok.children, self.known_types)
                 if decl:
+                    self.declarations[id(tok)] = decl
                     t_name, _, topic, aliases, _ = decl
                     nid = make_canonical_id(t_name, topic)
                     symbol_table[nid] = nid
@@ -2760,17 +3038,72 @@ class _DocumentWalker:
         line of skip (counted from 0 in the inline's content) is not recorded: those
         are the valid F7 [metadata-line] lines, whose value is text (S18 [metadata-grammar]).
         """
-        src = self._current_source()
-        for tgt, rel, offset in scan_citations(tok, self.md_env):
+        owner = self.scope.current_source_node()
+        src = owner or self._current_source()
+        pairs = _prose_token_parts(tok, self.md_env)
+        prose = "".join([part for _, part in pairs])
+        clauses = citation_clauses(prose) if "[" in prose else []
+        lines = _joined_parts(pairs)[1] if clauses else []
+        for rel, targets, start in clauses:
+            offset = lines[start]
             if offset in skip:
                 continue
-            # The citation's own line, not the block's first.
-            self.ir.refs.setdefault(tgt, []).append((line + offset, src))
-            if rel:
-                self.ir.edges.append((src, tgt, rel))
-                self.ir.edge_sites.append((src, tgt, rel, line + offset))
-                self.scope.record_explicit_edge(src, self.resolve(tgt))
-                self.citation_sources[line + offset] = self.scope.current_source_node()
+            for tgt in targets:
+                # The citation's own line, not the block's first.
+                self.ir.refs.setdefault(tgt, []).append((line + offset, src))
+                if rel:
+                    self.ir.edges.append((src, tgt, rel))
+                    self.ir.edge_sites.append((src, tgt, rel, line + offset))
+                    self.scope.record_explicit_edge(src, self.resolve(tgt))
+                    self.citation_sources[line + offset] = owner
+        if owner:
+            forms = self.form_lines.get(id(tok), ())
+            starts = {
+                start for _, targets, start in clauses if targets and lines[start] not in forms
+            }
+            declares = id(tok) in self.declaring
+            cuts = _citation_cuts_in_prose(pairs, starts, prose) if starts else []
+            # Whether a construct that starts on a form line reaches past them needs
+            # its source, which the second tokeniser keeps for every construct.
+            if forms and any(
+                c.type in _CONSTRUCTS and c.meta["line"] in forms for c, _ in pairs
+            ):
+                pairs = _prose_token_parts(tok, self.md_env, offset_tokens(tok, self.md_env))
+            # A NUL stands for code, an image, HTML, an autolink or a bracket, and a
+            # '[' for a link: with neither, the block is one stretch of text.
+            if not (cuts or forms or "\0" in prose or "[" in prose):
+                self._add_text(owner, _plain_text(pairs, declares))
+            else:
+                self._add_text(owner, _inline_text(pairs, cuts, declares, forms))
+
+    def _add_text(self, owner: str, block: list[_Part]) -> None:
+        """Add one block to the text of the node owner; a block with no part is none."""
+        if block:
+            data = "".join([f"{kind}{len(text)}:{text}" for kind, text in block])
+            self.text_blocks.setdefault(owner, []).append(f"{data}|")
+
+    def _on_raw_block(self, i: int) -> int:
+        """A code or HTML block: text of the node in scope, never syntax
+        (FR6 [code-fence-isolation])."""
+        owner = self.scope.current_source_node()
+        if not owner:
+            return i + 1
+        tok = self.tokens[i]
+        text = tok.content
+        # One block in the form of _add_text, written without a list of parts.
+        if tok.type != "html_block":
+            info = tok.info.strip(_BLANKS)  # raw: entities are not decoded
+            data = f"f{len(info)}:{info}k{len(text)}:{text}|"
+        else:
+            html = _without_comments(text).strip(_BLANKS)
+            if not html:
+                return i + 1
+            data = f"H{len(html)}:{html}|"
+        blocks = self.text_blocks.get(owner)
+        if blocks is None:
+            blocks = self.text_blocks[owner] = []
+        blocks.append(data)
+        return i + 1
 
     def walk(self) -> GraphIR:
         """Walk the tokens, then run the end-of-document steps."""
@@ -2785,9 +3118,9 @@ class _DocumentWalker:
         i = 0
         while i < len(tokens):
             tok_type = tokens[i].type
-            # FR6 [code-fence-isolation]: skip fenced and indented code blocks entirely
-            if tok_type in ("fence", "code_block"):
-                i += 1
+            # FR6 [code-fence-isolation]: code and HTML blocks are read for the text alone
+            if tok_type in ("fence", "code_block", "html_block"):
+                i = self._on_raw_block(i)
             elif tok_type == "heading_open":
                 i = self._on_heading(i)
             elif tok_type in ("bullet_list_close", "ordered_list_close"):
@@ -2818,11 +3151,7 @@ class _DocumentWalker:
         line = self._line(i)
         level = int(tok.tag[1]) if len(tok.tag) > 1 else 1
         inline_tok = tokens[i + 1] if i + 1 < len(tokens) else None
-        decl = (
-            extract_node_declaration(inline_tok.children, self.known_types)
-            if inline_tok
-            else None
-        )
+        decl = self.declarations.get(id(inline_tok)) if inline_tok else None
         if list_item_stack:
             # S8 [scope-stack] rule 2-3: heading levels carry no scope inside a list. The
             # item's own declaration was declared with the item.
@@ -2885,7 +3214,7 @@ class _DocumentWalker:
             j += 1
         item_nid = None
         if inline_idx is not None and inline_idx < len(tokens):
-            decl = extract_node_declaration(tokens[inline_idx].children, self.known_types)
+            decl = self.declarations.get(id(tokens[inline_idx]))
             if decl:
                 t_name, qual, topic, aliases, body = decl
                 item_nid = make_canonical_id(t_name, topic)
@@ -2926,7 +3255,7 @@ class _DocumentWalker:
             else None
         )
         if inline_tok and (i + 1) not in self.item_declared_at:
-            decl = extract_node_declaration(inline_tok.children, self.known_types)
+            decl = self.declarations.get(id(inline_tok))
             if decl:
                 t_name, qual, topic, aliases, body = decl
                 nid = make_canonical_id(t_name, topic)
@@ -3005,6 +3334,9 @@ class _DocumentWalker:
             if attr:
                 attr.parent_id = scope.node_parents.get(nid)
                 attr.children_ids = children_map.get(nid, [])
+                text = "".join(self.text_blocks.get(nid, ())).encode("utf-8", "surrogatepass")
+                digest = hashlib.sha256(text).hexdigest()[:16]
+                attr.text_digest = f"{_TEXT_DIGEST_VERSION}:{digest}"
 
         return ir
 
@@ -7877,6 +8209,8 @@ class GraphDiff:
     dependents: list[Dependents]
     new_cycles: list[list[tuple[str, str]]]
     detached: list[str]  # new IDs of the nodes that had an edge and have none
+    text_only: list[str]  # new IDs: the text changed, no edge from or to the node did
+    text_not_compared: list[str]  # new IDs: in both versions, with no two digests to compare
     old_attrs: dict[str, NodeAttr | None]
     new_attrs: dict[str, NodeAttr | None]
 
@@ -7917,7 +8251,18 @@ def _plain_attr(attr: Any) -> NodeAttr | None:
         line=getattr(attr, "line", 0),
         source_file=_plain(getattr(attr, "source_file", "")),
         metadata=_plain(meta) if isinstance(meta, dict) else {},
+        text_digest=_digest(attr),
     )
+
+def _digest(attr: Any) -> str | None:
+    digest = getattr(attr, "text_digest", None)
+    return digest if isinstance(digest, str) else None
+
+def _same_scheme(before: str | None, after: str | None) -> bool:
+    """Whether two text digests can be compared: both set, with one version prefix."""
+    if before is None or after is None:
+        return False
+    return before.partition(":")[0] == after.partition(":")[0]
 
 def _relative_labels(ir: GraphIR, files: Mapping[str, str]) -> GraphIR:
     """ir with each '<file>:root' source (EC1 [root-level-citation]) named by the
@@ -8060,6 +8405,9 @@ def _changes(
             same = mapping.get(before, before) if name == "parent" and before else before
             if _words(same) != _words(after):
                 fields.append((name, before, after))
+        was, now = _digest(old_attrs[old_id]), _digest(new_attrs[new_id])
+        if _same_scheme(was, now) and was != now:
+            fields.append(("text", None, None))  # a digest is no value to show
         if fields:
             changed.append(NodeChange(old_id, new_id, fields))
     return changed
@@ -8231,6 +8579,8 @@ def compare(
         if (old_graph.in_degree(o) or old_graph.out_degree(o))
         and not (new_graph.in_degree(n) or new_graph.out_degree(n))
     )
+    edge_changes = [*edges_added, *edges_removed, *relabelled]
+    relinked = {end for change in edge_changes for end in change[:2]}
     return GraphDiff(
         removed=removed,
         added=added,
@@ -8252,6 +8602,14 @@ def compare(
         + _dependents(new_graph, {c.new_id for c in changed}, False),
         new_cycles=new_graph.cycles_outside(known),
         detached=detached,
+        text_only=[
+            c.new_id
+            for c in changed
+            if c.new_id not in relinked and any(f == "text" for f, _, _ in c.fields)
+        ],
+        text_not_compared=[
+            n for o, n in pairs if not _same_scheme(_digest(old_attrs[o]), _digest(new_attrs[n]))
+        ],
         old_attrs=old_attrs,
         new_attrs=new_attrs,
     )
@@ -8989,7 +9347,8 @@ COMMANDS: list[dict[str, Any]] = [
         "output": {
             "json": (
                 "GraphIR serialised as JSON (nodes, edges, attrs: each node's type, "
-                "topic, ... and metadata, the F7 key -> value strings with sorted keys, refs, "
+                "topic, ... and metadata, the F7 key -> value strings with sorted keys, and "
+                "text_digest, a digest of its text or null, refs, "
                 "cross_edges: the edges written as cross-boundary blocks, "
                 "relation_classes: relation -> 'causal' or 'flow', keys sorted, "
                 "edge_sites: [source, target, relation, line] for each written edge, "
@@ -9016,10 +9375,11 @@ COMMANDS: list[dict[str, Any]] = [
             "What changed in the graph between two versions, and which nodes have a "
             "path to it. Called as 'prosedag diff OLD NEW', with no <document> before "
             "it (write ./diff for a document named diff). OLD and NEW are two files "
-            "or two directories. It does NOT compare the text of nodes: a node whose "
-            "words changed but whose graph data did not is not reported; only its "
-            "type, qualifier, topic, aliases, parent, file, metadata and edges are "
-            "compared. A [ref:] or untyped citation is no edge, so adding or "
+            "or two directories. Compared are each node's type, qualifier, topic, "
+            "aliases, parent, file, metadata and text, and the edges. The text is "
+            "compared by a digest and is never shown; citations, [edge:] and [meta:] "
+            "lines, HTML comments and line wraps are no change of text, and text "
+            "outside every node is not compared. A [ref:] or untyped citation is no edge, so adding or "
             "removing one is not reported; it only counts for who cited a removed "
             "or renamed node, and check finds the broken ones. "
             "Files are compared by their path from OLD and from NEW; two "
@@ -9102,7 +9462,8 @@ COMMANDS: list[dict[str, Any]] = [
                         "description": (
                             "A node of NEW, renamed ones included, with changes: "
                             "[{field, old, new}], field one of type, qualifier, topic, "
-                            "aliases, parent, file, metadata, in this order."
+                            "aliases, parent, file, metadata, text, in this order. The "
+                            "entry of text is {field: 'text'}, with no old and new."
                         ),
                     },
                     "edges_added": {
@@ -9149,6 +9510,24 @@ COMMANDS: list[dict[str, Any]] = [
                     "detached": {
                         "type": "array",
                         "description": "Nodes of NEW that have no edge and had one in OLD.",
+                    },
+                    "text_changed_edges_not": {
+                        "type": "array",
+                        "description": (
+                            "Nodes of NEW, renamed ones included, whose text changed "
+                            "and that are no end of an edge in edges_added, "
+                            "edges_removed or edges_relation_changed: their edges may "
+                            "be out of date."
+                        ),
+                    },
+                    "text_not_compared": {
+                        "type": "object",
+                        "description": (
+                            "{count, nodes}: the IDs in NEW of the nodes in both "
+                            "versions whose text was not compared, since the parser "
+                            "records no digest in one of them or both, or digests of "
+                            "two schemes. It is no difference: changed stays false."
+                        ),
                     },
                 },
             },
@@ -10994,7 +11373,10 @@ def _diff_json(args: argparse.Namespace, diff: GraphDiff) -> dict[str, Any]:
         "nodes_changed": [
             {
                 **new(c.new_id),
-                "changes": [{"field": f, "old": a, "new": b} for f, a, b in c.fields],
+                "changes": [
+                    {"field": f} if f == "text" else {"field": f, "old": a, "new": b}
+                    for f, a, b in c.fields
+                ],
             }
             for c in diff.changed
         ],
@@ -11013,6 +11395,11 @@ def _diff_json(args: argparse.Namespace, diff: GraphDiff) -> dict[str, Any]:
         "dependents": dependents,
         "new_cycles": diff.new_cycles,
         "detached": [new(n) for n in diff.detached],
+        "text_changed_edges_not": [new(n) for n in diff.text_only],
+        "text_not_compared": {
+            "count": len(diff.text_not_compared),
+            "nodes": diff.text_not_compared,
+        },
     }
 
 def _diff_node(node: dict[str, Any]) -> str:
@@ -11050,7 +11437,10 @@ def _diff_cited(entry: dict[str, Any]) -> list[str]:
 
 def _diff_change(change: dict[str, Any]) -> list[str]:
     """One changed field; metadata is one line for each changed key."""
-    field, before, after = change["field"], change["old"], change["new"]
+    field = change["field"]
+    if field == "text":
+        return ["    text: changed"]
+    before, after = change["old"], change["new"]
     if field != "metadata":
         return [f"    {field}: {_diff_value(before)} -> {_diff_value(after)}"]
     lines = []
@@ -11080,8 +11470,10 @@ def _diff_dependents(entries: list[dict[str, Any]]) -> list[str]:
 
 def _diff_text(report: dict[str, Any]) -> list[str]:
     """The text report of _diff_json's object, a section for each non-empty list."""
+    skipped = report["text_not_compared"]["count"]
+    note = [f"Text not compared for {skipped} node(s): no two digests of one version."]
     if not report["changed"]:
-        return ["No changes."]
+        return ["No changes.", *(note if skipped else [])]
     lines: list[str] = []
 
     def section(title: str, key: str, rows: Callable[[Any], list[str]]) -> None:
@@ -11126,7 +11518,8 @@ def _diff_text(report: dict[str, Any]) -> list[str]:
         lambda cycle: ["  " + _one_line(" -> ".join([u for u, _ in cycle] + [cycle[0][0]]))],
     )
     section("Nodes that have no edge now and had one", "detached", node)
-    return lines
+    section("Text changed, edges not", "text_changed_edges_not", node)
+    return lines + (note if skipped else [])
 
 def _cmd_diff(args: argparse.Namespace) -> int:
     loaded = _load_parser(args), _parser_config(args)

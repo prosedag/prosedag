@@ -1342,6 +1342,7 @@ interface Node {            // GraphIR: id in `nodes`, the rest in `attrs[id]` (
   parent_id?: string;       // Lexical container ID (Structural Index; null if root)
   children_ids: string[];   // Lexical children IDs (Structural Index)
   metadata: Record<string, string>;  // {"status": "accepted"}: F7 lines, first value per key (S18)
+  text_digest?: string | null;  // "v1:" + 16 hex digits of the node's text (*Text digest*); null when a parser records none
   line: number;             // line on which the header text starts (1-based)
   source_file: string;      // "docs/services/ingest.md": the path as given on the command line;
                             // under a directory argument, the directory joined with the file's
@@ -1374,6 +1375,31 @@ refs: Record<string, [line: number, source: string][]>;  // citation index: targ
 **Edges are a set.** After alias and file-qualifier binding, `edges` holds each `(source, target, relation)` triple once, in single-file and in workspace mode, so an alias citation and a canonical citation of the same target give one edge. An orphan edge (EC1 [root-level-citation]) has no source node; it is in `edges` and counts as an edge of its target.
 
 **Metadata.** `metadata` maps each key that an F7 [metadata-line] line set on the node to its value, as written (S18 [metadata-grammar]); a node with no metadata line has `{}`. Values are strings: a config `kind` (S19 [metadata-policy]) checks a value and never converts it. Keys have no order.
+
+**Text digest.** `text_digest` is a digest of the node's text. It tells whether two versions of the text are equal, and nothing else. The default parser records it for every declared node; a parser that records none leaves it null. The expected blocks of the conformance examples leave the field out, so an implementation need not compute it to conform.
+
+1. **What belongs to a node.** The text of a node is what the scope rules give it (S8 [scope-stack]): every block, or part of a declaring block after its header, whose source is this node, which is the source that a citation written at that place would have (EC2 [nested-typed-citation]). So the blocks of a nested child belong to the child, and a paragraph after the child belongs to the parent again. A heading without a type that ends the scope ends the text. A declaration as a heading owns the blocks of its section that no child owns, deeper headings without a type that do not end its scope included. In a list item, the blocks of the item that come before the declaration belong to the item's node too. A block outside every node is in no node's text.
+2. **Blocks and parts.** Each paragraph, heading, table, code block and HTML block is one block, and a node's blocks count in document order. A block is a list of parts, each with a kind; a block with no part is left out. *White space* here means spaces, tabs and line breaks, and nothing else: a no-break space counts as a character. The declaration header, up to and including its colon, is no part.
+   - **Citations.** A citation (F4 [untyped-citation], F5 [typed-citation], F8 [ref-citation]; only a bracket that the parser reads as a citation) is no part, with everything in its bracket, and it goes together with the white space before it. So adding or removing a citation is no change of text. A citation that takes the bracket of a link takes the whole link. A change of refs alone is therefore not reported.
+   - **Form lines.** Edges and metadata are compared on their own, so of an F6 [cross-boundary-edge] or F7 [metadata-line] line only its own text goes, with the line break that ends it. A code span, link, image or inline HTML that stands wholly on such lines goes with them. One that reaches onto a line that is no such line counts: a code span, image or tag as a whole; a link by its start, destination and title, and the text of the link that is not on such a line.
+3. **The parts of a paragraph, heading or table,** which CommonMark reads alike (a table is text to it):
+
+   | Kind | Part |
+   | :--- | :--- |
+   | `p` | text, with escapes and entities decoded. A line break, soft or hard, is a space, and a run of white space is one space. Emphasis and `Strong` markers are no text, and neither is an HTML comment, which goes with the white space before it. |
+   | `c` | the content of a code span, as CommonMark gives it |
+   | `h` | an inline HTML tag or other inline HTML, not a comment; a run of white space in it is one space |
+   | `[` | the start of a link or autolink; empty. The link's text follows as other parts; the text of an autolink is what stands between `<` and `>` |
+   | `d` | the end of a link: its destination, with escapes and entities decoded, then percent-encoded: each character but the ASCII letters and digits and ``;/?:@&=+$,-_.!~*'()#`` becomes `%XX` for each byte of its UTF-8 form, and a `%XX` that is there stays. In an `http:`, `https:` or `mailto:` URL, or one that starts with `//`, a host name with non-ASCII letters is written in punycode. An autolink of an email address has `mailto:` before it. |
+   | `t` | the title that follows a `d` or an `a` part, with each run of white space as one space; empty if there is none |
+   | `i` | the destination of an image, written as for `d` |
+   | `a` | the alt text of that image as plain text, without HTML comments (each with the white space before it), with each run of white space as one space |
+
+   Text that stands together is **one** `p` part, also where an emphasis marker, a removed citation, a removed comment or a form line stood in it, and an empty `p` part is not written: `a *b* c` is `p5:a b c|`. At the start and end of a paragraph, heading or table all Unicode white space is dropped, a no-break space included.
+4. **Code and HTML blocks.** A code block is an `f` part, its info string as written (entities not decoded) without the white space around it (empty for an indented code block), and a `k` part, its content as written, without what its containers take and with each line ending as a line feed. So a fenced and an indented code block with no info string and the same content are equal. An HTML block is one `H` part: the block as written, without its comments and then without the white space at its ends. A comment goes, with the white space before it, only when it is closed and stands outside a tag, a CDATA section (`<![CDATA[` to `]]>`) and a processing instruction (`<?` to `?>`); one of these two that is not closed runs to the end of the block. A block that starts with `<script`, `<pre`, `<style` or `<textarea` is taken as written, and so is such an element inside another block.
+5. **The digest.** Each part is written as its kind, the number of code points of its text, a colon and the text. The parts of a block are written one after the other, followed by `|`. The blocks are written one after the other, encoded as UTF-8. `text_digest` is `v1:` and the first 16 lowercase hex digits of the SHA-256 of those bytes; a node with no block has the digest of no bytes. `v1` names this scheme, so that digests of two schemes are not compared.
+
+Container markers (blockquote, list), thematic breaks and link reference definitions are no text, and frontmatter is not read (S14 [immutable-syntax]). So a rewrapped paragraph, a paragraph turned into a list item and a list marker changed from `*` to `-` are no change, while a word moved over a block border, or text turned into code, is one. The workspace merge and binding keep the digest, and `export --format json` writes it.
 
 **Topic.** `topic` is the header's topic text as S4 [header-grammar] reads it (decoded, with each line break as one space), trimmed at both ends as in S1 [canonical-id] step 4. Inner spaces are kept, and NFKC applies only to the ID, never to `topic`.
 
@@ -2278,5 +2304,6 @@ This appendix is not normative. It maps each decision that changed the text abov
 | `duplicate-alias` | 2026-12-23 | S3 [alias-resolution] (`W_DUPLICATE_ALIAS`: `lint` reports two nodes that declare one alias, within a file and across the files it reads; `check` does not change); §7.1 (the code) |
 | `sarif-output` | 2026-12-23 | S21 [diagnostic-reporting] (*SARIF*: `check` and `lint` write their findings as SARIF 2.1.0), S15 [data-model] (the planned fields are no longer tied to the SARIF output) |
 | `table-cell-label` | 2026-12-23 | S5 [compiler-linter-split], §7.1 (`W_HEADER_NOT_FIRST`: in a row of a GFM table the label is also read from the last `\|` before the header) |
+| `text-digest` | 2026-12-23 | S15 [data-model] (`text_digest` optional: a digest of each node's text; what the text of a node is and what is hashed) |
 
 Two corrections also changed the illustrative code and walkthrough: §4.3 step 3 resolves the relation after the pop, and §4.2 commits candidates only at document end.

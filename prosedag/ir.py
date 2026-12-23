@@ -7,7 +7,8 @@ relation_classes, superseded and edge_sites are optional):
     attrs  — optional per-node data (NodeAttr), keyed by node id; a NodeAttr's
              ``metadata`` maps each key a F7 [metadata-line] line set on the node to its
              string value (S18 [metadata-grammar]), and is exported with sorted keys;
-             an attr object without the attribute exports {}.
+             an attr object without the attribute exports {}. ``text_digest`` is a
+             digest of the node's text, or None (S15 [data-model]).
              The keys of attrs are not the node list: a node may have no entry, and
              attrs may have keys that are not in nodes (the default parser also keys
              each alias, and to_json writes those entries). Loop over nodes and look
@@ -74,13 +75,16 @@ class NodeAttr:
     extra: dict[str, Any] = field(default_factory=dict)
     # F7 [metadata-line] key → value, as written, first value per key (S18 [metadata-grammar])
     metadata: dict[str, str] = field(default_factory=dict)
+    # A digest of the node's text, "v1:..." (S15 [data-model]); None when a parser records none
+    text_digest: str | None = None
 
 
 def _attr_json(attr: Any) -> dict[str, Any]:
     """One attr as to_json writes it: its fields, with metadata under sorted keys.
 
-    An attr object that lacks the attribute (a third-party parser's, or one built
-    before the field existed) exports an empty metadata and never raises. A value
+    An attr object that lacks one of the two attributes (a third-party parser's, or
+    one built before the field existed) exports an empty metadata or a null
+    text_digest and never raises. A value
     asdict cannot deep-copy, such as a generator or dict.keys() in extra, is taken
     as it is, and to_json writes it through _json_default.
     """
@@ -90,6 +94,8 @@ def _attr_json(attr: Any) -> dict[str, Any]:
         data = {f.name: getattr(attr, f.name) for f in fields(attr) if hasattr(attr, f.name)}
     meta = getattr(attr, "metadata", None)
     data["metadata"] = dict(sorted(meta.items())) if isinstance(meta, dict) else {}
+    digest = getattr(attr, "text_digest", None)
+    data["text_digest"] = digest if isinstance(digest, str) else None
     return data
 
 
