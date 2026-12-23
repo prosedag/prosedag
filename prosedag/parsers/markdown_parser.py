@@ -1766,10 +1766,15 @@ class HeadingClosure(NamedTuple):
 
 
 class LintFacts(NamedTuple):
-    """What the linter reads from the walker parse() uses (lint_facts)."""
+    """What the linter reads from the walker parse() uses (lint_facts).
+
+    citation_sources maps each line that holds a typed citation to the node its
+    edge starts at, None when it has no source node (EC1 [root-level-citation]).
+    """
 
     meta_settings: list[MetaSetting]
     heading_closures: dict[int, HeadingClosure]
+    citation_sources: dict[int, str | None]
 
 
 class _DocumentWalker:
@@ -1795,6 +1800,8 @@ class _DocumentWalker:
         self.meta_settings: list[MetaSetting] = []
         # Each untyped heading, by its first line (S8 [scope-stack], *Advisory (lint)*).
         self.heading_closures: dict[int, HeadingClosure] = {}
+        # The source node of the typed citations on each line, None without one.
+        self.citation_sources: dict[int, str | None] = {}
         self.doc_path = doc_path
         self.tokens = tokens
         self.md_env = md_env
@@ -1905,6 +1912,7 @@ class _DocumentWalker:
                 self.ir.edges.append((src, tgt, rel))
                 self.ir.edge_sites.append((src, tgt, rel, line + offset))
                 self.scope.record_explicit_edge(src, self.resolve(tgt))
+                self.citation_sources[line + offset] = self.scope.current_source_node()
 
     def walk(self) -> GraphIR:
         """Walk the tokens, then run the end-of-document steps."""
@@ -2214,9 +2222,10 @@ def _parse_text(text: str, doc_path: str, cfg: dict[str, Any]) -> GraphIR:
 
 
 def lint_facts(text: str, config: str | dict | None = None) -> LintFacts:
-    """The F7 [metadata-line] lines and the untyped headings' closures of *text*.
+    """The F7 [metadata-line] lines, the untyped headings' closures and the typed
+    citations' source nodes of *text*.
 
-    Both come from the walker parse() uses, so they hold what parse() reads: each F7
+    All come from the walker parse() uses, so they hold what parse() reads: each F7
     line's node is the one parse() sets it on (S18 [metadata-grammar]), and a line a
     node already has the key for is not kept. A repeated declaration is skipped
     here, not an error, so the linter, the one caller, reads every line of a
@@ -2237,4 +2246,4 @@ def lint_facts(text: str, config: str | dict | None = None) -> LintFacts:
         lenient=True,
     )
     walker.walk_tokens()
-    return LintFacts(walker.meta_settings, walker.heading_closures)
+    return LintFacts(walker.meta_settings, walker.heading_closures, walker.citation_sources)

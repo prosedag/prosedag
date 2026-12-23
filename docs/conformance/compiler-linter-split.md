@@ -947,3 +947,140 @@ Without the space and the colon, the span reads as a function call and gets no w
   "nodes": {}
 }
 ```
+
+A declaration after a clause label declares no node and lints `W_HEADER_NOT_FIRST`; its typed citation gives its edge to the node above (S5 [compiler-linter-split]).
+
+```markdown
+**Goal (Uptime) [@UP]:** base.
+
+**Claim (Prior):** prior. [-> @UP (supports)]
+
+(a) **Constraint (Limit):** five. [-> @UP (constrains)]
+```
+
+```json expected
+{
+  "nodes": {"@goal:uptime": {"type": "Goal", "topic": "Uptime", "line": 1, "aliases": ["@UP"]}, "@claim:prior": {"type": "Claim", "topic": "Prior", "line": 3}},
+  "edges": [["@claim:prior", "@goal:uptime", "supports"], ["@claim:prior", "@goal:uptime", "constrains"]],
+  "refs": {"@goal:uptime": [[3, "@claim:prior"], [5, "@claim:prior"]]},
+  "lint": ["W_HEADER_NOT_FIRST"]
+}
+```
+
+With the label after the colon, the same clause declares its node, which is the edge's source (S5 [compiler-linter-split]).
+
+```markdown
+**Goal (Uptime) [@UP]:** base.
+
+**Claim (Prior):** prior. [-> @UP (supports)]
+
+- **Constraint (Limit):** (a) five. [-> @UP (constrains)]
+```
+
+```json expected
+{
+  "nodes": {"@goal:uptime": {"type": "Goal", "topic": "Uptime", "line": 1, "aliases": ["@UP"]}, "@claim:prior": {"type": "Claim", "topic": "Prior", "line": 3}, "@constraint:limit": {"type": "Constraint", "topic": "Limit", "line": 5, "parent": "@claim:prior"}},
+  "edges": [["@claim:prior", "@goal:uptime", "supports"], ["@constraint:limit", "@goal:uptime", "constrains"], ["@claim:prior", "@constraint:limit", "contains"]],
+  "refs": {"@goal:uptime": [[3, "@claim:prior"], [5, "@constraint:limit"]]}
+}
+```
+
+A declaration right after a table cell's `|` declares no node (S5 [compiler-linter-split]).
+
+```markdown
+**Goal (Uptime) [@UP]:** base.
+
+**Claim (Prior):** prior. [-> @UP (supports)]
+
+| Rule | Text |
+|---|---|
+| 1 | **Constraint (Limit):** five. [-> @UP (constrains)] |
+```
+
+```json expected
+{
+  "nodes": {"@goal:uptime": {"type": "Goal", "topic": "Uptime", "line": 1, "aliases": ["@UP"]}, "@claim:prior": {"type": "Claim", "topic": "Prior", "line": 3}},
+  "edges": [["@claim:prior", "@goal:uptime", "supports"], ["@claim:prior", "@goal:uptime", "constrains"]],
+  "refs": {"@goal:uptime": [[3, "@claim:prior"], [7, "@claim:prior"]]},
+  "lint": ["W_HEADER_NOT_FIRST"]
+}
+```
+
+A number before a header in a heading is a label: the heading declares no node and closes the lead above, so the edge has no source node (S5 [compiler-linter-split]).
+
+```markdown
+**Goal (Uptime) [@UP]:** base.
+
+**Claim (Prior):** prior. [-> @UP (supports)]
+
+## 4.2 **Constraint (Limit):** five. [-> @UP (constrains)]
+```
+
+```json expected
+{
+  "nodes": {"@goal:uptime": {"type": "Goal", "topic": "Uptime", "line": 1, "aliases": ["@UP"]}, "@claim:prior": {"type": "Claim", "topic": "Prior", "line": 3}},
+  "edges": [["@claim:prior", "@goal:uptime", "supports"], [null, "@goal:uptime", "constrains"]],
+  "refs": {"@goal:uptime": [[3, "@claim:prior"], [5, null]]},
+  "check": ["E_ORPHAN_EDGE"],
+  "lint": ["W_HEADER_NOT_FIRST"]
+}
+```
+
+A task box is a label (S5 [compiler-linter-split]).
+
+```markdown
+- [ ] **Risk (Disk):** full.
+```
+
+```json expected
+{
+  "nodes": {},
+  "lint": ["W_HEADER_NOT_FIRST"]
+}
+```
+
+Two clauses on two lines of one paragraph each lint, and so does a label in bold with a dash (S5 [compiler-linter-split]).
+
+```markdown
+**(a)** **Claim (A):** a.
+– b) **Claim (B):** b.
+```
+
+```json expected
+{
+  "nodes": {},
+  "lint": ["W_HEADER_NOT_FIRST", "W_HEADER_NOT_FIRST"]
+}
+```
+
+A line that starts with words is prose, and so is a line that starts with a code span or holds a near miss after a label (S5 [compiler-linter-split]).
+
+```markdown
+See **Claim (A):** a.
+
+`(b)` **Claim (B):** b.
+
+(c) **Claim (C)** c.
+
+e.g. **Claim (D):** d.
+```
+
+```json expected
+{
+  "nodes": {}
+}
+```
+
+A line that continues a paragraph lints `W_CONTINUATION_HEADER` only (S5 [compiler-linter-split]).
+
+```markdown
+Text.
+2. **Claim (A):** a.
+```
+
+```json expected
+{
+  "nodes": {},
+  "lint": ["W_CONTINUATION_HEADER"]
+}
+```

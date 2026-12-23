@@ -8,6 +8,8 @@ Implements advisory validation rules:
   before the topic is missing, the topic is unbalanced, blank or several
   parenthesised groups, or an alias tag breaks the Alias grammar, so no node is
   declared)
+- S5 [compiler-linter-split]: W_HEADER_NOT_FIRST (a declaration header after only a
+  label on its line, or right after the '|' of a table cell, so it declares no node)
 - S6 [citation-grammar]: W_UNSPACED_ARROW (Citation arrow missing whitespace before target)
 - S6 [citation-grammar]: W_MALFORMED_CITATION (reports a list item of a citation that is not a target,
   an unclosed citation and a malformed F8 [ref-citation] reference citation)
@@ -51,7 +53,8 @@ from __future__ import annotations
 import datetime
 import errno
 import re
-from collections.abc import Callable
+from bisect import bisect_left, bisect_right
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
@@ -77,6 +80,7 @@ from prosedag.parsers.markdown_parser import (
     _frontmatter_blanked,
     _is_target,
     _prose_part,
+    _prose_token_parts,
     _read_document,
     alias_is_well_formed,
     citation_clauses,
@@ -137,6 +141,22 @@ _SPAN_BREAK_RE = re.compile(r"[ \t]*\n[ \t]*")
 
 # A colon in a header's source: plain, backslash-escaped or a character reference.
 _WRITTEN_COLON_RE = re.compile(r"\\?:|&(?:colon|#0*58|#[xX]0*3[aA]);")
+
+# A header after a label (S5 [compiler-linter-split]). _LABEL_PART_RE is one part of a
+# label, read on the decoded text without emphasis markers, NUL for inline HTML: a
+# number ('4.2', '1)', also after a section sign), up to five letters or digits in '()' or '[]', a letter
+# or a roman numeral with '.' or ')', a task box, or a run with no letter and no digit.
+_ROMAN = r"m{0,3}(?:cm|cd|d?c{0,3})(?:xc|xl|l?x{0,3})(?:ix|iv|v?i{0,3})"
+_LABEL_PART_RE = re.compile(
+    r"(?:\xa7[^\S\n]*)?[0-9]+(?:\.[0-9]+)*[.)]?(?![^\W_])"
+    r"|\([^\W_]{1,5}\)|\[[^\W_]{1,5}\]|\[[ xX]\]"
+    rf"|(?:[^\W\d_]|(?=[ivxlcdm]){_ROMAN}|(?=[IVXLCDM]){_ROMAN.upper()})[.)](?![^\W_])"
+    r"|\x00|(?:[^\w\s(\[\x00]|_)+"
+)
+_MAX_LABEL_PARTS = 4
+_TASK_BOX_RE = re.compile(r"\[[ xX]\]")
+# A '|' in a label that is a cell border: not escaped, not in inline HTML.
+_CELL_BORDER_RE = re.compile(r"<[^>]*>|\\.|(?P<border>\|)", re.S)
 
 # What stat() fails with for a path that names no file.
 _MISSING_ERRNOS = frozenset(
@@ -1100,9 +1120,11 @@ def lint_text(
     src_lines = source_lines(text)
     joining_headings = _headings_that_join(tokens)
     open_items = 0
+    open_quotes = 0
     for tok_idx, tok in enumerate(tokens):
         line = tok.map[0] + 1 if tok.map else 1
         open_items += {"list_item_open": 1, "list_item_close": -1}.get(tok.type, 0)
+        open_quotes += {"blockquote_open": 1, "blockquote_close": -1}.get(tok.type, 0)
 
         # FR6 [code-fence-isolation] rule 1: no check reads code for its content; the
         # one exception, W_INDENTED_CODE_HEADER, is in _indentation_guard_warnings.
@@ -1130,6 +1152,20 @@ def lint_text(
             )
         )
         warnings.extend(_header_warnings(tok, md_env, types, qualifiers, line, file_path))
+        warnings.extend(
+            _header_not_first_warnings(
+                tok,
+                tokens[tok_idx - 1].markup,
+                open_items > 0,
+                open_quotes,
+                md_env,
+                types,
+                facts.citation_sources,
+                meta_by_line,
+                line,
+                file_path,
+            )
+        )
         # An inline's opener: a heading_open or a paragraph_open (whose markup is empty).
         warnings.extend(
             _setext_declaration_warnings(tokens[tok_idx - 1], tok, types, src_lines, file_path)
@@ -1140,9 +1176,13 @@ def lint_text(
             )
         )
 
-    warnings = _merged_by_line(
-        warnings, _indentation_guard_warnings(tokens, src_lines, md_env, types, file_path)
-    )
+    guards = _indentation_guard_warnings(tokens, src_lines, md_env, types, file_path)
+    # A line that continues a paragraph has its own warning, never both.
+    continued = {w.line for w in guards if w.code == "W_CONTINUATION_HEADER"}
+    warnings = [
+        w for w in warnings if w.code != "W_HEADER_NOT_FIRST" or w.line not in continued
+    ]
+    warnings = _merged_by_line(warnings, guards)
     warnings = _merged_by_line(warnings, _nesting_limit_errors(md_env, file_path))
 
     # Each warning on one line: a quote or suggestion holds a line break only as
@@ -1715,6 +1755,212 @@ def _strong_header_warnings(
                     file=file_path,
                 )
             )
+    return warnings
+
+
+# ---------------------------------------------------------------------------
+# S5 [compiler-linter-split]: W_HEADER_NOT_FIRST.
+# ---------------------------------------------------------------------------
+
+
+def _is_label(source: str, env: dict) -> bool:
+    """Whether source, what stands before a header on its line, is only a label: one to
+    four parts (_LABEL_PART_RE), in emphasis or not, with no code, link or image."""
+    text = ""
+    for c in _LINT_MD.parseInline(source.strip(), dict(env))[0].children or []:
+        if c.type == "text":
+            text += c.content
+        elif c.type == "html_inline":
+            text += "\x00"
+        elif c.type not in ("em_open", "em_close", "strong_open", "strong_close"):
+            return False
+    text = text.strip()
+    at = parts = 0
+    while at < len(text) and parts < _MAX_LABEL_PARTS:
+        part = _LABEL_PART_RE.match(text, at)
+        if part is None:
+            return False
+        parts += 1
+        at = part.end()
+        while at < len(text) and text[at].isspace():
+            at += 1
+    return parts > 0 and at == len(text)
+
+
+def _follows_pipe(content: str, line_start: int, start: int) -> bool:
+    """Whether only spaces and tabs stand between content[start] and a '|' before it on
+    its line that is not escaped. A '|' in a code span or in HTML never does: the
+    construct's own end stands after it."""
+    at = start - 1
+    while at >= line_start and content[at] in " \t":
+        at -= 1
+    if at < line_start or content[at] != "|":
+        return False
+    slashes = at
+    while slashes > line_start and content[slashes - 1] == "\\":
+        slashes -= 1
+    return (at - slashes) % 2 == 0
+
+
+class _Misplaced(NamedTuple):
+    """A header that would declare a node if it stood first in its block."""
+
+    strong: int  # which of the inline's top-level Strong spans it is, from 0
+    row: int  # its line in the inline, from 0
+    header: str  # as written
+    label: str  # as written, in a table cell the part in that cell; may be empty there
+    in_cell: bool  # whether a table cell's '|' stands before it on its line
+
+
+def _misplaced_headers(
+    tok: Token, env: dict, types: set[str], skip: Collection[int], table_rows: bool
+) -> list[_Misplaced]:
+    """The headers of an inline that only a label or, with table_rows, the '|' of a
+    table cell keeps from declaring a node; none on a line of skip (from 0).
+
+    One pass: a line that has words before one header has them before every later
+    one, so its label is read no further.
+    """
+    children, content = tok.children or [], tok.content
+    if "**" not in content and "__" not in content:
+        return []
+    line_starts = [0, *(m.end() for m in re.finditer("\n", content))]
+    found: list[_Misplaced] = []
+    worded: set[int] = set()
+    nth = -1
+    for i, c in enumerate(children):
+        if c.type != "strong_open" or c.level:
+            continue
+        nth += 1
+        close = span_close_index(children, i)
+        if extract_node_declaration(children[i : close + 2], types) is None:
+            continue
+        start = c.meta["pos"] - len(c.markup) + 1
+        row = bisect_right(line_starts, start) - 1
+        if row in skip:
+            continue
+        label = ""
+        in_cell = table_rows and _follows_pipe(content, line_starts[row], start)
+        if not in_cell:
+            if row in worded:
+                continue
+            label = content[line_starts[row] : start].strip()
+            if not _is_label(label, env):
+                worded.add(row)
+                continue
+            borders = [m.end() for m in _CELL_BORDER_RE.finditer(label) if m["border"]]
+            if table_rows and borders:
+                in_cell, label = True, label[borders[-1] :].strip()
+        _, has_colon = _span_payload(children[i : close + 2], 0)
+        header = _written_span(children[i : close + 2], 0, has_colon, content)
+        found.append(_Misplaced(nth, row, header, label, in_cell))
+    return found
+
+
+def _header_not_first_warnings(
+    tok: Token,
+    heading: str,
+    in_list_item: bool,
+    quote_depth: int,
+    env: dict,
+    types: set[str],
+    citation_sources: dict[int, str | None],
+    meta_lines: Collection[int],
+    line: int,
+    file_path: str,
+) -> list[LintWarning]:
+    """W_HEADER_NOT_FIRST for each header of an inline that stands after only a label on
+    its line, or right after a table cell's '|' (S5 [compiler-linter-split]).
+
+    heading is the heading's markup, empty for a paragraph; line is the inline's
+    first line. A valid F7 [metadata-line] line's text is a value. The message names
+    the node that each typed citation after the header belongs to now, from the
+    parser's walk (citation_sources): the citations up to the next such header and,
+    for a table row, the end of its line.
+    """
+    atx = heading.startswith("#")
+    skip = {n - line for n in meta_lines if n >= line}
+    found = _misplaced_headers(tok, env, types, skip, table_rows=not atx)
+    if not found:
+        return []
+
+    # Where each header and each typed citation stand in the prose stream.
+    strongs: list[int] = []
+    cites: list[tuple[int, int, int]] = []  # start, end and line of a typed citation
+    sources: list[str] = []
+    if "[" in tok.content:
+        parts: list[str] = []
+        size = 0
+        for c, part in _prose_token_parts(tok, env):
+            if c.type == "strong_open" and not c.level:
+                strongs.append(size)
+            parts.append(part)
+            size += len(part)
+        prose, prose_lines = "".join(parts), inline_prose_lines(tok, env)[1]
+        sources = _inline_prose_sources(tok, env)
+        closers = [i for i, ch in enumerate(prose) if ch == "]"]
+        cites = [
+            (start, closers[bisect_left(closers, start)] + 1, prose_lines[start])
+            for rel, targets, start in citation_clauses(prose)
+            if rel and targets and line + prose_lines[start] in citation_sources
+        ]
+    starts = [start for start, _, _ in cites]
+
+    warnings: list[LintWarning] = []
+    for k, header in enumerate(found):
+        message = f"'{header.header}' declares no node: a declaration has to start its block, "
+        if not header.in_cell:
+            message += f"and the label '{header.label}' stands before it."
+        elif header.label:
+            message += f"and here it follows a '|' and the label '{header.label}', as in a table cell."
+        else:
+            message += "and here it follows a '|', as in a table cell."
+
+        if cites:
+            first = bisect_left(starts, strongs[header.strong])
+            after = bisect_left(starts, strongs[found[k + 1].strong]) if k + 1 < len(found) else len(cites)
+            if header.in_cell:
+                after = min(after, bisect_right(cites, header.row, key=lambda c: c[2]))
+            # A clause with several relations is one citation.
+            if first < after:
+                start, end, row = cites[first]
+                quoted = _SPAN_BREAK_RE.sub(" ", "".join(sources[start:end]))
+                node = citation_sources[line + row]
+                owner = f"belongs to '{node}' now" if node else "has no source node now"
+                more = len({s for s, _, _ in cites[first:after]}) - 1
+                subject = f"The typed citation '{quoted}' after it"
+                if more:
+                    subject = f"The typed citations after it, '{quoted}' and {more} more,"
+                    owner = f"belong to '{node}' now" if node else "have no source node now"
+                message += f" {subject} {owner}."
+
+        fixed = " ".join(part for part in (header.header, header.label, "…") if part)
+        if header.in_cell:
+            message += (
+                " Write the declaration outside the table, as a block of its own or a "
+                f"list item: '- {fixed}'."
+            )
+        elif atx:
+            message += f" Write '{fixed}', so that the header starts the heading."
+        elif header.row or heading:
+            blank = "after a blank line"
+            if quote_depth:
+                blank += " that keeps its '>'"
+            message += f" Write it as a list item, '- {fixed}', or as '{fixed}' {blank}."
+        elif in_list_item:
+            if _TASK_BOX_RE.match(header.label):
+                message += " The header cannot start an item that keeps its task box."
+            message += f" Write '{fixed}', so that the header starts the block."
+        else:
+            message += f" Write '{fixed}', or '- {fixed}' as a list item."
+        warnings.append(
+            LintWarning(
+                code="W_HEADER_NOT_FIRST",
+                message=message,
+                line=line + header.row,
+                file=file_path,
+            )
+        )
     return warnings
 
 
