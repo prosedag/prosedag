@@ -1844,14 +1844,15 @@ class _DocumentWalker:
         """The source of an edge or citation: the node in scope, else the root label
         '<file>:root' (EC1 [root-level-citation], S16 [path-provenance]).
 
-        A path that starts with '@' is written './@...', so that no alias, which
-        cannot hold '/', can be spelled as the label.
+        A path that starts with '@', after any whitespace, which binding strips,
+        is written './...', so that no alias, which cannot hold '/', can be
+        spelled as the label.
         """
         node = self.scope.current_source_node()
         if node:
             return node
         label = f"{self.doc_path}:root"
-        return f"./{label}" if label.startswith("@") else label
+        return f"./{label}" if label.lstrip().startswith("@") else label
 
     def add_node(
         self,

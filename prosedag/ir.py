@@ -644,11 +644,16 @@ def _bound_edge(
 def _bound_source(owners: Container[str], resolver: dict[str, str], source: str) -> str:
     """source bound when it names a declared node, else its written form, stripped.
 
-    A source is cut at a '#' file qualifier only when what follows names a
-    declared node: the '<file>:root' pseudo-node of
-    'x/a#b.md' stays 'x/a#b.md:root', not 'b.md:root'. Binding is a fixed point.
+    A source binds whole (node ID or alias), else it is cut at a '#' file
+    qualifier only when what follows is a declared node ID, not an alias: the
+    '<file>:root' label of 'x/a#@b.md' stays whole even if a node has the alias
+    '@b.md:root' (S16 [path-provenance]). Binding is a fixed point.
     """
-    return resolver.get(_split_named(owners, source)[1], source.strip())
+    whole = source.strip()
+    file_spec, name = _split_named(owners, source)
+    if file_spec is not None and resolver.get(name) != name:
+        return whole
+    return resolver.get(name, whole)
 
 
 def _ref_key(owners: Container[str], resolver: dict[str, str], target: str) -> str:
@@ -673,14 +678,15 @@ def bind_targets(ir: GraphIR) -> GraphIR:
     qualifier is dropped and an alias becomes its canonical ID. A target that
     binds to no declared node (unknown or ambiguous) keeps its bare name on an
     edge (its written form when that name still contains '#') and its
-    written form as a refs key. An edge source binds the same way when it
-    names a declared node; any other source keeps its written form, never cut
-    at a '#'. Bound edges are a set: each (source, target, relation) triple
-    once, first occurrence first, and cross_edges likewise, so it stays a
-    subset of edges. edge_sites bind their ends the same way and keep their
-    repeats and order. superseded is dropped: only merge(), which takes unbound
-    IRs, reads it. ir is not modified; the result is a fixed point (binding
-    it again changes nothing). engine.build() calls this.
+    written form as a refs key. An edge source binds when it names a declared
+    node (_bound_source: after a 'file.md#' qualifier only a node ID, not an
+    alias); any other source keeps its written form, never cut at a '#'.
+    Bound edges are a set: each (source, target, relation) triple once, first
+    occurrence first, and cross_edges likewise, so it stays a subset of edges.
+    edge_sites bind their ends the same way and keep their repeats and order.
+    superseded is dropped: only merge(), which takes unbound IRs, reads it.
+    ir is not modified; the result is a fixed point (binding it again changes
+    nothing). engine.build() calls this.
     """
     owners = _name_owners(ir)
     resolver = _unique_owners(owners)
@@ -728,12 +734,11 @@ def _edge_provenance_mismatches(
             cross[edge] -= 1
         elif (v, u) in sited:
             continue
-        u_name = _split_named(owners, u)[1]
         file_spec, v_name = _split_named(owners, v)
         v_id = resolver.get(v_name)
         mismatch = _provenance_mismatch(ir, v_id, file_spec, root_paths) if v_id else None
         if v_id and mismatch:
-            found.append((v_id, *mismatch, f"edge:{resolver.get(u_name) or u.strip()}"))
+            found.append((v_id, *mismatch, f"edge:{_bound_source(owners, resolver, u)}"))
     return found
 
 
@@ -800,13 +805,11 @@ def validate_workspace(
     classified: set[tuple[str, str, str]] = set()
     written: dict[tuple[str, str, str], list[str]] = {}
     for u, v, rel in ir.edges:
-        # A source may hold a '#' (x/a#b.md:root, a plugin's f.md#@claim:b): the split
-        # finds the name _bound_source binds, as for a target.
-        _, u_name = _split_named(owners, u)
         _, v_name = _split_named(owners, v)
-        u_id, v_id = resolver.get(u_name), resolver.get(v_name)
-
         bound = _bound_edge(owners, resolver, (u, v, rel))
+        # A bound source is a node ID; an unbound one is no key of resolver.
+        u_id, v_id = resolver.get(bound[0]), resolver.get(v_name)
+
         copies = written.setdefault(bound, [])
         if v not in copies:
             copies.append(v)
