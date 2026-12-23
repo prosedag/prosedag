@@ -149,3 +149,24 @@ Twelve nested list items are well inside the nesting limit, so nothing is lost: 
   "check": ["E_TARGET_NOT_FOUND"]
 }
 ```
+
+One U+FEFF that starts the file is a byte-order mark and is removed before the document is parsed, so the `---` after it opens frontmatter (S14 [immutable-syntax]). The input starts with that character, which is invisible here.
+
+```markdown
+﻿---
+
+**Claim (Hidden):** hidden.
+
+---
+
+**Claim (Real):** real.
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:real": {"type": "Claim", "topic": "Real", "line": 7}
+  },
+  "check": ["E_ORPHAN_NODE"]
+}
+```

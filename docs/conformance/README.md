@@ -99,7 +99,7 @@ Each entry counts the examples in the file, besides the one in the spec.
 - [S11 [`config-contract`] - Configuration Contract](config-contract.md) (9 more examples)
 - [S12 [`qualifier-policy`] - Qualifier Validation Policy](qualifier-policy.md) (4 more examples)
 - [S13 [`containment-precedence`] - Precedence Rules for Containment Defaults](containment-precedence.md) (6 more examples)
-- [S14 [`immutable-syntax`] - Immutable Syntax Invariants (Non-Configurable)](immutable-syntax.md) (6 more examples)
+- [S14 [`immutable-syntax`] - Immutable Syntax Invariants (Non-Configurable)](immutable-syntax.md) (7 more examples)
 - [S19 [`metadata-policy`] - Metadata Validation Policy](metadata-policy.md) (11 more examples)
 - [S15 [`data-model`] - Data Types](data-model.md) (19 more examples)
 - [S16 [`path-provenance`] - File Paths as Provenance, Not Identity](path-provenance.md) (2 more examples)

@@ -536,8 +536,10 @@ class FileResult:
 
 
 def walk_file(path: str, text: str, md: MarkdownIt, types) -> FileResult:  # noqa: C901
+    # S14 [immutable-syntax]: one leading U+FEFF is an encoding signature, removed before anything
+    # reads the text; any other U+FEFF is content [spec fix]
     # S14 [immutable-syntax]: a line ends at `\r\n`, `\r` or `\n`, for every split below [spec fix]
-    text = blank_frontmatter(re.sub(r"\r\n?", "\n", text))
+    text = blank_frontmatter(re.sub(r"\r\n?", "\n", text.removeprefix("\ufeff")))
     src_lines = text.split("\n")
     env: dict = {}  # the link reference definitions, for edge_lines [inert-inline-lines]
     tokens = md.parse(text, env)

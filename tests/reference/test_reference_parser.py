@@ -9,6 +9,8 @@
    input in samples/ and on corpus_slice.jsonl (every 12th row of the generated
    parser corpus, plus its hand-written `fixed-*` rows).
 3. The reference reads the line endings LF, CRLF and CR alike.
+4. The reference and the product agree on U+FEFF: one that starts a file is
+   removed, any other is content.
 
 A failure is a product bug, a spec gap or a reference error. Change the
 reference's reading only together with a recorded spec decision, and name that
@@ -220,3 +222,46 @@ def test_reference_reads_every_commonmark_line_ending(ending: str) -> None:
         "@claim:a": (4, {"status": "open"}),
         "@claim:x": (9, {}),
     }
+
+
+# ---------------------------------------------------------------------------
+# 4. Byte-order marks. The product removes the mark when it reads a file, and
+#    product() writes the files to disk, so both see a file that starts with it.
+# ---------------------------------------------------------------------------
+
+# With no blank line before it, the closing `---` would make `**Claim (F):**` a setext heading
+# when the first `---` opens no frontmatter.
+_FRONTMATTER_TEXT = "---\n\n**Claim (F):** frontmatter.\n\n---\n\n**Claim (A):** a.\n"
+_TWO_CLAIMS_TEXT = "**Claim (A):** a.\n\n**Claim (B):** b.\n"
+
+
+@pytest.mark.parametrize(
+    ("files", "lines"),
+    [
+        pytest.param({"example.md": "\ufeff" + _TWO_CLAIMS_TEXT},
+                     {"@claim:a": 1, "@claim:b": 3}, id="one-declaration"),
+        pytest.param({"example.md": "\ufeff" + _FRONTMATTER_TEXT},
+                     {"@claim:a": 7}, id="one-frontmatter"),
+        pytest.param({"example.md": "\ufeff\ufeff" + _TWO_CLAIMS_TEXT},
+                     {"@claim:b": 3}, id="two-declaration"),
+        pytest.param({"example.md": "\ufeff\ufeff" + _FRONTMATTER_TEXT},
+                     {"@claim:f": 3, "@claim:a": 7}, id="two-frontmatter"),
+        pytest.param({"example.md": "**Claim (A):** a.\n\n\ufeff**Claim (B):** b.\n"},
+                     {"@claim:a": 1}, id="middle"),
+        pytest.param({"a.md": "**Claim (A):** a.\n", "b.md": "\ufeff**Claim (B):** b.\n"},
+                     {"@claim:a": 1, "@claim:b": 1}, id="second-file-of-workspace"),
+    ],
+)
+def test_reference_and_product_remove_one_leading_bom(
+    files: dict[str, str], lines: dict[str, int]
+) -> None:
+    got = reference(files, None, _PACKAGED)
+    assert {nid: n["line"] for nid, n in got["nodes"].items()} == lines
+    assert not harness.diff(product(files, None), got, KEYS)
+
+
+def test_a_conformance_example_starts_with_a_bom() -> None:
+    """The mark is invisible, and its example reads the same without it: an editor that
+    drops it would leave an example that tests nothing."""
+    examples = _conformance()["examples"]
+    assert any(t.startswith("\ufeff") for e in examples for t in e["files"].values())
