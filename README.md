@@ -72,7 +72,7 @@ prosedag <document|directory> [--config PATH] [--parser MODULE] <command>
 
 | Command | Output |
 |---|---|
-| `check` | Node/edge counts, cycle check (causal edges; flow cycles are listed as `[INFO]` and never fail), orphan check, dangling edge check, and an informational citation count (`Citations:` line, `citations` key in `--json`; never a failure). Pass a directory for multi-file workspace audit. `--json` for structured output. |
+| `check` | Node/edge counts, cycle check (causal edges; flow cycles are listed as `[INFO]` and never fail), orphan check, dangling edge check, and an informational citation count (`Citations:` line, `citations` key in `--json`; never a failure). Pass a directory for multi-file workspace audit. `--json` for structured output; `--format sarif` for [code scanning](#github-code-scanning). |
 | `cycles` | DAG acyclicity test on causal edges — exits 1 if a cycle is found; flow cycles are listed as allowed |
 | `chain` | Longest reasoning path over causal edges (nodes in topological order; ties go to the smallest node-ID sequence) |
 | `edges` | All typed directed edges |
@@ -81,13 +81,40 @@ prosedag <document|directory> [--config PATH] [--parser MODULE] <command>
 | `ancestors <id> [--depth N] [--relation NAME] [--json]` | All nodes that reach `<id>` upstream. `--depth` stops after N steps, `--relation` (repeatable) follows only those relations, and `--json` gives each node's place, distance and the edge that reached it |
 | `descendants <id> [--depth N] [--relation NAME] [--json]` | All nodes reachable downstream from `<id>`, with the same options |
 | `export [--format FORMAT]` | Export graph: `mermaid` (default), `json`, or registered plugin |
-| `lint [--strict-lint]` | Advisory near-miss warnings for the default grammar (e.g. a misspelled type, a missing colon), and hints (`H_` codes: `H_UNTYPED_ARROW` for an arrow reference such as `[→ @a]`, with the `[ref: @a]` to write instead); the summary counts them apart (`N warning(s), M hint(s)`); `--strict-lint` exits 1 on any warning and ignores hints |
+| `lint [--strict-lint] [--format sarif]` | Advisory near-miss warnings for the default grammar (e.g. a misspelled type, a missing colon), and hints (`H_` codes: `H_UNTYPED_ARROW` for an arrow reference such as `[→ @a]`, with the `[ref: @a]` to write instead); the summary counts them apart (`N warning(s), M hint(s)`); `--strict-lint` exits 1 on any warning and ignores hints; `--format sarif` writes the findings as SARIF 2.1.0 |
 
 Node IDs match the `@type:slug` syntax from the document (e.g. `@decision:auth`, `@argument:compliance`). Run `prosedag <doc> edges` to see all IDs in a graph.
 
 `--config` auto-discovers `graph_config.json` in the current directory; falls back to the packaged config (`prosedag/parsers/graph_config.json`) if omitted. The config key `relation_classes` classes a relation `flow` (default `causal`) so that loops through it are allowed; see [the syntax guide](docs/syntax_guide.md).
 
 `--parser` swaps the Markdown parser for any module exporting `parse(doc_path, config=None) -> GraphIR`. `lint` checks the default grammar only, so `lint` with a non-default `--parser` is an error (exit 1), and so is `check` with `--strict-qualifiers` or `--strict-metadata`.
+
+### GitHub code scanning
+
+`check --format sarif` and `lint --format sarif` write the findings as SARIF 2.1.0, which GitHub code scanning and editors show at each line. File names are relative to the current directory, so run the command from the root of the repository. `check` exits 1 when it has findings, so the upload step must run after a failed step:
+
+```yaml
+name: proseDAG
+on: [push, pull_request]
+permissions:
+  contents: read
+  security-events: write
+  actions: read # only needed in a private repository
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install git+https://github.com/prosedag/prosedag
+      - run: prosedag docs/ check --format sarif > prosedag.sarif
+      - uses: github/codeql-action/upload-sarif@v4
+        if: always()
+        with:
+          sarif_file: prosedag.sarif
+```
 
 ## Architecture
 

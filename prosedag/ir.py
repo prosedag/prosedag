@@ -320,6 +320,8 @@ class DuplicateNodeError(ValueError):
             "ID is an alias, rename the alias."
         )
         self.nid = nid
+        self.first = first
+        self.second = second
 
 
 def check_alias_collisions(declared: dict[str, NodeAttr | None]) -> None:

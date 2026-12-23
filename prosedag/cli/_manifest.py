@@ -80,14 +80,30 @@ COMMANDS: list[dict[str, Any]] = [
             "--strict-metadata also unknown metadata keys and invalid metadata values. Exit 0 when every "
             "category passes, 1 when any fails. When no node is declared, a "
             "warning goes to stderr and the exit code is unchanged. "
-            "Use --json for machine-readable output."
+            "Use --json for machine-readable output, or --format sarif for code "
+            "scanning and editors."
         ),
         "positional_args": [],
         "flags": {
             "--json": {
                 "type": "boolean",
                 "default": False,
-                "description": "Output as JSON instead of human-readable text.",
+                "description": (
+                    "Output as JSON instead of human-readable text; the same as "
+                    "--format json. With another --format it is a usage error (exit 2)."
+                ),
+            },
+            "--format": {
+                "type": "string",
+                "default": None,
+                "description": (
+                    "text (the default), json or sarif. sarif writes SARIF 2.1.0 with "
+                    "one result for each entry of the JSON 'findings', and also for a "
+                    "fatal E_DUPLICATE_NODE_ID or E_NESTING_LIMIT (exit 1, the error "
+                    "still on stderr). Files are URIs relative to the current "
+                    "directory, so run it from the root of the repository; a file "
+                    "outside of it is an absolute 'file:' URI. Exit codes do not change."
+                ),
             },
             "--strict-qualifiers": {
                 "type": "boolean",
@@ -120,6 +136,14 @@ COMMANDS: list[dict[str, Any]] = [
                 "Citations: [INFO] N sites, M resolved (information, never a failure)\\n"
                 "then, when present: Orphan edges, Ambiguous, Dangling edges, "
                 "Dangling refs, Provenance, Qualifiers, Metadata"
+            ),
+            "sarif": (
+                "With --format sarif: one SARIF 2.1.0 run. Each result has ruleId (the "
+                "code), ruleIndex, level (error, warning or note for an E_, W_ or H_ "
+                "code), message.text, one location with the file's URI and startLine "
+                "(no region without a line, no location without a file) and, for a "
+                "cycle or an ambiguous alias, relatedLocations. rules lists the codes "
+                "of the results, sorted."
             ),
             "json": {
                 "type": "object",
@@ -600,6 +624,15 @@ COMMANDS: list[dict[str, Any]] = [
         ),
         "positional_args": [],
         "flags": {
+            "--format": {
+                "type": "string",
+                "default": "text",
+                "description": (
+                    "text (the default) or sarif. sarif writes SARIF 2.1.0 with one "
+                    "result for each finding of the text, a hint as level note; see "
+                    "check's --format. Exit codes do not change."
+                ),
+            },
             "--strict-lint": {
                 "type": "boolean",
                 "default": False,
@@ -618,9 +651,11 @@ COMMANDS: list[dict[str, Any]] = [
                 "too. A missing input path prints only its E_FILE_NOT_FOUND line, "
                 "with no summary."
             ),
+            "sarif": "With --format sarif: one SARIF 2.1.0 run, as check --format sarif.",
         },
         "examples": [
             "prosedag doc.md lint",
+            "prosedag docs/ lint --format sarif",
             "prosedag docs/ lint --strict-lint",
             "prosedag doc.md --config custom.json lint",
         ],
@@ -674,7 +709,7 @@ NOTES = [
     "Usage: 'prosedag <document> [--config PATH] [--parser MODULE] <command> [command arguments]'. <document>, a Markdown file or a directory of them, is required except with --schema, --version or --help.",
     "Node IDs use the format @type:slug (e.g. @argument:source-orthogonality). Aliases [@ALIAS] and file.md#@id targets resolve to that ID through one workspace-wide resolver.",
     "The 'nodes' field in check --json counts declared nodes only; edge endpoints that resolve to no declared node are not counted.",
-    "Exit codes: 0 = success; 1 = a check / cycles failure, lint --strict-lint warnings, or an error (missing input path, a path or directory that cannot be read, a found path that is not a regular file, a file that is not UTF-8 text, a document with content nested 100 or more levels deep, missing or invalid --config, parser import failure, a --parser result that is not a GraphIR, lint with a --parser other than the default, check --strict-qualifiers or --strict-metadata with a --parser other than the default, an ancestors or descendants --relation that no edge has, unknown or unloadable export format, a third-party formatter that raises, a mermaid label or relation that cannot be written, node not found); 2 = usage error (argparse: no command, unknown argument, missing node ID; or --schema followed by a word when no command name is given); 120 = stdout was closed before all output was written (for example by 'head'); the command's own exit code is lost.",
+    "Exit codes: 0 = success; 1 = a check / cycles failure, lint --strict-lint warnings, or an error (missing input path, a path or directory that cannot be read, a found path that is not a regular file, a file that is not UTF-8 text, a document with content nested 100 or more levels deep, missing or invalid --config, parser import failure, a --parser result that is not a GraphIR, lint with a --parser other than the default, check --strict-qualifiers or --strict-metadata with a --parser other than the default, an ancestors or descendants --relation that no edge has, unknown or unloadable export format, a third-party formatter that raises, a mermaid label or relation that cannot be written, node not found); 2 = usage error (argparse: no command, unknown argument, missing node ID; check --json with a --format other than json; or --schema followed by a word when no command name is given); 120 = stdout was closed before all output was written (for example by 'head'); the command's own exit code is lost.",
     "Fatal, exit 1, message prefixed with the code: E_DUPLICATE_NODE_ID (two declarations produce one canonical ID, or an alias equals another node's canonical ID).",
     "Single-file variant: standalone/prosedag_cli.py — same parser and engine, no package install required.",
 ]

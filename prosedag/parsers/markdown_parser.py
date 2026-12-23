@@ -124,6 +124,11 @@ class ConfigError(ValueError):
 class NestingLimitError(ValueError):
     """A document holds content nested too deeply to be read (S14 [immutable-syntax])."""
 
+    def __init__(self, message: str, file: str | None = None, line: int | None = None) -> None:
+        super().__init__(message)
+        self.file = file
+        self.line = line
+
 
 def _is_qualifier_map(value: Any) -> bool:
     return isinstance(value, dict) and all(_is_str_list(q) for q in value.values())
@@ -2215,7 +2220,9 @@ def _parse_text(text: str, doc_path: str, cfg: dict[str, Any]) -> GraphIR:
         raise NestingLimitError(
             f"{doc_path}: line {skipped} is nested {MAX_NESTING} or more levels deep "
             "(a list item counts 2, a blockquote 1), which is not read; "
-            "nest the lists or blockquotes less deeply"
+            "nest the lists or blockquotes less deeply",
+            file=doc_path,
+            line=skipped,
         )
 
     walker = _DocumentWalker(doc_path, tokens, md_env, raw_text, known_types, containment_rules)

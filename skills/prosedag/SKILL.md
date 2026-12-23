@@ -26,6 +26,7 @@ Discover the exact CLI contract at runtime with `prosedag --schema`.
 | Task | Command |
 |---|---|
 | Audit structure (cycles, orphans, dangling edges/refs) | `prosedag <target> check --json` |
+| Findings as SARIF 2.1.0, for code scanning and editors | `prosedag <target> check --format sarif` (also `lint --format sarif`) |
 | Lint near-miss syntax & untyped-arrow hints | `prosedag <target> lint --strict-lint` |
 | Inspect citation resolution (never use `grep` for IDs) | `prosedag <target> refs --json` |
 | Find a node by its words (ID, aliases, topic, lead sentence) | `prosedag <target> search "<words>" [--type TYPE] [--limit N] --json` |

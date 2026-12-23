@@ -52,10 +52,11 @@ SECTIONS = [
     ("3. Linter", PKG / "linter.py"),  # needs load_config from the parser
     ("4. Engine", PKG / "engine.py"),
     ("5. Search", PKG / "search.py"),
-    ("6. Formatters", PKG / "formatters" / "mermaid.py"),
-    ("7. Formatter registry", PKG / "formatters" / "__init__.py"),
-    ("8. Manifest", PKG / "cli" / "_manifest.py"),
-    ("9. CLI", PKG / "cli" / "query.py"),
+    ("6. SARIF", PKG / "sarif.py"),
+    ("7. Formatters", PKG / "formatters" / "mermaid.py"),
+    ("8. Formatter registry", PKG / "formatters" / "__init__.py"),
+    ("9. Manifest", PKG / "cli" / "_manifest.py"),
+    ("10. CLI", PKG / "cli" / "query.py"),
 ]
 
 # Lines matching these patterns are removed from every section body.
