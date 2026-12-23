@@ -576,7 +576,7 @@ def _provenance_mismatch(
     (EC6 [file-qualified-citation]); actual_file is source_file as recorded.
     """
     attr = _attrs(ir).get(nid)
-    actual = attr.source_file if attr else ""
+    actual = getattr(attr, "source_file", "")
     if not file_spec or not actual:
         return None
     if _provenance_matches(file_spec, root_paths.get(actual, actual)):

@@ -3,6 +3,7 @@
 ## Unreleased
 
 - `lint` has a new warning, `W_HEADER_NOT_FIRST`: a declaration after a label such as `(a)`, `4.2` or a task box, or in a table cell, declares no node. The message names the node that a citation beside it belongs to, and says how to write the declaration ([#155](https://github.com/prosedag/prosedag/issues/155)).
+- Every finding of `check --json` has a `file` and a `line`: the place to fix it, or `null` when it is not known. A cycle and an ambiguous alias also have `locations`, a list of `[file, line]`. The existing keys stay as they are ([#156](https://github.com/prosedag/prosedag/issues/156)).
 
 ## 0.1.0 - 2026-12-23
 

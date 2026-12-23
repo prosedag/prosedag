@@ -16,10 +16,15 @@ VERSION = "0.1.0"
 
 _FINDING = (
     "Each finding: {code, category, message, ...detail}. category names the "
-    "key that also lists it. A dangling_edges finding has 'file' and 'line', where "
-    "the edge is first written; both are null when the parser records no certain "
-    "location, "
-    "and 'file' is null when it records no source file."
+    "key that also lists it. Every finding has 'file' and 'line', the place to "
+    "fix it, each null when it is not certain: a cycle, where its first edge is "
+    "written; an isolated node, its declaration; an orphan or dangling edge, "
+    "where it is first written; a dangling citation, its first site; an ambiguous "
+    "alias, its first citation (order of the files, then line); a provenance "
+    "finding, the citation. A dangling_edges finding with no line has no file. A "
+    "cycle and an ambiguous alias also have 'locations', a list of [file, line]: "
+    "one per edge of 'cycle' (a containment edge: the child's declaration), or one "
+    "per entry of 'candidates' (its declaration)."
 )
 
 COMMANDS: list[dict[str, Any]] = [
