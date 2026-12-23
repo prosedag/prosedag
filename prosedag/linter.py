@@ -524,39 +524,84 @@ def _edge_line_own_warnings(s: str, line_no: int, file_path: str) -> list[LintWa
     return []
 
 
-def _headings_that_join(tokens: list[Token]) -> set[int]:
-    """The first line of each heading in a blockquote that, written as _quoting_advice
-    says, would join the paragraph right above it.
+def _lines_needing_a_blank(tokens: list[Token]) -> set[int]:
+    """The source lines, from 0, of headings that, written as _quoting_advice says,
+    need a blank line before them: what is above would join or swallow the line.
 
     A block's containers are the list items and blockquotes that hold it, outermost
-    first. The advised line continues the outermost blockquote or, in a list item, the
-    heading's own containers, with a new blockquote if the innermost is not one. It
-    joins a paragraph that is in all of these, also a deeper one (as a lazy
-    continuation line).
+    first. A heading's first line takes one when _block_above_takes says so. A later
+    line of a heading whose innermost container is a blockquote joins the heading's
+    line above it, unless that is a '[meta:' or '[edge:' line, which it may stand
+    under.
     """
-    joins: set[int] = set()
+    needing: set[int] = set()
     containers: list[tuple[str, int]] = []
-    above: tuple[int, list[tuple[str, int]]] = (-1, [])
+    above: tuple[int, list[tuple[str, int]], Token | None] = (-1, [], None)
     for i, t in enumerate(tokens):
         if t.type in ("list_item_open", "blockquote_open"):
             containers.append((t.type, i))
         elif t.type in ("list_item_close", "blockquote_close"):
             containers.pop()
-        elif t.type == "paragraph_open" and t.map:
-            above = (t.map[1], containers.copy())
-        elif t.type == "heading_open" and t.map and t.map[0] == above[0]:
-            held_by = above[1]
-            kinds = [kind for kind, _ in containers]
-            if "blockquote_open" not in kinds:
-                continue
-            line_in = containers if "list_item_open" in kinds else containers[:1]
-            size = len(line_in)
-            in_new_quote = kinds[size - 1] != "blockquote_open"
-            if held_by[:size] == line_in and (
-                not in_new_quote or [k for k, _ in held_by[size : size + 1]] == ["blockquote_open"]
-            ):
-                joins.add(t.map[0])
-    return joins
+        elif t.type in ("paragraph_open", "html_block", "fence") and t.map:
+            above = (t.map[1], containers.copy(), t)
+        elif t.type == "heading_open" and t.map:
+            if containers and containers[-1][0] == "blockquote_open":
+                lines = tokens[i + 1].content.split("\n")
+                needing.update(
+                    t.map[0] + n
+                    for n in range(1, len(lines))
+                    if not lines[n - 1].strip().startswith(("[meta:", "[edge:"))
+                )
+            end, held_by, block = above
+            if t.map[0] == end and block and _block_above_takes(block, held_by, containers):
+                needing.add(t.map[0])
+    return needing
+
+
+def _block_above_takes(
+    block: Token, held_by: list[tuple[str, int]], containers: list[tuple[str, int]]
+) -> bool:
+    """Whether the block that ends right above a heading would take the heading's quoted
+    line, and a blank line before the line would stop that.
+
+    held_by are the block's containers and containers the heading's. The advised line
+    continues the outermost blockquote or, in a list item, the heading's own containers,
+    with a new blockquote if the innermost is not one (which continues a blockquote
+    right above). It joins a paragraph that is in all of these, also a deeper one (as a
+    lazy continuation line). An HTML block or a fenced code block takes it only when it
+    is still open and in exactly these.
+    """
+    kinds = [kind for kind, _ in containers]
+    line_in = containers if "list_item_open" in kinds else containers[:1]
+    size = len(line_in)
+    if not size or kinds[size - 1] != "blockquote_open":  # a new blockquote
+        if [kind for kind, _ in held_by[size : size + 1]] != ["blockquote_open"]:
+            return False
+        line_in = line_in + held_by[size : size + 1]
+    if block.type == "paragraph_open":
+        return held_by[: len(line_in)] == line_in
+    if held_by != line_in or not _takes_a_line(block, "\n"):
+        return False
+    # The blank line has the heading's '>', or one for a new blockquote. It closes a
+    # deeper quote and the block with it; otherwise the block has to end at a blank line.
+    quotes = max(kinds.count("blockquote_open"), 1)
+    deeper = [kind for kind, _ in held_by].count("blockquote_open") > quotes
+    return deeper or not _takes_a_line(block, "\n\n")
+
+
+def _takes_a_line(block: Token, breaks: str) -> bool:
+    """Whether the block takes a line of text written after it, with breaks between them.
+    The block is an HTML block or a fenced code block."""
+    content = block.content.rstrip("\n")
+    if block.type == "fence":
+        # A fence takes every line until its closing fence, which is a line of the
+        # block that is no line of its content.
+        start, end = block.map or (0, 0)
+        return end - start == block.content.count("\n") + 1
+    # An HTML block ends at a blank line or at its closing text, by how it starts:
+    # read it again with the line after it.
+    _, end = _LINT_MD.parse(f"{content}{breaks}x\n")[0].map or (0, 0)
+    return end >= content.count("\n") + len(breaks) + 1
 
 
 def _quoting_advice(
@@ -564,13 +609,13 @@ def _quoting_advice(
     n: int,
     form: str,
     heading: str,
-    joins: bool,
+    blank_lines: set[int],
     in_list_item: bool,
     src_lines: list[str],
 ) -> str:
     """How to write line n of a paragraph or heading that is not in a blockquote paragraph.
-    heading is the heading's markup ('##', '=' or '-'), empty for a paragraph; joins says
-    whether tok is one of _headings_that_join.
+    heading is the heading's markup ('##', '=' or '-'), empty for a paragraph; blank_lines
+    is _lines_needing_a_blank's.
 
     Outside a list item the line takes one '>'. In a list item a '>' at the margin
     starts a blockquote outside the item, so the quoted line starts with what stands
@@ -580,8 +625,8 @@ def _quoting_advice(
 
     A heading then becomes a paragraph, so what is around it can join it: the
     underline of a setext heading has to go, the line after a '#' heading needs a
-    blank line before it, and so does the quoted line itself when it would join
-    text above the heading.
+    blank line before it, and so does the quoted line itself when what is above
+    would join or swallow it.
     """
     if not (tok.map and (in_list_item or heading)):
         return f"Write it as '> {form}'."
@@ -599,8 +644,7 @@ def _quoting_advice(
         advice = f"In the list item, write it as '{start}{form}'"
     else:
         advice = f"Write it as '> {form}'"
-    # Only the heading's first line: what is above a later line is the heading's text.
-    joins = joins and not n
+    joins = tok.map[0] + n in blank_lines
     before_it = "a blank line that keeps its '>' before it"
     end = tok.map[1]
     below = src_lines[end] if end < len(src_lines) else ""
@@ -629,7 +673,7 @@ def _unquoted_edge_warnings(
     tok: Token,
     inert: set[int],
     heading: str,
-    joins: bool,
+    blank_lines: set[int],
     in_list_item: bool,
     src_lines: list[str],
     file_path: str,
@@ -649,7 +693,13 @@ def _unquoted_edge_warnings(
                 f"'{s}' is not in a blockquote paragraph, so it gives no F6 "
                 "[cross-boundary-edge] edge. "
                 + _quoting_advice(
-                    tok, n, "[edge: <rel>] -> @target", heading, joins, in_list_item, src_lines
+                    tok,
+                    n,
+                    "[edge: <rel>] -> @target",
+                    heading,
+                    blank_lines,
+                    in_list_item,
+                    src_lines,
                 )
             ),
             line=first + n,
@@ -1187,7 +1237,7 @@ def _lint_document(text: str, config: dict[str, Any], file_path: str) -> _Docume
     # [cross-boundary-edge], the same set parse() uses.
     edge_inlines = edge_block_inlines(tokens)
     src_lines = source_lines(text)
-    joining_headings = _headings_that_join(tokens)
+    lines_needing_a_blank = _lines_needing_a_blank(tokens)
     open_items = 0
     open_quotes = 0
     for tok_idx, tok in enumerate(tokens):
@@ -1217,7 +1267,7 @@ def _lint_document(text: str, config: dict[str, Any], file_path: str) -> _Docume
                 meta_by_line,
                 metadata_schema,
                 types,
-                line - 1 in joining_headings,
+                lines_needing_a_blank,
             )
         )
         warnings.extend(_header_warnings(tok, md_env, types, qualifiers, line, file_path))
@@ -1290,15 +1340,15 @@ def _inline_citation_warnings(
     meta_by_line: dict[int, MetaSetting],
     metadata_schema: dict[str, dict[str, Any]],
     types: set[str],
-    joins: bool,
+    blank_lines: set[int],
 ) -> list[LintWarning]:
     """One inline's edge-line or unquoted-edge, metadata, relation, malformed-citation
     and unspaced-arrow warnings, in that order (lint_text).
 
     in_edge_block: whether the inline is one of edge_block_inlines; heading: its
     heading's markup, empty for a paragraph; in_list_item: whether a list item holds
-    it; joins: whether it is one of _headings_that_join. A valid F7 [metadata-line]
-    line gets no citation warning: its value is text (S18 [metadata-grammar] item 3).
+    it; blank_lines: _lines_needing_a_blank's. A valid F7 [metadata-line] line gets no
+    citation warning: its value is text (S18 [metadata-grammar] item 3).
     """
     warnings: list[LintWarning] = []
     edge_lines: list[tuple[int, re.Match[str]]] = []
@@ -1334,12 +1384,12 @@ def _inline_citation_warnings(
     else:
         warnings.extend(
             _unquoted_edge_warnings(
-                tok, inert, heading, joins, in_list_item, src_lines, file_path
+                tok, inert, heading, blank_lines, in_list_item, src_lines, file_path
             )
         )
         warnings.extend(
             _unquoted_meta_warnings(
-                tok, inert, heading, joins, in_list_item, src_lines, file_path
+                tok, inert, heading, blank_lines, in_list_item, src_lines, file_path
             )
         )
 
@@ -1479,7 +1529,7 @@ def _unquoted_meta_warnings(
     tok: Token,
     inert: set[int],
     heading: str,
-    joins: bool,
+    blank_lines: set[int],
     in_list_item: bool,
     src_lines: list[str],
     file_path: str,
@@ -1495,7 +1545,7 @@ def _unquoted_meta_warnings(
         _malformed_metadata_warning(
             f"'{s}' is not in a blockquote paragraph, so it sets no metadata. "
             + _quoting_advice(
-                tok, n, "[meta: <key>] <value>", heading, joins, in_list_item, src_lines
+                tok, n, "[meta: <key>] <value>", heading, blank_lines, in_list_item, src_lines
             ),
             first + n,
             file_path,

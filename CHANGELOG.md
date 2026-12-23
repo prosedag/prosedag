@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `lint`'s advice for a `[meta: ...]` or `[edge: ...]` line in a heading asks for a blank line above the quoted line in three more cases: the heading is outside the blockquote above it, the line is not the heading's first, or an HTML block or an open code fence in a deeper blockquote would take it ([#171](https://github.com/prosedag/prosedag/issues/171)).
+
 ## 0.2.0 - 2026-12-23
 
 This version adds outputs and queries for daily work: search, comparing two versions, clean Markdown, and SARIF for code scanning. `lint` finds two more mistakes. The language did not change: a document gives the same nodes and edges as in 0.1.0.
