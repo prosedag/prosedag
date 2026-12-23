@@ -46,7 +46,7 @@ An unknown alias in a typed citation is also `E_TARGET_NOT_FOUND`, without any s
 }
 ```
 
-Negative: an untyped citation of a missing node gives a ref and no graph edge; in a single file `check` reports no finding for it, and `E_UNRESOLVED_TARGET` is never emitted (FR4 [invisible-breakage]; F4 [untyped-citation]: "Creates **no** graph edge"; *Diagnostic reporting*, diagnostic reporting).
+Negative: an untyped citation of a missing node gives a ref and no graph edge; in a single file `check` reports no finding for it, and `E_UNRESOLVED_TARGET` is never emitted (FR4 [invisible-breakage]; F4 [untyped-citation]: "Creates **no** graph edge"; S21 [diagnostic-reporting]).
 
 ```markdown
 **Decision (Store):** Pick LMDB, see [-> @telemetry].

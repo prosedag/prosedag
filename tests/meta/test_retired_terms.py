@@ -14,9 +14,7 @@ Worklist (every remaining occurrence, with its replacement):
 
 Opt-out: a line containing "retired-term-ok:" followed by a reason is skipped.
 
-Scope and plan: local_docs/archived/pass1/naming_and_spec_cleanup.md Part D (T1).
-local_docs/ is excluded (historical record); standalone/prosedag_cli.py is excluded
-(generated - regenerate it instead).
+standalone/prosedag_cli.py is excluded (generated - regenerate it instead).
 """
 
 from __future__ import annotations
@@ -50,7 +48,6 @@ class RetiredTerm:
     slug: str
     pattern: str
     replacement: str
-    part: str  # cleanup part in local_docs/archived/pass1/naming_and_spec_cleanup.md
     pending: bool = False
 
 
@@ -59,73 +56,61 @@ _RETIRED: list[RetiredTerm] = [
         "production-dag-class",
         r"\bProductionDAG\b",
         "Graph (engine class, decided 2026-10-18)",
-        "C",
     ),
     RetiredTerm(
         "content-node-set",
         r"\b_content\b",
         "_declared",
-        "C",
     ),
     RetiredTerm(
         "heading-node-model",
         r"\b[Hh]eading nodes?\b|\b[Ss]tructural nodes?\b",
         "delete: Design A heading-node model (Design B has no heading nodes)",
-        "C",
     ),
     RetiredTerm(
         "heading-node-ids",
         r"\bhN-LN\b|\bh[1-6]-L\d+-",
         "delete: Design A heading IDs",
-        "C",
     ),
     RetiredTerm(
         "old-project-name",
         r"\bdocDAG\b",
         "proseDAG",
-        "C",
     ),
     RetiredTerm(
         "design-a-mention",
         r"\bDesign A\b",
         "delete: migration is finished",
-        "C",
     ),
     RetiredTerm(
         "fmt-command",
         r"prosedag fmt\b|\"fmt\"|\bfmt_source\b|\btest_fmt",
         "delete: fmt command was removed",
-        "C",
     ),
     RetiredTerm(
         "legacy-config-keys",
         r"\b(?:qualified_)?node_types\b|\bcontainment_mapping\b",
         "S11 [config-contract] keys: types / qualifiers / containment_defaults",
-        "C",
     ),
     RetiredTerm(
         "lint-subparser-abbrev",
         r"\blnt\b",
         "lint_parser",
-        "C",
     ),
     RetiredTerm(
         "spec-candidate-path",
         r"syntax_design_candidate",
-        "canonical spec path (decided in Part B)",
-        "B",
+        "canonical spec path",
     ),
     RetiredTerm(
         "config-name-hyphen",
         r"graph-config\.json",
         "graph_config.json (config file name, decided 2026-10-18)",
-        "C",
     ),
     RetiredTerm(
         "config-name-syntax",
         r"syntax_config\.json",
         "graph_config.json (config file name, decided 2026-10-18)",
-        "C",
     ),
 ]
 
@@ -212,7 +197,7 @@ def _cases() -> list[object]:
             term,
             id=term.slug,
             marks=(
-                [pytest.mark.xfail(strict=True, reason=f"Part {term.part} pending")]
+                [pytest.mark.xfail(strict=True, reason="cleanup pending")]
                 if term.pending
                 else []
             ),

@@ -1,5 +1,5 @@
 """
-Meta-test: spec and audit-rule citations use registered `ID [slug]` pairs (T3).
+Meta-test: spec and audit-rule citations use registered `ID [slug]` pairs.
 
 R12 [audit-searchability]: a citation that names a unit by ordinal alone goes
 stale on renumbering, and a bare section or form number cannot be grepped back
@@ -21,10 +21,9 @@ Checks, per scanned file:
   citations).
 
 Exempt from the spelled-out form only: a doc's references to its own sections
-(`_OWN_SECTIONS`, by file and number) and `format.md section n`. The samples use
+(`_OWN_SECTIONS`, by file and number). The samples use
 `§` for their own sections, so only `section n` and `Form n.n` are checked there.
 
-Scope and plan: local_docs/archived/pass1/naming_and_spec_cleanup.md Part B and Part D (T3).
 standalone/prosedag_cli.py is excluded (generated), and so is this file (canary text).
 """
 
@@ -72,8 +71,6 @@ _FORM = r"\bForms? 2\.[1-6]\b"
 _SPELLED = rf"\b[Ss]ections?{_GAP}(?P<section>\d+(?:\.\d+)*)"
 _BARE = re.compile(rf"§|{_FORM}|\bFR-\d|\bEC-\d|{_SPELLED}")
 _SAMPLE_BARE = re.compile(rf"{_FORM}|{_SPELLED}")
-# The text just before `section n` that makes it a section of format.md.
-_FORMAT_MD = re.compile(rf"format\.md`?,?(?:{_GAP})?\(?\Z")
 # The section numbers each of these files uses for sections that are not the spec's.
 _OWN_SECTIONS = {
     "docs/syntax_guide.md": frozenset({"3", "6"}),
@@ -117,9 +114,7 @@ def _violations(
         own = _OWN_SECTIONS.get(name, frozenset())
         for match in bare.finditer(text):
             section = match.group("section")
-            if section is not None and (
-                section in own or _FORMAT_MD.search(text, 0, match.start())
-            ):
+            if section is not None and section in own:
                 continue
             lineno = text.count("\n", 0, match.start()) + 1
             found.append(Violation(lineno, f"bare citation {match.group(0)!r}: cite as ID [slug]"))
@@ -231,21 +226,11 @@ def test_canary_spelled_out_section_fires(bare: str) -> None:
         "The next section has 7 rules.",
         "## Section\n\n1. item",
         "A crosssection 7 wide.",
-        "format.md section 2",
-        "docs/format.md section 5.",
-        "format.md (sections 1 to 3)",
-        "(`docs/format.md`, section 2)",
-        "(format.md\n    section 1a)",
     ],
-    ids=["no-number", "blank-line", "compound", "plain", "path", "paren", "backtick", "wrapped"],
+    ids=["no-number", "blank-line", "compound"],
 )
 def test_canary_text_that_is_no_section_citation_passes(text: str) -> None:
     assert _violations(text, _REGISTRY, allow_bare=False) == []
-
-
-def test_canary_format_md_exempts_only_its_own_section() -> None:
-    found = _violations("format.md section 2 and section 7.", _REGISTRY, allow_bare=False)
-    assert [v.problem for v in found] == ["bare citation 'section 7': cite as ID [slug]"]
 
 
 @pytest.mark.parametrize("name", sorted(_OWN_SECTIONS))

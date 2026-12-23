@@ -242,7 +242,7 @@ Tests a reference to a node of another file of the workspace, file-qualified and
 }
 ```
 
-In a workspace, a reference to a target no file declares is `E_TARGET_NOT_FOUND`, one finding per target as written, whatever the number of its sites (FR3 [cross-file-resolution]; the spec's *What one finding is* paragraph). The counterpart of the untyped example in `cross-file-resolution.md`, without its hints.
+In a workspace, a reference to a target no file declares is `E_TARGET_NOT_FOUND`, one finding per target as written, whatever the number of its sites (FR3 [cross-file-resolution]; S22 [finding-units]). The counterpart of the untyped example in `cross-file-resolution.md`, without its hints.
 
 ```markdown file=a.md
 **Claim (A):** a [ref: @gone] [ref: @gone].
@@ -265,7 +265,7 @@ In a workspace, a reference to a target no file declares is `E_TARGET_NOT_FOUND`
 }
 ```
 
-In a workspace, a reference citation beside a typed citation of the same undeclared target is a second finding: the typed citation is the dangling edge, the reference the citation of an undeclared target; both are ref sites (the spec's *What one finding is* paragraph, as for the untyped clause in `cross-file-resolution.md`).
+In a workspace, a reference citation beside a typed citation of the same undeclared target is a second finding: the typed citation is the dangling edge, the reference the citation of an undeclared target; both are ref sites (S22 [finding-units], as for the untyped clause in `cross-file-resolution.md`).
 
 ```markdown file=a.md
 **Claim (A):** a [-> @claim:b (supports)].
@@ -293,7 +293,7 @@ In a workspace, a reference citation beside a typed citation of the same undecla
 }
 ```
 
-A reference whose file part names no file, to a node that is declared, binds to the node, and `check` reports the missing file, in a single document too (EC6 [file-qualified-citation] item 1; the spec's *What one finding is* paragraph: the file check of a bound target, for a citation typed or untyped).
+A reference whose file part names no file, to a node that is declared, binds to the node, and `check` reports the missing file, in a single document too (EC6 [file-qualified-citation] item 1; S22 [finding-units]: the file check of a bound target, for a citation typed or untyped).
 
 ```markdown
 **Claim (X):** x.
@@ -331,7 +331,7 @@ A reference to an alias that two nodes declare binds to neither: its ref stays u
 }
 ```
 
-In a workspace, a file-qualified reference through a file that exists but does not declare the node: `a.md#@claim:x`, declared in `c.md`, binds to `@claim:x` and is `E_PROVENANCE_MISMATCH` (EC6 [file-qualified-citation] item 3); `a.md#@claim:z`, which no file declares, keeps its ref as written and is `E_TARGET_NOT_FOUND_IN_FILE` (item 2). A reference adds no edge, so both nodes stay isolated (F8 [ref-citation]; the spec's *What one finding is* paragraph).
+In a workspace, a file-qualified reference through a file that exists but does not declare the node: `a.md#@claim:x`, declared in `c.md`, binds to `@claim:x` and is `E_PROVENANCE_MISMATCH` (EC6 [file-qualified-citation] item 3); `a.md#@claim:z`, which no file declares, keeps its ref as written and is `E_TARGET_NOT_FOUND_IN_FILE` (item 2). A reference adds no edge, so both nodes stay isolated (F8 [ref-citation]; S21 [diagnostic-reporting], S22 [finding-units]).
 
 ```markdown file=a.md
 # Notes

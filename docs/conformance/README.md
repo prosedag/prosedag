@@ -4,13 +4,73 @@ Executable examples of the [ProseDAG specification](../specification.md), one fi
 
 ## Format
 
+This part describes the whole format of the examples, those in the spec and those in this folder. `scripts/conformance_reader.py` reads it.
+
+### Example groups
+
 An example is a group of fenced blocks with only blank lines between them:
 
-1. One or more input fences, info string `markdown`. With `file=<path>` on each, the example is a workspace of those files; otherwise a single document.
-2. Optionally, one `json config` fence: a config as S11 [`config-contract`] describes, merged with the packaged config `prosedag/parsers/graph_config.json`, which applies alone when there is no config fence.
-3. One `json expected` fence: what a conforming implementation produces, read as the spec's *Conformance* paragraph explains.
+1. One or more input fences, info string `markdown`. A single fence with no attribute is a single document, named `example.md`. With `file=<path>` on each fence, the example is a directory of those files (the spec's workspace mode needs more than one). A group cannot mix the two forms or name a file twice. A path is relative, uses `/`, ends in `.md` and has no space and no `..` part.
+2. Optionally, one `json config` fence: a JSON object, a config as S11 [`config-contract`] describes, merged with the packaged config `prosedag/parsers/graph_config.json`, which applies alone when there is no config fence.
+3. One `json expected` fence: the *expected block* below.
 
-The line above each group says what it tests. An example's ID is `<slug>-<n>`: the spec's examples of the rule come first, from 1, and this folder's follow in order.
+Every fence of a group starts in the first column. A `json config` or `json expected` fence that is indented, in a list or in a blockquote is an error, since it would never run. The reader reports a group that breaks a rule of this format, with one exception: when the info string of the `json expected` fence is misspelled (`json Expected`, `jsonc expected`), it can leave the example out without an error. The line above each group says what it tests.
+
+### Expected block
+
+The expected block is a JSON object: what a conforming implementation produces. The spec's *Conformance* paragraph and *Reading an expected block* say what its values mean. No other keys are allowed than these:
+
+| Key | Value | When left out |
+| :--- | :--- | :--- |
+| `nodes` | object: canonical ID to node | required |
+| `edges` | list of `[source, target, relation]`; the source is a string or `null` | `[]` |
+| `refs` | object: target to list of sites `[line, source]`; the source is a string or `null` | `{}` |
+| `check` | list of code strings | `[]` |
+| `lint` | list of code strings | `[]` |
+| `fatal` | the code of a fatal error, a non-empty string | no fatal error |
+
+A block with `fatal` holds no other key, and so needs no `nodes`.
+
+A node is an object with these fields and no others:
+
+| Field | Value | When left out |
+| :--- | :--- | :--- |
+| `type` | string | required |
+| `topic` | string | required |
+| `line` | integer | required |
+| `qualifier` | string or `null` | `null` |
+| `aliases` | list of strings | `[]` |
+| `parent` | string or `null` | `null` |
+| `metadata` | object: string to string | `{}` |
+
+The order of `edges`, `check`, `lint` and of the sites of a target does not matter, but each item counts as often as it is listed. The order of `aliases` matters.
+
+### Example files
+
+The spec holds at least one example of each rule, under a heading that names the rule, as in S9 [`supersession`]. This folder holds the rest, in one file per rule, `<slug>.md`. Each such file has at least one heading that names a rule, every rule named in its headings is a rule of the spec, and each of its examples stands under the heading of the file's own rule. `README.md` holds no example.
+
+### IDs
+
+An example's ID is `<slug>-<n>`, where `<slug>` is its rule's and `n` counts the examples of that rule from 1: the spec's first, then those of `<slug>.md`, each in the order written.
+
+### Conformance file
+
+`tests/conformance/spec_examples.json` holds every example, for implementations in any language. Run `python scripts/build_conformance.py` to write it, or with `--verify` to check that it is current. Its top-level keys are:
+
+- `format_version`: the version of this file's layout, an integer.
+- `optional_keys`: the keys of `expected` that an implementation may leave out of its conformance claim: `["lint"]`.
+- `packaged_config`: the content of the packaged config.
+- `examples`: the list of examples.
+
+Each example has these keys:
+
+- `id`: as above.
+- `rule`: the rule's ordinal and slug, such as `S9 supersession`.
+- `source`: the path of the file that holds the example, from the repository root.
+- `line`: the line of its first fence in that file, counted from 1.
+- `files`: each input file's path, mapped to its text. A single document is `example.md`.
+- `config`: the object of the `json config` fence, or `null` when there is none, in which case `packaged_config` applies.
+- `expected`: the expected block with every default filled in, and `edges`, `check`, `lint` and each target's sites sorted; for a fatal error, only `fatal`.
 
 ## Files, in spec order
 

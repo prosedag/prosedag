@@ -2,7 +2,7 @@
 Meta-test: the executable examples in docs/specification.md and in the
 per-rule files of docs/conformance/.
 
-Every example group (format: local_docs/conformance/format.md) is run by two
+Every example group (format: docs/conformance/README.md) is run by two
 runners, and the normal form of each result is compared with the `json expected`
 block:
 
@@ -345,8 +345,7 @@ def test_example_groups_are_well_formed() -> None:
 # Examples the spec states ahead of the product: each fails on it until the code
 # change lands (red first), as a known bug does (tests/test_known_bugs.py). When the
 # change lands the example XPASSes and strict mode fails the run: delete its entry.
-# Empty since the indentation guards of S20 [indentation-guards] landed
-# (containment step 5c).
+# Empty since the indentation guards of S20 [indentation-guards] landed.
 PENDING: dict[str, str] = {}
 
 
@@ -685,7 +684,7 @@ def test_conformance_file_content() -> None:
     assert payload["format_version"] == 3
     assert payload["optional_keys"] == ["lint"]
     packaged = json.loads(build_conformance.PACKAGED_CONFIG.read_text(encoding="utf-8"))
-    assert payload["packaged_config"] == packaged  # T-16: the config of `"config": null`
+    assert payload["packaged_config"] == packaged  # the config of `"config": null`
     (entry,) = payload["examples"]
     assert entry["id"] == "supersession-1"
     assert entry["rule"] == "S9 supersession"
@@ -757,7 +756,7 @@ def test_edges_with_and_without_a_source_sort_together() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Example files (format.md section 1a)
+# Example files (docs/conformance/README.md, *Example files*)
 # ---------------------------------------------------------------------------
 
 _SPEC_TEXT = (
@@ -1047,7 +1046,7 @@ def test_gate_reports_only_the_rule_with_no_spec_example() -> None:
 # Codes the spec table lists that no example names yet, each with its reason.
 _UNNAMED_CODES = {
     "E_UNRESOLVED_TARGET": "reserved (FR4); never emitted",
-    "E_UNKNOWN_QUALIFIER": "emitted only under `check --strict-qualifiers`, a CLI flag the format does not carry (T-17)",
+    "E_UNKNOWN_QUALIFIER": "emitted only under `check --strict-qualifiers`, a CLI flag the format does not carry",
     "E_UNKNOWN_METADATA_KEY": "emitted only under `check --strict-metadata`, a CLI flag the format does not carry",
     "E_INVALID_METADATA_VALUE": "emitted only under `check --strict-metadata`, a CLI flag the format does not carry",
     "E_NESTING_LIMIT": "reported for a document that compiles to no graph, which the format does not carry",

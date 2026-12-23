@@ -487,7 +487,7 @@ def test_refs_json_orders_a_root_site_of_an_at_file_by_its_file_name(
 def test_dangling_edge_gives_one_finding_per_code(
     run: Callable[..., subprocess.CompletedProcess[str]], body: str, tmp_path: Path
 ) -> None:
-    """Regression (conformance-triage-5, D-5 (f)): one dangling edge written with and
+    """Regression (conformance-triage-5): one dangling edge written with and
     without a missing file part is one dangling_edges entry and one finding per code,
     whatever the order of its copies; a repeated copy adds nothing."""
     doc = tmp_path / "d.md"
@@ -1228,7 +1228,7 @@ def test_check_json_findings_carry_codes(
     assert codes == [
         ("dangling_edges", "E_TARGET_NOT_FOUND"),
         ("dangling_edges", "E_TARGET_NOT_FOUND_IN_FILE"),
-        # The typed [-> @NOPE (supports)] is its dangling_edges finding only (T-15).
+        # The typed [-> @NOPE (supports)] is its dangling_edges finding only.
         ("dangling_refs", "E_TARGET_NOT_FOUND_IN_FILE"),
         # qualified-missing-file: wrong.md is not compiled, so EC6 item 1 wins.
         # One finding per typed citation, at its site (P4-1).
@@ -1275,9 +1275,9 @@ def test_typed_miss_is_one_finding_in_a_workspace(
     expected: list[tuple[str, str]],
     tmp_path: Path,
 ) -> None:
-    """Regression (T-15, local_docs/conformance/triage.md): in a workspace, a typed
-    citation that binds to no node is one finding, as in a single file (S21 [diagnostic-reporting]),
-    not a second one under dangling_refs; the dangling_refs key still lists its site."""
+    """Regression: in a workspace, a typed citation that binds to no node is one finding,
+    as in a single file (S21 [diagnostic-reporting]), not a second one under dangling_refs;
+    the dangling_refs key still lists its site."""
     (tmp_path / "a.md").write_text("**Claim (A):** a [-> @claim:b (supports)].\n", encoding="utf-8")
     (tmp_path / "b.md").write_text(b_text, encoding="utf-8")
     proc = run(str(tmp_path), "check", "--json")
@@ -1471,7 +1471,7 @@ def test_check_json_missing_file_target_is_file_not_found(
     )
     assert codes == [
         ("dangling_edges", "b.md#@claim:lost", "E_TARGET_NOT_FOUND_IN_FILE"),
-        # The typed citation of missing.md is one finding, not a second under dangling_refs (T-15).
+        # The typed citation of missing.md is one finding, not a second under dangling_refs.
         ("dangling_edges", "missing.md#@claim:x", "E_FILE_NOT_FOUND"),
         ("dangling_refs", "nope.md#@claim:y", "E_FILE_NOT_FOUND"),
         ("dangling_refs", "sub/b.md#@claim:gone", "E_TARGET_NOT_FOUND_IN_FILE"),

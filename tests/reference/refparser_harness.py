@@ -1,11 +1,12 @@
-"""Run a reference parser over the conformance file and compare (plan step 7).
+"""Run a reference parser over the conformance file and compare.
 
-    python3 run_examples.py                 # every example, summary by rule
-    python3 run_examples.py --rule supersession -v
-    python3 run_examples.py --id supersession-3 -v
-    python3 run_examples.py --graph-only    # compare nodes, edges, refs, fatal; not check
+    python tests/reference/refparser_harness.py                 # every example, summary by rule
+    python tests/reference/refparser_harness.py --rule supersession -v
+    python tests/reference/refparser_harness.py --id supersession-3 -v
+    python tests/reference/refparser_harness.py --graph-only    # nodes, edges, refs, fatal; not check
 
-The parser is the module `refparser` next to this file. It must define
+The parser is the module `refparser` in --parser-dir (this folder by default). It
+must define
 
     parse(files: dict[str, str], packaged_config: dict, config: dict | None) -> dict
 
@@ -13,13 +14,12 @@ The parser is the module `refparser` next to this file. It must define
 single document; several files for a workspace). `packaged_config` is the
 packaged config; `config` is the example's own config, or None. The result is
 either {"fatal": "<code>"} or an object with the keys "nodes", "edges", "refs"
-and "check", in the shapes of format.md section 2. Node fields left out take
-their defaults (qualifier None, aliases [], parent None). Order does not matter
-in "edges", "check" or a ref's site list. "lint" is ignored (optional, F-3).
+and "check", in the shapes of an expected block (docs/conformance/README.md,
+*Expected block*). Node fields left out take their defaults. Order does not
+matter in "edges", "check" or a ref's site list. "lint" is ignored (optional).
 
-Stdlib only. This file is the same inside the blind folder (as run_examples.py,
-with spec_examples.json next to it) and in the repo (tests/reference/, where
---examples defaults to tests/conformance/spec_examples.json).
+Stdlib only. --examples defaults to a spec_examples.json next to this file, if
+there is one, else to tests/conformance/spec_examples.json.
 """
 
 from __future__ import annotations
@@ -47,7 +47,7 @@ def _site_key(s: list[Any]) -> tuple[int, str]:
 
 
 def normalise(out: dict[str, Any]) -> dict[str, Any]:
-    """The normal form of format.md section 2: defaults filled, lists sorted."""
+    """The normal form of an expected block: defaults filled, lists sorted."""
     if "fatal" in out:
         return {"fatal": out["fatal"]}
     nodes = {nid: {**NODE_DEFAULTS, **{k: v for k, v in node.items() if v is not None or k in NODE_DEFAULTS}}

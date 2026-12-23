@@ -2119,7 +2119,7 @@ Formal mathematical proof verification is required before finalizing consensus t
 
 ## Appendix: Decision history
 
-This appendix is not normative. It maps each decision that changed the text above to the sections it changed; a decision that kept the text as it was, or changed only the code, the tools or the trackers, has no row. The Decisions log (`local_docs/code_review/decisions.md`) is the record of what each decision says; the decisions of the spec-conformance work, whose keys start with `conformance-`, are in `local_docs/conformance/decisions.md`; those of the relation-classes work, whose keys start with `rc-`, are in `local_docs/relation_classes/decisions.md`; those of the node-metadata work, whose keys start with `nm-`, are in `local_docs/node_metadata/decisions.md`; those of the reference-keyword work, whose keys start with `rk-`, are in `local_docs/ref_keyword/decisions.md`; those of the visible-containment work, whose keys start with `cn-`, are in `local_docs/containment/decisions.md`.
+This appendix is not normative. It maps each decision that changed the text above to the sections it changed; a decision that kept the text as it was, or changed only the code, the tools or the trackers, has no row. The keys name decisions whose log is not part of this repository.
 
 | Decision | Date | Sections changed |
 | :--- | :--- | :--- |
@@ -2243,5 +2243,6 @@ This appendix is not normative. It maps each decision that changed the text abov
 | `one-inert-list` | 2026-12-23 | FR6 [code-fence-isolation] rule 4 and S20 [indentation-guards] item 1 (refer to the constructs of S6 [citation-grammar] *Inert*; S20 item 1 says that link text counts too; no change of meaning) |
 | `finding-rule-ids` | 2026-12-23 | §7 (*Diagnostic reporting* is rule S21 [diagnostic-reporting], with the code table of §7.1, and *What one finding is* is rule S22 [finding-units], each with an example; citations of them name the rules; no change of meaning) |
 | `inert-inline-html` | 2026-12-23 | S6 [citation-grammar] *Inert* (names a processing instruction, a declaration and a CDATA section among the inline HTML, all of which a path cannot hold; no change of behaviour) |
+| `public-references` | 2026-12-23 | Appendix: Decision history (the intro names no file outside the repository; no change of meaning) |
 
 The pass-1 fixes H14e (§4.3 step 3, the relation is resolved after the pop) and H14f (§4.2, candidates are committed only at document end) changed the illustrative code and walkthrough.

@@ -81,7 +81,7 @@ Every loop must have a demonstrably finite upper bound. The bound may be explici
 
 *Token-cursor loops:* Loops of the form `while i < len(tokens):` must advance `i` on every branch. A branch that `continue`s without advancing is an infinite loop on the triggering input (**SIGNIFICANT**). The same applies to scanners such as the balanced-parenthesis scanner over a header string.
 
-*Known backlog:* Ruff C901 is enabled with `max-complexity = 18`. The functions listed in `local_docs/archived/pass1/ruff_issue_note.md` are the pre-acknowledged baseline. New C901 violations beyond that baseline are MINOR findings.
+*Known backlog:* Ruff C901 is enabled with `max-complexity = 18`. The only functions over the limit are the two marked `# noqa: C901` in `tests/reference/refparser.py`; `pyproject.toml` also ignores C901 for the generated `standalone/prosedag_cli.py`. A new violation or `noqa` is a MINOR finding.
 
 *Common C901 contributors (non-obvious):* Every `and`/`or` inside an `if` condition counts as a separate branch - `if a and b and c` contributes 2 branch points, not 1. Extracting compound conditions into a named predicate function removes those branches from the caller's score and makes the predicate independently testable.
 
@@ -214,7 +214,7 @@ The audit protocol verifies findings by text search. Code that defeats grep corr
 - Invisible and bidi control characters are banned everywhere (enforced by `tests/meta/test_unicode_hygiene.py`). One exception: the parser-input files listed in `_PARSER_INPUT` in that test may contain a no-break space, zero width space or BOM as data under test, but never a bidi control; the specification, `samples/`, READMEs and Python files are not exempt.
 - A permitted mathematical symbol must carry a parenthetical gloss: `⊆ (subset of)`.
 
-*Spec citations:* Code, tests and docs cite the spec by stable rule ID plus slug (e.g. `S9 [supersession]`, `F6 [cross-boundary-edge]`), never by bare section number, spelled out or with the section sign, which changes when the spec is reorganised. The spec registry (`local_docs/archived/pass1/naming_and_spec_cleanup.md` Part B) has landed, so a bare section citation of either kind is a finding.
+*Spec citations:* Code, tests and docs cite the spec by stable rule ID plus slug (e.g. `S9 [supersession]`, `F6 [cross-boundary-edge]`), never by bare section number, spelled out or with the section sign, which changes when the spec is reorganised. Every unit of the spec has its slug, so a bare section citation of either kind is a finding.
 
 *Volatile line references:* Comments documenting invariants or cross-checks must reference semantic targets (function names, rule IDs), never source line numbers (**MINOR**).
 
@@ -308,20 +308,21 @@ For a fixed input and config, every command's stdout must be identical across pr
 | R7 no bare `TypeError` re-raise | `tests/meta/test_code_invariants.py` | Enforced |
 | R4 discovery non-empty | `tests/meta/test_code_invariants.py`; `pyproject.toml` `empty_parameter_set_mark = "fail_at_collect"` (a parametrize over an empty case set fails at collection instead of skipping) | Enforced |
 | R12 Unicode identifiers, bidi / invisible chars | Ruff PLC2401, RUF001-003; `tests/meta/test_unicode_hygiene.py` | Enforced |
-| R2 complexity | Ruff C901 (`max-complexity = 18`) | Enforced with baseline backlog |
-| R6 swallowed exceptions | Ruff S110 | Enforced (no S110 finding left; history in `local_docs/archived/pass1/ruff_issue_note.md`) |
+| R2 complexity | Ruff C901 (`max-complexity = 18`) | Enforced (exceptions: two `# noqa: C901` in `tests/reference/refparser.py`; the generated `standalone/prosedag_cli.py` is ignored) |
+| R6 swallowed exceptions | Ruff S110 | Enforced (no S110 finding) |
 | R1 type reassignment | mypy `[assignment]` | Enforced (mypy runs clean) |
 | P6 amalgam staleness | `tests/test_amalgam_build.py::test_amalgam_not_stale` | Enforced (staleness only) |
 | P6 amalgam behaviour | `tests/test_amalgam_build.py::test_amalgam_matches_package` (`check` and `lint` give the same output in both runners, under every config branch); `test_output_is_seed_independent` runs `chain`, `cycles`, `edges`, `refs` and `export` in both runners (not `ancestors` or `descendants`) | Enforced for `check` and `lint`; the other commands are smoke-run only (no traceback), not compared across runners, except `export`, which `test_amalgam_runs_without_the_package` compares on one document |
 | P6 amalgam imports | `tests/test_amalgam_build.py::test_amalgam_build_fails_on_an_import_it_cannot_flatten` (`import prosedag...` with or without `as`, lazy or in a list; relative from-imports; a from-import the strip leaves; `import_module` / `__import__` / `importlib.__import__` of a constant `prosedag...` name, positional or by keyword; `import_module` of a constant relative name); `test_amalgam_runs_without_the_package` (`check`, and `export` with every built-in formatter by its module path, a re-exported name and a missing name, with `prosedag` unimportable, compared with the package) | Enforced |
 | P7 manifest drift | `tests/meta/test_manifest_drift.py` (manifest vs `_build_parser()`) | Enforced |
 | P8 determinism | `tests/test_cli_os_boundaries.py::test_output_is_seed_independent` (`chain`, `check`, `cycles`, `edges`, `refs`, `export` and `lint` under several `PYTHONHASHSEED` values, both runners; `ancestors` and `descendants` not covered) | Enforced for the commands it runs |
-| R12 rule / spec slug citations | `tests/meta/test_spec_slug_consistency.py` (T3) | Enforced |
-| R12 retired identifiers and terms | `tests/meta/test_retired_terms.py` (T1) | Enforced |
+| R12 rule / spec slug citations | `tests/meta/test_spec_slug_consistency.py` | Enforced |
+| R12 retired identifiers and terms | `tests/meta/test_retired_terms.py` | Enforced |
+| R12 no path into the folder that `.gitignore` keeps out of the repo | `tests/meta/test_public_references.py` | Enforced |
 | P2 exit code matches listed findings | `tests/meta/test_spec_conformance.py`: `run_example`'s exit-code check (every conformance example, both runners) and `test_check_exit_code_canary`, with `test_every_check_category_has_an_example_of_its_own` (each category the format can express has an example with that category alone); `tests/test_cli_contract.py::test_check_strict_metadata_exits_1_for_either_kind_alone` | Enforced (the conformance format passes no `--strict-*` flag) |
-| P2 / P4 doc examples parse | `tests/meta/test_doc_examples.py` (T2) | Enforced |
-| P4 / P7 diagnostic code parity | `tests/meta/test_diagnostic_code_parity.py` (T4) | Enforced |
-| R7 config schema and coherence | `tests/meta/test_config_schema.py` (T5) | Enforced |
+| P2 / P4 doc examples parse | `tests/meta/test_doc_examples.py` | Enforced |
+| P4 / P7 diagnostic code parity | `tests/meta/test_diagnostic_code_parity.py` | Enforced |
+| R7 config schema and coherence | `tests/meta/test_config_schema.py` | Enforced |
 | R13 docs register | `tests/meta/test_docs_guards.py` (codes in the annotation guide and the skill, forms in the syntax reference and the skill's cheatsheet, the skill's `references/` paths, backticked paths and calls, shell CLI lines, the README CLI table and Docs index, the architecture tree and `Graph` listing, the extension guide's IR listing, the S11 example config, the spec's ebnf rules defined once and quoted as defined); the other tests each register row names; the register rows marked "reviewed by hand" | Enforced for the guarded claims; other prose claims by review |
 
 ---

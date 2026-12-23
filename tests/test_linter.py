@@ -2000,7 +2000,7 @@ def test_metadata_policy_reads_the_first_value_of_a_node_in_a_list_item() -> Non
 
 # ===========================================================================
 # H_UNTYPED_ARROW (S6 [citation-grammar], Hint) and the F8 [ref-citation] shapes
-# of W_MALFORMED_CITATION (ref_keyword step 3)
+# of W_MALFORMED_CITATION
 # ===========================================================================
 
 
@@ -2229,7 +2229,7 @@ def test_openers_of_both_kinds_interleave_by_the_last_opener() -> None:
 
 # ===========================================================================
 # S20 [indentation-guards]: W_CONTINUATION_HEADER, W_MISALIGNED_INDENT,
-# W_INDENTED_CODE_HEADER (containment step 5c)
+# W_INDENTED_CODE_HEADER
 # ===========================================================================
 
 _GUARD_CODES = ("W_CONTINUATION_HEADER", "W_MISALIGNED_INDENT", "W_INDENTED_CODE_HEADER")

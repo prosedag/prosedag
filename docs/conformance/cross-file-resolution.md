@@ -77,7 +77,7 @@ Negative: when the qualifier names the file that does declare the node, resoluti
 }
 ```
 
-In a workspace, an untyped citation of an undeclared target is one finding per target as written, whatever the number of its sites (the spec's *What one finding is* paragraph).
+In a workspace, an untyped citation of an undeclared target is one finding per target as written, whatever the number of its sites (S22 [finding-units]).
 
 ```markdown file=a.md
 **Claim (A):** a [-> @gone] [-> @gone].

@@ -1,11 +1,11 @@
 """Reader for the conformance examples in docs/specification.md.
 
-Format: local_docs/conformance/format.md (sections 1 to 3). Shared by
+Format: docs/conformance/README.md, *Format*. Shared by
 tests/meta/test_spec_conformance.py, tests/meta/test_doc_examples.py and
 scripts/build_conformance.py.
 
 Examples live in the spec (one per rule) and in one file per rule under
-docs/conformance/ (format.md section 1a). `read_all` reads both.
+docs/conformance/ (the README's *Example files*). `read_all` reads both.
 
 An example is a group of fences, one after the other with only blank lines
 between them: one or more ``markdown`` input fences (``file=<path>`` on each for
@@ -474,7 +474,7 @@ def read_examples(text: str, source: str = SPEC_PATH) -> list[Example]:
 
 def read_folder_file(name: str, text: str, slugs: set[str]) -> list[Example]:
     """The groups of one `docs/conformance/<name>` file (IDs not set).
-    Raises SpecFormatError when the file is malformed (format.md section 1a)."""
+    Raises SpecFormatError when the file is malformed (docs/conformance/README.md, *Example files*)."""
     source = f"{FOLDER}/{name}"
     examples, headings = _groups(text, source, need_rule=name != README)
     if name == README:

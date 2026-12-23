@@ -1,7 +1,7 @@
 """
 Meta-test: what user-facing docs state by hand agrees with its source.
 
-R13 [doc-guards] in local_docs/code_audit_criteria.md: each doc names its guard;
+R13 [doc-guards] in docs/code_audit_criteria.md: each doc names its guard;
 this file holds the guards that are tests. The forms its bullets name as read or
 not read are examples, not an exhaustive list.
 

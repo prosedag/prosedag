@@ -9,12 +9,12 @@ Run from the project root:
 Both modes also check the example counts of docs/conformance/README.md and
 exit 1 when one is stale (the JSON is still written without --verify).
 
-Format: local_docs/conformance/format.md section 5. The file is language-neutral:
+Format: docs/conformance/README.md, *Conformance file*. The file is language-neutral:
 an implementation in any language reads it, runs each entry and compares the
 result with `expected` (all defaults filled in). `optional_keys` lists the keys
 of `expected` that an implementation may leave out of its conformance claim
-(`lint`, format.md F-3). `packaged_config` is the packaged config, the config of
-every entry whose `config` is null (decision conformance-triage-2, T-16); an
+(`lint`). `packaged_config` is the packaged config, the config of
+every entry whose `config` is null (decision conformance-triage-2); an
 entry's own `config` is merged with it as S11 describes.
 """
 

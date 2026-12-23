@@ -9,10 +9,9 @@ not a configured type is an incoherent config, and it fails silently.
 
 Scope: prosedag/parsers/*.json (packaged) and samples/**/*config.json.
 
-Not asserted (needs a decision, see local_docs/archived/pass1/naming_and_spec_cleanup.md Part D T5):
-whether containment relations must also appear in `relations`.
-
-Plan: local_docs/archived/pass1/naming_and_spec_cleanup.md Part D (T5).
+Not asserted: that containment relations also appear in `relations`. Nothing requires
+it: S11 [config-contract] takes a relation of `containment_defaults` as known whether
+or not `relations` lists it.
 """
 
 from __future__ import annotations

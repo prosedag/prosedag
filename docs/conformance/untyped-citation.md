@@ -23,7 +23,7 @@ Tests the `→` arrow and a line break after the arrow, read as whitespace (F4 [
 }
 ```
 
-Tests that an untyped citation of a target nobody declares is kept in `refs` and, in a single file, is no `check` finding: `check` tests untyped targets in workspace mode only (F4 [untyped-citation]; FR3 [cross-file-resolution]; *Diagnostic reporting*, diagnostic reporting).
+Tests that an untyped citation of a target nobody declares is kept in `refs` and, in a single file, is no `check` finding: `check` tests untyped targets in workspace mode only (F4 [untyped-citation]; FR3 [cross-file-resolution]; S21 [diagnostic-reporting]).
 
 ```markdown
 **Claim (A):** see [-> @telemetry].
