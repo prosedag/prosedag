@@ -3393,6 +3393,8 @@ _NOT_QUOTED_IN_A_LIST_ITEM = {
     "setext in a blockquote": (_CLAIM + "\n", "> - ", "> - > ", ">   ===\n"),
     "setext in a quote in an item": (_CLAIM + "\n", "- > ", "- > ", "  > ===\n"),
     "setext with '-'": (_CLAIM + "\n", "- ", "- > ", "  ---\n"),
+    "setext with '--'": (_CLAIM + "\n", "- ", "- > ", "  --\n"),
+    "setext with '=====', later line": ("- " + _CLAIM, "  ", "  > ", "  =====\n"),
     "setext with '-' in a quote": (_CLAIM + "\n", "- > ", "- > ", "  > ---\n"),
     "heading, then text": (_CLAIM + "\n", "- # ", "- > ", "**Claim (B):** b.\n"),
     "heading, then text in the item": (_CLAIM + "\n", "- # ", "- > ", "  **Claim (B):** b.\n"),
@@ -3426,7 +3428,7 @@ def test_unquoted_line_advice_in_a_list_item_is_true_when_followed(
     if "**" in mark:
         advice += f", and put a blank line{keeps} after it"
         underline = f"{'>' if keeps else ''}\n{underline}"
-    elif mark.startswith("=") or (mark and keeps):
+    elif mark.startswith("=") or (mark and (keeps or mark == "--")):
         advice += f", and replace the '{mark}' underline with a blank line{keeps}"
         underline = underline.rstrip("=- \n") + "\n"
     assert found.message.endswith(f". {advice}.")
@@ -3434,6 +3436,69 @@ def test_unquoted_line_advice_in_a_list_item_is_true_when_followed(
     assert lint_text(followed, _CONFIG, file_path="t.md") == []
     nodes, edges, metadata = _graph(followed, tmp_path)
     assert ("@claim:b" in nodes) == ("(B)" in underline)
+    if form.startswith("[meta:"):
+        assert metadata["@claim:a"] == {"owner": "bob"}
+    else:
+        assert ("@claim:a", "@risk:r", "supports") in edges
+
+
+_B = "**Claim (B):** b.\n"
+_AFTER_IT = ", and put a blank line after it"
+_AFTER_IT_QUOTED = ", and put a blank line that keeps its '>' after it"
+_FOR_UNDERLINE = ", and replace the '{}' underline with a blank line"
+# A heading outside a list: what stands before the line, what the author wrote in front
+# of it, what stands below it, what the advice adds, and what is below it once followed.
+_HEADING_OUTSIDE_A_LIST = {
+    "'#', then text": ("", "# ", _B, _AFTER_IT, "\n" + _B),
+    "'#' in a quote": ("", "> # ", "> " + _B, _AFTER_IT_QUOTED, ">\n> " + _B),
+    "'##' in two quotes": ("", "> > ## ", "> > " + _B, _AFTER_IT_QUOTED, ">\n> > " + _B),
+    "'#' at the end": ("", "# ", "", "", ""),
+    "'#' in two quotes at the end": ("", "> > # ", "", "", ""),
+    "'===' underline": ("", "", "===\n", _FOR_UNDERLINE.format("==="), "\n"),
+    "'===' in a quote": (
+        "", "> ", "> ===\n", _FOR_UNDERLINE.format("===") + " that keeps its '>'", ">\n",
+    ),
+    "'---' in a quote": (
+        "", "> ", "> ---\n", _FOR_UNDERLINE.format("---") + " that keeps its '>'", ">\n",
+    ),
+    "'===' in two quotes": (
+        "", "> > ", "> > ===\n", _FOR_UNDERLINE.format("===") + " that keeps its '>'", ">\n",
+    ),
+    "'===' under several lines": (
+        "first\nmid\n", "", "===\n", _FOR_UNDERLINE.format("==="), "\n",
+    ),
+    "'=' underline, then text": ("", "", "=\n" + _B, _FOR_UNDERLINE.format("="), "\n" + _B),
+    "'--' underline, then text": ("", "", "--\n" + _B, _FOR_UNDERLINE.format("--"), "\n" + _B),
+    # A '---' outside a blockquote is left as a thematic break.
+    "'---' underline": ("", "", "---\n", "", "---\n"),
+}
+
+
+@pytest.mark.parametrize("heading", sorted(_HEADING_OUTSIDE_A_LIST))
+@pytest.mark.parametrize(
+    ("line", "form"),
+    [
+        ("[meta: owner] bob", "[meta: <key>] <value>"),
+        ("[edge: supports] -> @risk:r", "[edge: <rel>] -> @target"),
+    ],
+    ids=["meta", "edge"],
+)
+def test_unquoted_line_advice_in_a_heading_is_true_when_followed(
+    heading: str, line: str, form: str, tmp_path: Path
+) -> None:
+    above, written, below, added, followed_below = _HEADING_OUTSIDE_A_LIST[heading]
+    head = "**Risk (R):** r.\n\n**Claim (A):** a.\n\n" + above
+    at = head.count("\n") + 1
+    [found] = [
+        w
+        for w in lint_text(f"{head}{written}{line}\n{below}", _CONFIG, file_path="t.md")
+        if w.line == at and w.code.startswith("W_MALFORMED_")
+    ]
+    assert found.message.endswith(f". Write it as '> {form}'{added}.")
+    followed = f"{head}> {line}\n{followed_below}"
+    assert lint_text(followed, _CONFIG, file_path="t.md") == []
+    nodes, edges, metadata = _graph(followed, tmp_path)
+    assert ("@claim:b" in nodes) == (_B in below)
     if form.startswith("[meta:"):
         assert metadata["@claim:a"] == {"owner": "bob"}
     else:
