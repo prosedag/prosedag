@@ -130,7 +130,7 @@ def test_manifest_matches_argparse() -> None:
 
 
 def test_every_subcommand_dispatches() -> None:
-    assert set(_subcommands(_build_parser())) == set(_GRAPH_COMMANDS) | {"lint", "diff"}
+    assert set(_subcommands(_build_parser())) == set(_GRAPH_COMMANDS) | {"lint", "diff", "mcp"}
 
 
 def test_discovery_is_non_empty() -> None:

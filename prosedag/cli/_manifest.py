@@ -737,6 +737,46 @@ COMMANDS: list[dict[str, Any]] = [
         ],
     },
     {
+        "name": "mcp",
+        "description": (
+            "Serve the graph queries to an agent over the Model Context Protocol, on "
+            "stdin and stdout: tools check, search, ancestors, descendants, refs and "
+            "export (json or mermaid). Called as 'prosedag mcp ROOT', with no "
+            "<document> before it (write ./mcp for a document named mcp). The server "
+            "only reads, and reads no document outside ROOT. It needs Python 3.11 or "
+            "later and the 'mcp' extra, and is not in the standalone script: without "
+            "them, or with a ROOT that is no folder, or with a bad --config, exit 1 "
+            "with one line on stderr. --parser is a usage error (exit 2)."
+        ),
+        "positional_args": [
+            {
+                "name": "root",
+                "type": "string",
+                "required": True,
+                "description": "The folder that the server reads.",
+            },
+        ],
+        "flags": {
+            "--config": {
+                "type": "string",
+                "default": None,
+                "description": (
+                    "The global --config, written after mcp. It may lie outside ROOT."
+                ),
+            },
+        },
+        "output": {
+            "default": (
+                "Protocol messages on stdout. Each tool answers with one JSON object: "
+                "'result' is the JSON of the command with --json."
+            ),
+        },
+        "examples": [
+            "prosedag mcp docs/",
+            "prosedag mcp . --config graph_config.json",
+        ],
+    },
+    {
         "name": "lint",
         "description": (
             "Advisory near-miss scanner for the default grammar. A --parser other "
@@ -916,7 +956,7 @@ GLOBAL_FLAGS: dict[str, dict[str, Any]] = {
 
 NOTES = [
     "Bootstrap: 'prosedag --schema' prints this manifest. 'prosedag --schema <command>' prints one entry.",
-    "Usage: 'prosedag <document> [--config PATH] [--parser MODULE] <command> [command arguments]'. <document>, a Markdown file or a directory of them, is required except with --schema, --version or --help, and for diff, which is called as 'prosedag diff OLD NEW'.",
+    "Usage: 'prosedag <document> [--config PATH] [--parser MODULE] <command> [command arguments]'. <document>, a Markdown file or a directory of them, is required except with --schema, --version or --help, and for diff and mcp, which are called as 'prosedag diff OLD NEW' and 'prosedag mcp ROOT'.",
     "Node IDs use the format @type:slug (e.g. @argument:source-orthogonality). Aliases [@ALIAS] and file.md#@id targets resolve to that ID through one workspace-wide resolver.",
     "The 'nodes' field in check --json counts declared nodes only; edge endpoints that resolve to no declared node are not counted.",
     "Exit codes: 0 = success; 1 = a check / cycles failure, lint --strict-lint warnings, or an error (missing input path, a path or directory that cannot be read, a found path that is not a regular file, a file that is not UTF-8 text, a document with content nested 100 or more levels deep, missing or invalid --config, parser import failure, a --parser result that is not a GraphIR, lint with a --parser other than the default, check --strict-qualifiers or --strict-metadata with a --parser other than the default, export --format markdown with another parser, a refused output or a result it cannot make safely, an ancestors or descendants --relation that no edge has, diff of one file and one directory, unknown or unloadable export format, a third-party formatter that raises, a mermaid label or relation that cannot be written, node not found); 2 = usage error (argparse: no command, unknown argument, missing node ID; check --json with a --format other than json; export --format markdown of a folder without --out-dir, or --headers or --out-dir with another format or an empty folder name; or --schema followed by a word when no command name is given); 120 = stdout was closed before all output was written (for example by 'head'); the command's own exit code is lost.",

@@ -6,6 +6,8 @@
 - `lint` reports `W_HEADER_NOT_FIRST` also for a declaration after a label in a table cell when an earlier cell of the row holds words, as in `| Limits | (c) **Constraint (Limit):** five. |`. A `lint --strict-lint` run that passed before can now exit 1 ([#181](https://github.com/prosedag/prosedag/issues/181)).
 - `diff` reports a node whose text changed, as the changed field `text`, without the words. A new section, "Text changed, edges not" (`text_changed_edges_not` in `--json`), lists the nodes whose edges may be out of date. The entry for `text` in `nodes_changed` has no `old` and `new`. Citations, `[edge: ...]` and `[meta: ...]` lines, HTML comments and line wraps are no change of text ([#188](https://github.com/prosedag/prosedag/issues/188)).
 - Each node of `export --format json` has a `text_digest`, a short digest of its text, or `null` with a `--parser` that records none. `diff` says how many texts it could not compare ([#188](https://github.com/prosedag/prosedag/issues/188)).
+- A new command, `prosedag mcp ROOT`, serves `check`, `search`, `ancestors`, `descendants`, `refs` and `export` to agents over the Model Context Protocol. It only reads, refuses documents outside `ROOT`, and limits the size of each answer. It needs Python 3.11 or later and the new `mcp` extra; the single-file script does not have it ([#164](https://github.com/prosedag/prosedag/issues/164)).
+- Because `mcp` is now a command, a document named `mcp` that stands before any other argument is written `./mcp` ([#164](https://github.com/prosedag/prosedag/issues/164)).
 
 ## 0.2.0 - 2026-12-23
 

@@ -300,10 +300,13 @@ def _config_problems(user: dict[str, Any], types: Collection[str]) -> Iterator[s
 _warned_config_lines: set[str] = set()
 
 
-def _load_config_file(path: Path) -> dict[str, Any]:
+def _load_config_file(
+    path: Path, read: Callable[[], str] | None = None
+) -> dict[str, Any]:
     """The config in the file *path*, merged, else ConfigError. Each problem of a
-    config that loads is one 'Warning:' line on stderr."""
-    raw = _read_config_file(path)
+    config that loads is one 'Warning:' line on stderr. *read* gives the text of a
+    file that the caller holds open; *path* then only names it."""
+    raw = _read_config_file(path, read)
     merged = _merge_file_config(raw, f"config file '{path}'")
     for problem in _config_problems(raw, merged["types"]):
         line = _one_line(f"Warning: {path}: {problem}")
@@ -446,12 +449,12 @@ def load_config(source: str | dict | None = None) -> dict[str, Any]:
     return _marked_config(copy.deepcopy(_BUNDLED_DEFAULTS))
 
 
-def _read_config_file(path: Path) -> Any:
+def _read_config_file(path: Path, read: Callable[[], str] | None = None) -> Any:
     """The JSON value in *path*, else ConfigError: 'cannot be read' for an OSError, the
     text _explicit_config_path gives, and 'invalid config file' for
     a file read but not decoded or parsed."""
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        return json.loads(read() if read else path.read_text(encoding="utf-8"))
     except OSError as e:
         raise ConfigError(f"config file cannot be read: '{path}': {e.strerror or e}") from e
     except _CONFIG_READ_ERRORS as e:

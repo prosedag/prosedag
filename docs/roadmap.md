@@ -11,11 +11,7 @@ This page says what is planned for proseDAG, in which order, and what stays out.
 
 ## Is it useful?
 
-That is not shown yet. proseDAG can check that a graph is sound. No measurement shows so far that the graph helps a person or an agent to find mistakes, or to answer questions, better than plain text and a search do. The steps below make the tool complete enough to measure this. The experiments come after them.
-
-## Then: agents without a shell
-
-- **MCP server** ([#164](https://github.com/prosedag/prosedag/issues/164)). Lets chat apps and assistants that cannot run a command query a workspace. It only reads, and it holds no graph logic of its own, so its answers are those of the command line. It comes after the search and query options, so that the tools it offers are stable.
+That is not shown yet. proseDAG can check that a graph is sound. No measurement shows so far that the graph helps a person or an agent to find mistakes, or to answer questions, better than plain text and a search do. The experiments below are there to measure this.
 
 ## Later: experiments
 
