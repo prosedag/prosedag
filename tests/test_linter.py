@@ -8,6 +8,7 @@ Tests all advisory diagnostic codes:
 - W_UNSPACED_ARROW (S6 [citation-grammar])
 - W_EMPHASIS_HEADER (S5 [compiler-linter-split], emphasis-header)
 - W_UNKNOWN_RELATION (S11 [config-contract], relation-vocabulary)
+- W_HEADER_NOT_FIRST (S5 [compiler-linter-split])
 - W_CONTINUATION_HEADER, W_MISALIGNED_INDENT, W_INDENTED_CODE_HEADER (S20
   [indentation-guards])
 """
@@ -3700,3 +3701,164 @@ def test_dropped_citation_item_is_quoted_from_its_own_span(
     ws = _lint(f"**Claim (A):** a {block}.\n")
     found = [w.message for w in ws if w.code == "W_MALFORMED_CITATION"]
     assert [m.split(" in a citation ")[0] for m in found] == [f"'{q}'" for q in quoted]
+
+
+# ===========================================================================
+# W_HEADER_NOT_FIRST (S5 [compiler-linter-split])
+# ===========================================================================
+
+_LIM = "**Claim (Limit) [@LIM]:**"
+_REST = "five. [-> @UP (refutes)]"
+_ABOVE = "**Goal (Uptime) [@UP]:** base.\n\n**Claim (Prior):** prior. [-> @UP (refutes)]\n\n"
+
+
+def _not_first(text: str) -> list[LintWarning]:
+    return [w for w in _lint(text) if w.code == "W_HEADER_NOT_FIRST"]
+
+
+@pytest.mark.parametrize(
+    "before",
+    [
+        "(a) ", "a) ", "a. ", "IV. ", "4.2 ", "4.2. ", "\u00a7 3 ", "[1] ", "(iv) ", "\u2013 ",
+        "\u26a0\ufe0f ", "**(a)** ", "*(a)* ", "***4.2*** ", '<a id="x"></a> ', "- (a) ",
+        "> (a) ", "> - [x] ", "- [ ] ", "- [X] ", "\\(a\\) ", "&nbsp;(a) ", "4.2 (a) - ",
+        "## 4.2 ", "| 1 | ", "1 | ", "> | ",
+    ],
+)  # fmt: skip
+def test_header_after_a_label_or_in_a_cell_is_reported(before: str) -> None:
+    [found] = _not_first(f"{_ABOVE}{before}{_LIM} {_REST}\n")
+    assert found.line == 5
+    assert found.message.startswith(f"'{_LIM}' declares no node: ")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"See {_LIM} x", f"Note that {_LIM} x", f"e.g. {_LIM} x", f"i.e. {_LIM} x",
+        f"No. 3 {_LIM} x", f"3rd {_LIM} x", f"(a) (b) (c) (d) (e) {_LIM} x",
+        f"(abcdef) {_LIM} x", f"`(a)` {_LIM} x", f"[x](u) {_LIM} x", f"![i](u) {_LIM} x",
+        f"[-> @UP] {_LIM} x", f"[(a) {_LIM} x](u)", f"`(a) {_LIM}` x", f"<div>\n(a) {_LIM} x",
+        f"```\n(a) {_LIM} x\n```", f"p\n\n    (a) {_LIM} x", f"x \\| {_LIM} x", f"x `|` {_LIM} x",
+        "(a) **Claimm (Limit):** x", "(a) **Claim (Limit)** x", "(a) **Note (Limit):** x",
+        "(a) **Claim (Limit) [LIM]:** x", "(a) *Claim (Limit):* x", "1. **Claim (Limit):** x",
+        f"> [meta: status] | {_LIM}",
+    ],
+)  # fmt: skip
+def test_header_after_words_or_in_literal_text_is_not_reported(text: str) -> None:
+    assert _not_first(f"{text}\n") == []
+
+
+def test_header_not_first_messages() -> None:
+    def message(block: str) -> str:
+        [found] = _not_first(_ABOVE + block + "\n")
+        return found.message
+
+    head = f"'{_LIM}' declares no node: a declaration has to start its block, and "
+    cited = " The typed citation '[-> @UP (refutes)]' after it "
+    assert message(f"(a) {_LIM} {_REST}") == (
+        f"{head}the label '(a)' stands before it.{cited}belongs to '@claim:prior' now. "
+        f"Write '{_LIM} (a) \u2026', or '- {_LIM} (a) \u2026' as a list item."
+    )
+    assert message(f"## 4.2 {_LIM} {_REST}") == (
+        f"{head}the label '4.2' stands before it.{cited}has no source node now. "
+        f"Write '{_LIM} 4.2 \u2026', so that the header starts the heading."
+    )
+    assert message(f"| 1 | {_LIM} {_REST} |") == (
+        f"{head}here it follows a '|', as in a table cell.{cited}belongs to "
+        "'@claim:prior' now. Write the declaration outside the table, as a block of "
+        f"its own or a list item: '- {_LIM} \u2026'."
+    )
+    assert message(f"- [ ] {_LIM} {_REST}") == (
+        f"{head}the label '[ ]' stands before it.{cited}belongs to '@claim:prior' now. "
+        "The header cannot start an item that keeps its task box. "
+        f"Write '{_LIM} [ ] \u2026', so that the header starts the block."
+    )
+
+
+@pytest.mark.parametrize(
+    ("before", "label"),
+    [("| 1 | (a) ", "(a)"), ("| 4.2 ", "4.2"), ("> | 1 | 2) ", "2)"), ("| [ ] ", "[ ]"), ("| \\| ", "\\|")],
+)
+def test_a_label_in_a_table_cell_gets_the_table_advice(before: str, label: str) -> None:
+    [found] = _not_first(f"{_ABOVE}{before}{_LIM} {_REST} |\n")
+    assert f"and here it follows a '|' and the label '{label}', as in a table cell." in found.message
+    assert f"Write the declaration outside the table, as a block of its own or a list item: '- {_LIM} {label} \u2026'." in found.message
+
+
+@pytest.mark.parametrize("before", ["\\| ", '<a title="|"></a> '], ids=["escaped", "html"])
+def test_a_pipe_that_is_no_cell_border_is_part_of_the_label(before: str) -> None:
+    [found] = _not_first(f"{before}{_LIM} x\n")
+    assert f"and the label '{before.strip()}' stands before it." in found.message
+
+
+def test_header_not_first_names_only_its_own_citations() -> None:
+    first, second = _not_first(
+        f"{_ABOVE}(a) {_LIM} x [-> @UP (refutes)] y\n"
+        "[-> @UP (supports)] z\n"
+        "> not a header\n\n"
+        "(b) **Claim (Two):** x [-> @UP (supports)]\n"
+        "(c) **Claim (Three):** x\n"
+    )[:2]
+    assert "citations after it, '[-> @UP (refutes)]' and 1 more, belong to" in first.message
+    assert "'[-> @UP (supports)]' after it belongs to '@claim:prior'" in second.message
+    later = _not_first(f"(a) {_LIM} x\n(b) **Claim (Two):** y [-> @a (refutes)]\n")
+    assert "typed citation" not in later[0].message
+    assert "has no source node now" in later[1].message
+    assert "Write it as a list item, '- **Claim (Two):** (b) \u2026'" in later[1].message
+    row_one, row_two = _not_first(f"| {_LIM} [-> @a (refutes)] |\n| x [-> @b (refutes)] | **Claim (B):** |\n")
+    assert "'[-> @a (refutes)]'" in row_one.message and "more" not in row_one.message
+    assert "typed citation" not in row_two.message
+
+
+def test_a_continuation_line_gets_one_of_the_two_codes() -> None:
+    for text in (f"Text.\n2. {_LIM} x\n", f"Text.\n    ## {_LIM} x\n"):
+        assert [w.code for w in _lint(text)] == ["W_CONTINUATION_HEADER"]
+
+
+@pytest.mark.parametrize(
+    ("block", "advice", "fixed"),
+    [
+        ("(a) {h} {r}", "Write '", "{h} (a) {r}"),
+        ("(a) {h} {r}", "or '- ", "- {h} (a) {r}"),
+        ("a) {h} {r}", "Write '", "{h} a) {r}"),
+        ("- (a) {h} {r}", "Write '", "- {h} (a) {r}"),
+        ("> (a) {h} {r}", "Write '", "> {h} (a) {r}"),
+        ("> - (a) {h} {r}", "Write '", "> - {h} (a) {r}"),
+        ('<a id="x"></a> {h} {r}', "Write '", '{h} <a id="x"></a> {r}'),
+        ("- [ ] {h} {r}", "keeps its task box. Write '", "- {h} [ ] {r}"),
+        ("## 4.2 {h} {r}", "Write '", "## {h} 4.2 {r}"),
+        ("Text.\n(b) {h} {r}", "as a list item, '- ", "Text.\n- {h} (b) {r}"),
+        ("Text.\n(b) {h} {r}", "or as '", "Text.\n\n{h} (b) {r}"),
+        ("> Text.\n> (b) {h} {r}", "as a list item, '- ", "> Text.\n> - {h} (b) {r}"),
+        ("> Text.\n> (b) {h} {r}", "or as '", "> Text.\n>\n> {h} (b) {r}"),
+        ("- Text.\n  (b) {h} {r}", "as a list item, '- ", "- Text.\n  - {h} (b) {r}"),
+        ("(a) {h} {r}\n---", "as a list item, '- ", "- {h} (a) {r}\n---"),
+        ("| R |\n|---|\n| {h} {r} |", "a list item: '- ", "| R |\n|---|\n\n- {h} {r}"),
+        ("| R |\n|---|\n| {h} {r} |", "a block of its own", "| R |\n|---|\n\n{h} {r}"),
+    ],
+)
+def test_following_the_header_not_first_advice_declares_the_node(
+    block: str, advice: str, fixed: str, tmp_path: Path
+) -> None:
+    [found] = _not_first(_ABOVE + block.format(h=_LIM, r=_REST) + "\n")
+    assert advice in found.message
+    text = _ABOVE + fixed.format(h=_LIM, r=_REST) + "\n"
+    doc = tmp_path / "doc.md"
+    doc.write_text(text, encoding="utf-8")
+    graph = parse(str(doc), _CONFIG)
+    assert ("@claim:limit", "@UP", "refutes") in graph.edges
+    line = graph.attrs["@claim:limit"].line
+    assert [w.code for w in _lint(text) if w.line == line] == []
+
+
+@pytest.mark.parametrize("sep", ["\n\n", "\n"], ids=["blocks", "one-paragraph"])
+def test_header_not_first_is_linear(sep: str) -> None:
+    small, big = (
+        sep.join(f"(a) **Claim (A{i}):** x [-> @UP (refutes)]" for i in range(n))
+        for n in (100, 1600)
+    )
+    assert len(_not_first(small)) == 100
+    ratio = _cpu_time_per_call(lambda: lint_text(big, _CONFIG)) / _cpu_time_per_call(
+        lambda: lint_text(small, _CONFIG)
+    )
+    assert ratio < 40

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `lint` has a new warning, `W_HEADER_NOT_FIRST`: a declaration after a label such as `(a)`, `4.2` or a task box, or in a table cell, declares no node. The message names the node that a citation beside it belongs to, and says how to write the declaration ([#155](https://github.com/prosedag/prosedag/issues/155)).
+
 ## 0.1.0 - 2026-12-23
 
 The first release. proseDAG reads structured Markdown as a directed acyclic graph.

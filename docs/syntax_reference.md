@@ -58,6 +58,7 @@ Types can be further classified with a bracketed qualifier preceding the topic:
   ```
   *(Topic: `"LMDB Engine"`, ID: `@decision:lmdb-engine`)*
 * **Block Start:** A declaration on a paragraph's continuation line is prose and declares no node: a label at the start of the line after a text line, with no blank line between (in a list item or a blockquote too); a list item or heading line there indented four or more columns past its container's text (the left margin, the item's content column, or the text after `> `), which is no heading either; or an ordered item there that would start a new list at a number other than 1 (`2.`, `3)`). An ordered item that continues an open list, or starts one at `1.` or `1)`, starts a block. `lint` reports the line as `W_CONTINUATION_HEADER`.
+  A declaration also has to be the first thing in its block. After a label such as `(a)`, `4.2`, a section number, a dash or a task box, in a heading after its number, or in a table cell, it declares no node, and a typed citation beside it belongs to another node; `lint` reports it as `W_HEADER_NOT_FIRST`. Put the header first and the label after the colon (`- **Constraint (Limit):** (a) no more than five.`), and write a table's declarations outside the table. A line that starts with words, such as `See **Claim (A):** ...`, is prose and gets no warning.
 
 ---
 
