@@ -435,13 +435,20 @@ def test_canonical_form_alias_resolves(tmp_path: Path) -> None:
 def test_alias_spelled_as_a_root_label_does_not_take_root_citations(
     citation: str, tmp_path: Path
 ) -> None:
-    """The label of a root-level source in a path that starts with '@' is no alias
-    (S16 [path-provenance]): check reports what it reports for any other file name."""
+    """The label of a root-level source is no alias (S16 [path-provenance]), also in a
+    path that starts with '@', holds '#@' or starts with a space and then '@': check
+    reports what it reports for any other file name."""
     text = f"{citation}\n\n**Claim (B):** b.\n\n**Claim (A) [@d.md:root]:** a.\n"
-    for name in ("@d.md", "plain.md"):
+    labels = {
+        "@d.md": "./@d.md:root",
+        "a#@d.md": "a#@d.md:root",
+        " @d.md": "./ @d.md:root",
+        "plain.md": "plain.md:root",
+    }
+    for name in labels:
         (tmp_path / name).write_text(text, encoding="utf-8")
     for runner in (_run_package_inproc, _run_amalgam_inproc):
-        for name, label in (("@d.md", "./@d.md:root"), ("plain.md", "plain.md:root")):
+        for name, label in labels.items():
             result = runner(name, "check", "--json", cwd=tmp_path)
             assert result.returncode == 1, result.stdout + result.stderr
             report = json.loads(result.stdout)
@@ -450,16 +457,21 @@ def test_alias_spelled_as_a_root_label_does_not_take_root_citations(
             assert report["orphan_edges"] == [[label, "@claim:b", "supports"]]
 
 
-def test_refs_json_orders_a_root_site_of_an_at_file_by_its_file_name(tmp_path: Path) -> None:
-    """The './' of a root label does not move its file ahead of files that sort
-    before it."""
-    (tmp_path / "@d.md").write_text("See [-> @claim:b].\n\n**Claim (B):** b.\n", encoding="utf-8")
+@pytest.mark.parametrize(
+    ("name", "files"),
+    [("@d.md", ["0.md", "./@d.md"]), (" @d.md", ["./ @d.md", "0.md"])],
+    ids=["at", "space-at"],
+)
+def test_refs_json_orders_a_root_site_of_an_at_file_by_its_file_name(
+    name: str, files: list[str], tmp_path: Path
+) -> None:
+    """The './' of a root label does not change where its file sorts."""
+    (tmp_path / name).write_text("See [-> @claim:b].\n\n**Claim (B):** b.\n", encoding="utf-8")
     (tmp_path / "0.md").write_text("**Claim (C):** c, see [-> @claim:b].\n", encoding="utf-8")
     for runner in (_run_package_inproc, _run_amalgam_inproc):
         result = runner(".", "refs", "--json", cwd=tmp_path)
         assert result.returncode == 0, result.stderr
-        files = [c["file"] for c in json.loads(result.stdout)["citations"]]
-        assert files == ["0.md", "./@d.md"]
+        assert [c["file"] for c in json.loads(result.stdout)["citations"]] == files
 
 
 @pytest.mark.parametrize("run", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
@@ -654,6 +666,7 @@ def test_bind_targets_keeps_an_undeclared_source_whole() -> None:
             ("f.md#@claim:zz", "@claim:a", "r"),
             (" g.md#@claim:b", "@claim:a", "r"),
             ("@B", "@claim:a", "s"),
+            ("f.md#@B", "@claim:a", "r"),
             ("u#v.md:root", "@claim:a", "r"),
             ("a#y/d.md:root", "@claim:a", "r"),
             ("b#y/d.md:root", "@claim:a", "r"),
@@ -667,6 +680,7 @@ def test_bind_targets_keeps_an_undeclared_source_whole() -> None:
         ("f.md#@claim:zz", "@claim:a", "r"),
         ("@claim:b", "@claim:a", "r"),
         ("@claim:b", "@claim:a", "s"),
+        ("f.md#@B", "@claim:a", "r"),
         ("u#v.md:root", "@claim:a", "r"),
         ("a#y/d.md:root", "@claim:a", "r"),
         ("b#y/d.md:root", "@claim:a", "r"),
@@ -675,6 +689,49 @@ def test_bind_targets_keeps_an_undeclared_source_whole() -> None:
     assert once.cross_edges == [("u#v.md:root", "@claim:a", "r")]
     twice = bind_targets(once)
     assert (twice.edges, twice.cross_edges) == (once.edges, once.cross_edges)
+
+
+_ONE_SOURCE_PARSER = '''\
+from prosedag.ir import GraphIR, NodeAttr
+
+def parse(doc_path, config=None):
+    attrs = {
+        "@claim:a": NodeAttr(source_file=doc_path),
+        "@claim:b": NodeAttr(aliases=["@B"], source_file=doc_path),
+    }
+    edges = [(SOURCE, "z.md#@claim:a", "supports")]
+    return GraphIR(set(attrs), edges, attrs, {}, [])
+'''
+
+
+@pytest.mark.parametrize("run", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
+@pytest.mark.parametrize(
+    ("source", "bound"),
+    [("f.md#@claim:b", True), ("@B", True), ("f.md#@B", False)],
+    ids=["qualified-id", "alias", "qualified-alias"],
+)
+def test_plugin_source_is_cut_at_a_file_part_only_before_a_node_id(
+    run: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path, source: str, bound: bool
+) -> None:
+    """A source binds whole (ID or alias) or as 'file.md#' and a node ID. check's
+    orphan findings and the source its provenance line names agree."""
+    (tmp_path / "onesource.py").write_text(
+        f"SOURCE = {source!r}\n{_ONE_SOURCE_PARSER}", encoding="utf-8"
+    )
+    (tmp_path / "a.md").write_text("x\n", encoding="utf-8")
+    env = {"PYTHONPATH": os.pathsep.join([str(tmp_path), str(ROOT)])}
+    proc = run("a.md", "--parser", "onesource", "check", "--json", cwd=tmp_path, env=env)
+    assert proc.returncode == 1, proc.stderr
+    report = json.loads(proc.stdout)
+    codes = [f["code"] for f in report["findings"]]
+    name = "@claim:b" if bound else source
+    assert report["provenance_mismatches"][0][3] == f"edge:{name}"
+    if bound:
+        assert codes == ["E_FILE_NOT_FOUND"]
+    else:
+        assert codes == ["E_ORPHAN_NODE", "E_ORPHAN_EDGE", "E_FILE_NOT_FOUND"]
+        assert report["orphans"] == ["@claim:b"]
+        assert report["orphan_edges"] == [[source, "@claim:a", "supports"]]
 
 
 _HASH_PARSER = '''\
