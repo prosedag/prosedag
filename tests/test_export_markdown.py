@@ -52,6 +52,9 @@ def _clean(source: str, headers: str = "keep", config: dict | None = None) -> st
             id="nested-parentheses",
         ),
         pytest.param("**Claim (x)**: y.\n", "**x**: y.\n", "y.\n", id="colon-outside"),
+        pytest.param(
+            "**Claim&#10;(x)&NewLine;[@A]:** y.\n", "**x:** y.\n", "y.\n", id="decoded-breaks"
+        ),
         pytest.param("__Claim (x):__ y.\n", "__x:__ y.\n", "y.\n", id="underscores"),
         pytest.param(
             "**Claim (a `b` *c*):** y.\n", "**a `b` *c*:** y.\n", "y.\n", id="markup-topic"

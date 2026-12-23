@@ -2460,7 +2460,8 @@ def test_line_break_in_a_topic_stays_on_one_chain_line(
     runner: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path, breaks: str
 ) -> None:
     """chain writes a line break in a topic, here from character references, as a
-    character reference."""
+    character reference. A line feed or carriage return is a space in the topic
+    itself (S4 [header-grammar])."""
     from prosedag.linter import _one_line
 
     brk = _NAME_BREAKS[breaks]
@@ -2473,7 +2474,7 @@ def test_line_break_in_a_topic_stays_on_one_chain_line(
     assert (proc.returncode, proc.stderr) == (0, b""), proc.stderr
     assert proc.stdout == (
         "Longest path (2 nodes):\n"
-        f"  1. @claim:a-b [Claim] — a{_one_line(brk)}b\n"
+        f"  1. @claim:a-b [Claim] — a{' ' if brk in (chr(10), chr(13)) else _one_line(brk)}b\n"
         "  2. @claim:c [Claim] — C\n"
     ).encode()
 

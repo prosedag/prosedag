@@ -27,6 +27,7 @@ The first version was written blind, from the spec alone. A change marked "not b
 - **Relation classes**, blind, `[relation classes]`: `E_CYCLE` counts the causal subgraph only (S17 [causal-acyclicity]). Config errors are tool behaviour and outside the reference's scope.
 - **Node metadata**, blind, `[node metadata]`: F7 [metadata-line] lines set `metadata` (S18 [metadata-grammar]).
 - **Reference citation**, blind, `[ref keyword]` and `[ref opener]`: F8 [ref-citation] gives ref sites and never an edge.
+- **Decoded line break**, not blind, `[decoded-line-break]`: a decided question. A line feed or carriage return that a character reference writes into a header's payload is one space (S4 [header-grammar], *Payload text*).
 - **Inert inline lines**, not blind, `[inert-inline-lines]`: a line that starts inside an inert part of S6 [citation-grammar] *Inert* is no F6 or F7 line. The parser finds such a line with a probe at its start: a probe that lands in no top-level text, or changes the shape of the inline parse, shows that the line is inside a construct.
 - **File-part slashes**, not blind, `[file-part-slashes]`: a file part that starts or ends with `/` names no file (EC6 [file-qualified-citation]).
 - **Hash-ID trim order**, not blind, `[hash-id-trim-order]`: the digest's input is trimmed first and NFKC-normalized after, with no second trim (S1 [canonical-id], step 4).

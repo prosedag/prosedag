@@ -876,3 +876,113 @@ Any whitespace may stand before the terminal colon, judged on the decoded text: 
   "check": ["E_ORPHAN_NODE"]
 }
 ```
+
+A line feed that a character reference writes into the topic is one space, as a soft break is (S4 [header-grammar], *Softbreak normalization*).
+
+```markdown
+**Claim (A&#10;b):** x.
+
+**Claim (C&NewLine;d):** y.
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:a-b": {"type": "Claim", "topic": "A b", "line": 1},
+    "@claim:c-d": {"type": "Claim", "topic": "C d", "line": 3}
+  },
+  "check": ["E_ORPHAN_NODE", "E_ORPHAN_NODE"]
+}
+```
+
+So is a carriage return, and each of the two characters is one space of its own.
+
+```markdown
+**Claim (A&#13;b):** x.
+
+**Claim (C&#13;&#10;d):** y.
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:a-b": {"type": "Claim", "topic": "A b", "line": 1},
+    "@claim:c-d": {"type": "Claim", "topic": "C  d", "line": 3}
+  },
+  "check": ["E_ORPHAN_NODE", "E_ORPHAN_NODE"]
+}
+```
+
+The rule holds for the whole header, before the grammar is applied: here between the type and the topic.
+
+```markdown
+**Claim&#10;(A):** x.
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:a": {"type": "Claim", "topic": "A", "line": 1}
+  },
+  "check": ["E_ORPHAN_NODE"]
+}
+```
+
+It holds in and before a qualifier too.
+
+```markdown
+**Claim&#10;[Speculative&#10;Speculative] (A):** x.
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:a": {"type": "Claim", "topic": "A", "qualifier": "Speculative Speculative", "line": 1}
+  },
+  "check": ["E_ORPHAN_NODE"]
+}
+```
+
+And before an alias tag.
+
+```markdown
+**Claim (A)&#10;[@x]:** y.
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:a": {"type": "Claim", "topic": "A", "aliases": ["@x"], "line": 1}
+  },
+  "check": ["E_ORPHAN_NODE"]
+}
+```
+
+Inside an alias it is a space, so the tag is malformed and the header declares nothing.
+
+```markdown
+**Claim (A) [@x&#10;y]:** z.
+```
+
+```json expected
+{
+  "nodes": {},
+  "check": [],
+  "lint": ["W_MALFORMED_HEADER"]
+}
+```
+
+A code span has no character references, so this one stays as written.
+
+```markdown
+**Claim (`a&#10;b`):** x.
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:a-10-b": {"type": "Claim", "topic": "a&#10;b", "line": 1}
+  },
+  "check": ["E_ORPHAN_NODE"]
+}
+```

@@ -1082,6 +1082,14 @@ def test_emphasis_header_suggestion_declares_the_strong_node(
     assert parse(str(doc)).nodes == nodes
 
 
+@pytest.mark.parametrize("ref", ["&#10;", "&#13;", "&NewLine;"])
+def test_emphasis_header_suggestion_writes_a_decoded_break_as_a_space(ref: str) -> None:
+    """Regression: the suggested header stays on one line."""
+    ws = _lint(f"*Decision (a{ref}b):* x.\n")
+    assert [w.code for w in ws] == ["W_EMPHASIS_HEADER"]
+    assert ws[0].message.endswith("Use '**Decision (a b):**'.")
+
+
 @pytest.mark.parametrize("topic", ["a_b", "R&D"], ids=["underscore-in-a-word", "ampersand-no-entity"])
 def test_emphasis_header_suggestion_escapes_only_what_it_must(topic: str) -> None:
     """Regression: an '_' between word characters and an '&' that starts no entity
