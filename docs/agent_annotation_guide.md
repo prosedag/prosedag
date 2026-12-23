@@ -127,7 +127,7 @@ The agent formats the surface syntax to satisfy CommonMark AST parser matching:
 
 - **First Inline Token:** A declaration must start its block: the opening `**` is its first non-whitespace character. After a label (`(a)`, `4.2`, a task box), after a heading's number or in a table cell it declares no node. A typed citation beside it then gives its edge to another node, or to none.
   - **Fix:** Put the header first and the label after the colon or in the topic. For a table, declare a node for its rule above it and leave the rows as prose.
-  - **What `lint` misses:** It reports `W_HEADER_NOT_FIRST`, but nothing after a label that holds a word (`Article 5.`, `Clause 2:`, `Điều 4.`, `第4条`) or in a cell after a cell with words. Compare the node count `check` reports with the symbol registry.
+  - **What `lint` misses:** It reports `W_HEADER_NOT_FIRST`, but nothing after a label that holds a word (`Article 5.`, `Clause 2:`, `Điều 4.`, `第4条`), or where a code span runs across cells. Compare the node count `check` reports with the symbol registry.
 
   The clause `(a) **Constraint (Retry Limit):** No more than five retries.` becomes the list item below. A list after a declaration paragraph belongs to that node (its items are children); under an untyped heading the items are siblings.
 

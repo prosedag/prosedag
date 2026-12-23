@@ -30,6 +30,7 @@ import pytest
 from _cli_helpers import _run_amalgam_inproc, _run_package_inproc
 from test_parser_contract import _BOM, _BOM_CASES, _cpu_time_per_call
 
+from prosedag import linter
 from prosedag.linter import LintWarning, lint, lint_text
 from prosedag.parsers.markdown_parser import (
     ConfigError,
@@ -3886,6 +3887,87 @@ def test_a_label_in_a_table_cell_gets_the_table_advice(before: str, label: str) 
 def test_a_pipe_that_is_no_cell_border_is_part_of_the_label(before: str) -> None:
     [found] = _not_first(f"{before}{_LIM} x\n")
     assert f"and the label '{before.strip()}' stands before it." in found.message
+
+
+_TABLE = "| Rule | Text |\n|---|---|\n| Limits | (c) **Claim (A):** x |\n"
+
+
+@pytest.mark.parametrize(
+    ("text", "lines"),
+    [
+        (_TABLE, [3]),
+        ("Rule | Text\n:--|--:\nLimits | (c) **Claim (A):** x\n", [3]),
+        ("> | a | b |\n> |---|---|\n> | some words | (a) **Claim (A):** x |\n", [3]),
+        ("- | a | b |\n  |---|---|\n  | some words | (a) **Claim (A):** x |\n", [3]),
+        ("Intro words.\n| a | b |\n|---|---|\n| some words | (a) **Claim (A):** x |\n", [4]),
+        ("| words | (a) **Claim (A):** x |\n|---|---|\n", [1]),
+        ("| a | b |\n|---|---|\nwords \\| more | (a) **Claim (A):** x\n", [3]),
+        ("| a | b |\n|---|---|\n| words `|` (a) **Claim (A):** x |\n", [3]),
+        ('| a | b |\n|---|---|\n| words <i t="|">(a) **Claim (A):** x |\n', [3]),
+        ("| a | b |\n|---|---|\n| words | **Claim (A):** x | more words | (b) **Claim (B):** y |\n", [3, 3]),
+        ("| a | b |\n|---|---|\n| w | see **Claim (A):** x (b) **Claim (B):** y |\n", []),
+        ("| a | b |\n|---|---|\n| words \\| (a) **Claim (A):** x |\n", []),
+        ("| a | b | c |\n|---|---|\n| words | (a) **Claim (A):** x |\n", []),
+        ("> | a | b |\n> |---|---|\n| words | (a) **Claim (A):** x |\n", []),
+        ("| a | b |\n|---|---|\n\nwords | (a) **Claim (A):** x\n", []),
+        ("words | (a) **Claim (A):** x\n| a | b |\n|---|---|\n", []),
+        ("- | a | b |\n  |---|---|\nwords | (a) **Claim (A):** x\n", [3]),
+        ("| a |\n|--|\nsee **Claim (A):** x\n", []),
+        ("> | a | b |\n> |---|---|\n> | w | x |\nwords | (a) **Claim (A):** x\n", []),
+        ("> | a | b |\n|---|---|\n> words | (a) **Claim (A):** x\n", []),
+        ("| a | b |\n    |---|---|\n| words | (a) **Claim (A):** x |\n", []),
+        ("| a | b |\n\t|---|---|\n| words | (a) **Claim (A):** x |\n", []),
+        ("words\n    | a | b |\n|---|---|\n| words | (a) **Claim (A):** x |\n", []),
+        ("> words\n| a | b |\n> |---|---|\n> | words | (a) **Claim (A):** x |\n", []),
+        ("> words\nlazy\n> | a | b |\n> |---|---|\n> | words | (a) **Claim (A):** x |\n", [5]),
+        ("words\n:-\nw | (a) **Claim (A):** x\n", []),
+        ("a | b\n--|--x\nw | (a) **Claim (A):** x\n", []),
+    ],
+    ids=[
+        "table", "no-outer-pipes-aligned", "quote", "list-item", "under-text", "header-row",
+        "row-without-outer-pipe", "pipe-in-code", "pipe-in-html", "two-cells",
+        "worded-cell", "escaped-pipe", "cell-count-differs", "lazy-row", "after-table",
+        "above-table", "lazy-row-of-a-list", "no-pipe-on-row", "lazy-row-after-rows", "lazy-delimiter",
+        "indented-delimiter", "tabbed-delimiter", "indented-header-row", "lazy-header-row",
+        "table-after-a-lazy-line", "header-row-with-no-pipe", "text-after-a-delimiter",
+    ],
+)  # fmt: skip
+def test_a_label_in_a_gfm_table_cell_is_read_from_the_last_pipe(
+    text: str, lines: list[int]
+) -> None:
+    assert [w.line for w in _not_first(text)] == lines
+
+
+def test_a_block_is_searched_for_a_table_once_and_in_linear_time(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = {"_table_rows": 0, "_row_cells": 0}
+    def counted(name: str, real: Callable[..., Any]) -> Callable[..., Any]:
+        def call(*args: Any) -> Any:
+            calls[name] += 1
+            return real(*args)
+
+        return call
+
+    for name in calls:
+        monkeypatch.setattr(linter, name, counted(name, getattr(linter, name)))
+    size = 500
+    # Each delimiter row is searched, since no two neighbours have as many cells.
+    lines = ["a|b", *["-|-|-", "-|-"] * size, *["w | see **Claim (A):** x"] * size]
+    assert _not_first("\n".join(lines) + "\n") == []
+    assert calls["_table_rows"] == 1
+    assert calls["_row_cells"] <= 2 * len(lines)
+
+
+def test_a_label_with_a_backtick_is_not_copied_into_the_fix() -> None:
+    [found] = _not_first("| a | b |\n|---|---|\n| w `x|` **Claim (A):** y |\n| w `x|`(a) **Claim (B):** y |\n")[1:]
+    assert "as in a table cell." in found.message
+    assert "a list item: '- **Claim (B):** \u2026'." in found.message
+
+
+def test_a_label_after_words_in_an_earlier_cell_gets_the_table_advice() -> None:
+    [found] = _not_first(_TABLE)
+    assert "and here it follows a '|' and the label '(c)', as in a table cell." in found.message
 
 
 def test_header_not_first_names_only_its_own_citations() -> None:
