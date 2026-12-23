@@ -294,6 +294,77 @@ COMMANDS: list[dict[str, Any]] = [
         "examples": ["prosedag doc.md refs", "prosedag docs/ refs --json"],
     },
     {
+        "name": "search",
+        "description": (
+            "Find nodes by words: BM25 over each node's ID, aliases, topic and lead "
+            "sentence. A node whose ID or alias is the query (with or without '@'; a "
+            "file.md#@id target too), written in the same case, comes first, then by "
+            "score, ties by ID. One of the words is enough for a match. Words are "
+            "compared without case, after NFKC, and split at everything that is no "
+            "letter or digit; accents count. Han, Hiragana, Katakana, Thai, Lao, Khmer, "
+            "Myanmar and Hangul text is also matched by pairs of characters. No "
+            "stemming. Exit 0 with or without a match."
+        ),
+        "positional_args": [
+            {
+                "name": "query",
+                "type": "string",
+                "required": True,
+                "description": (
+                    "The words, quoted as one argument. A query without a letter or "
+                    "digit is a usage error (exit 2)."
+                ),
+            },
+        ],
+        "flags": {
+            "--type": {
+                "type": "string",
+                "default": None,
+                "description": "Only nodes of this type (compared without case). Scores do not change.",
+            },
+            "--limit": {
+                "type": "integer",
+                "default": 10,
+                "description": "Most hits to print, at least 1.",
+            },
+            "--json": {
+                "type": "boolean",
+                "default": False,
+                "description": "One object with the hits and their scores.",
+            },
+        },
+        "output": {
+            "default": (
+                "One line per hit, the parts two spaces apart: id  [alias, ...]  "
+                "file:line  lead sentence. A part with no value is left out. "
+                "'No match.' when there is none."
+            ),
+            "json": {
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string", "description": "The query as given."},
+                    "total": {
+                        "type": "integer",
+                        "description": "Matching nodes, before --limit.",
+                    },
+                    "hits": {
+                        "type": "array",
+                        "description": (
+                            "{id, type, topic, aliases, file, line, lead_sentence, score}, "
+                            "best first. A value the parser does not record is null "
+                            "(aliases: []). score is rounded to six digits and compares "
+                            "hits of one query only."
+                        ),
+                    },
+                },
+            },
+        },
+        "examples": [
+            'prosedag docs/ search "rate limit"',
+            'prosedag docs/ search "rate limit" --type Constraint --limit 3 --json',
+        ],
+    },
+    {
         "name": "ancestors",
         "description": (
             "All nodes that reach <node_id> upstream (BFS on incoming edges). "

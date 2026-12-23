@@ -6,6 +6,7 @@
 - Every finding of `check --json` has a `file` and a `line`: the place to fix it, or `null` when it is not known. A cycle and an ambiguous alias also have `locations`, a list of `[file, line]`. The existing keys stay as they are ([#156](https://github.com/prosedag/prosedag/issues/156)).
 - `lint` has a new warning, `W_DUPLICATE_ALIAS`: two nodes declare the same alias, cited or not. On a folder it compares all files. `check` does not change ([#157](https://github.com/prosedag/prosedag/issues/157)).
 - The annotation guide and the skill cover aliases and IDs shared by a workspace, numbered clauses and tables, exceptions to a rule, a rule for a whole section, and text that is not English. The `lint` message about a malformed alias says that its letters are ASCII letters ([#158](https://github.com/prosedag/prosedag/issues/158)).
+- A new command, `search "<words>"`, finds nodes by the words of their ID, aliases, topic and lead sentence, best match first. An exact ID or alias comes first. It takes `--type`, `--limit` and `--json` ([#162](https://github.com/prosedag/prosedag/issues/162)).
 
 ## 0.1.0 - 2026-12-23
 

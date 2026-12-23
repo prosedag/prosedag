@@ -74,6 +74,14 @@ This returns only the exact downstream nodes — deterministic, a few lines inst
 
 Any `ancestors`, `descendants`, or `chain` query works the same way: the agent formulates the target node ID and issues the command; proseDAG returns the exact reachable set.
 
+When the agent knows what a node is about but not its ID, `search` finds it:
+
+```bash
+prosedag docs/ search "session store" --limit 5 --json
+```
+
+It ranks the nodes by the words of the query over ID, aliases, topic and lead sentence, and lists an exact ID or alias first. `--type` keeps one type. Each hit of `--json` has `id`, `type`, `topic`, `aliases`, `file`, `line`, `lead_sentence` and `score`; `total` counts the matches before `--limit`. One of the words is enough for a match. Words are matched whole, with no stemming or synonyms (`limit` does not find `limits`), so try other forms after `No match.`
+
 ---
 
 ## Annotating documents with an AI agent

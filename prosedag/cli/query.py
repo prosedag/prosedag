@@ -4,7 +4,7 @@ Usage:
   python -m prosedag.cli.query <document> [--config PATH] [--parser MODULE] <command>
 
 Commands:  check | cycles | chain | edges | ancestors <id> | descendants <id>
-           | export [--format NAME] | refs | lint
+           | export [--format NAME] | refs | search <words> | lint
 
 --parser  accepts any importable module exporting parse(doc_path, config=None) -> GraphIR.
           Default: prosedag.parsers.markdown_parser
@@ -23,7 +23,7 @@ import stat
 import sys
 from collections import Counter
 from collections.abc import Callable, Collection, Mapping
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
@@ -67,6 +67,7 @@ from prosedag.parsers.markdown_parser import (
     _warned_config_lines,
     load_config,
 )
+from prosedag.search import SearchHit, query_words, search_nodes
 
 _EXCLUDE_DIRS = frozenset(
     {".git", ".venv", "venv", "node_modules", "dist", "build", "__pycache__"}
@@ -152,6 +153,23 @@ def _print_schema() -> None:
 _DEFAULT_PARSER = "prosedag.parsers.markdown_parser"
 
 
+def _query_text(value: str) -> str:
+    """search's query argument: one without a word is a usage error."""
+    if not query_words(value):
+        raise argparse.ArgumentTypeError("the query has no letter or digit")
+    return value
+
+
+def _positive_int(value: str) -> int:
+    try:
+        number = int(value)
+    except ValueError:
+        number = 0
+    if number < 1:
+        raise argparse.ArgumentTypeError(f"'{_one_line(value)}' is not a whole number above 0")
+    return number
+
+
 def _build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description="prosedag graph query engine")
     p.add_argument(
@@ -208,6 +226,26 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="One entry per citation site, with the node its target resolves to",
     )
+
+    search = sub.add_parser("search")
+    search.add_argument(
+        "query", type=_query_text, help="Words to look for, or an exact ID or alias"
+    )
+    search.add_argument(
+        "--type",
+        dest="node_type",
+        default=None,
+        metavar="TYPE",
+        help="Only nodes of this type"
+    )
+    search.add_argument(
+        "--limit",
+        type=_positive_int,
+        default=10,
+        metavar="N",
+        help="Most hits to print (default 10)"
+    )
+    search.add_argument("--json", dest="json_out", action="store_true", help="Output as JSON")
 
     anc = sub.add_parser("ancestors")
     anc.add_argument("node_id", help="Canonical ID (@type:slug) or alias (@ALIAS)")
@@ -1283,6 +1321,41 @@ def _cmd_refs(args: argparse.Namespace, ws: _Workspace) -> int:
     return 0
 
 
+def _hit_line(hit: SearchHit) -> str:
+    """ID, aliases, file:line and lead sentence on one line; a part with no value is
+    left out."""
+    where = hit.file
+    if where is not None and hit.line is not None:
+        where = f"{where}:{hit.line}"
+    aliases = f"[{', '.join(hit.aliases)}]" if hit.aliases else None
+    lead = hit.lead_sentence
+    if lead is not None and lead.endswith((" .", " ?", " !")):  # a removed citation's space
+        lead = lead[:-2] + lead[-1]
+    parts = (hit.id, aliases, where, lead)
+    return "  ".join(_one_line(part) for part in parts if part is not None)
+
+
+def _cmd_search(args: argparse.Namespace, ws: _Workspace) -> int:
+    total, hits = search_nodes(
+        ws.ir,
+        args.query,
+        node_type=args.node_type,
+        limit=args.limit,
+        root_paths=ws.root_paths,
+    )
+    if args.json_out:
+        import json as _json
+
+        found = [asdict(hit) for hit in hits]
+        print(_json.dumps({"query": args.query, "total": total, "hits": found}))
+    elif not hits:
+        print("No match.")
+    else:
+        for hit in hits:
+            print(_hit_line(hit))
+    return 0
+
+
 # --- ANCESTORS & DESCENDANTS WITH ALIAS RESOLUTION (S3 [alias-resolution], EC5 [alias-citation]) ---
 
 
@@ -1349,6 +1422,7 @@ _GRAPH_COMMANDS: dict[str, Callable[[argparse.Namespace, _Workspace], int]] = {
     "chain": _cmd_chain,
     "edges": _cmd_edges,
     "refs": _cmd_refs,
+    "search": _cmd_search,
     "ancestors": _cmd_ancestors,
     "descendants": _cmd_descendants,
     "export": _cmd_export,
