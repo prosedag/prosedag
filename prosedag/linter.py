@@ -12,7 +12,8 @@ Implements advisory validation rules:
   parenthesised groups, or an alias tag breaks the Alias grammar, so no node is
   declared)
 - S5 [compiler-linter-split]: W_HEADER_NOT_FIRST (a declaration header after only a
-  label on its line, or right after the '|' of a table cell, so it declares no node)
+  label on its line, right after a '|', or after only a label in a GFM table cell, so
+  it declares no node)
 - S6 [citation-grammar]: W_UNSPACED_ARROW (Citation arrow missing whitespace before target)
 - S6 [citation-grammar]: W_MALFORMED_CITATION (reports a list item of a citation that is not a target,
   an unclosed citation and a malformed F8 [ref-citation] reference citation)
@@ -160,6 +161,10 @@ _MAX_LABEL_PARTS = 4
 _TASK_BOX_RE = re.compile(r"\[[ xX]\]")
 # A '|' in a label that is a cell border: not escaped, not in inline HTML.
 _CELL_BORDER_RE = re.compile(r"<[^>]*>|\\.|(?P<border>\|)", re.S)
+# A '|' that separates two cells of a GFM table row, also in a code span or in HTML.
+_ROW_PIPE_RE = re.compile(r"(?<!\\)\|")
+# A cell of the delimiter row under a GFM table's header row.
+_DELIMITER_CELL_RE = re.compile(r"[ \t]*:?-+:?[ \t]*")
 
 # What stat() fails with for a path that names no file.
 _MISSING_ERRNOS = frozenset(
@@ -1283,6 +1288,8 @@ def _lint_document(text: str, config: dict[str, Any], file_path: str) -> _Docume
                 meta_by_line,
                 line,
                 file_path,
+                # Outside a block quote no line is lazy in lazy_lines' sense.
+                partial(lazy_lines, tok, src_lines) if open_quotes else set,
             )
         )
         # An inline's opener: a heading_open or a paragraph_open (whose markup is empty).
@@ -1916,6 +1923,31 @@ def _follows_pipe(content: str, line_start: int, start: int) -> bool:
     return (at - slashes) % 2 == 0
 
 
+def _row_cells(row: str) -> list[str]:
+    """The cells of a line as GFM counts them: split at each '|' that is not escaped,
+    also in a code span, the outer pipes optional."""
+    cells = _ROW_PIPE_RE.split(row.strip())
+    return cells[cells[0] == "" : len(cells) - (cells[-1] == "")]
+
+
+def _table_rows(content: str, lazy: Collection[int]) -> range:
+    """The rows, from 0, of a GFM table in the content of a block: the header row,
+    which has a '|', the delimiter row under it with as many cells, and every row
+    after it up to the block's end or a lazy line. Empty with no table."""
+    lines = content.split("\n")
+    for row in range(1, len(lines)):
+        # A line indented by four is no delimiter row and no header row.
+        if any(k in lazy or lines[k].startswith(("    ", "\t")) for k in (row - 1, row)):
+            continue
+        cells = _row_cells(lines[row])
+        if not cells or not all(map(_DELIMITER_CELL_RE.fullmatch, cells)):
+            continue
+        if "|" in lines[row - 1] and len(_row_cells(lines[row - 1])) == len(cells):
+            end = min((k for k in lazy if k > row), default=len(lines))
+            return range(row - 1, end)
+    return range(0)
+
+
 class _Misplaced(NamedTuple):
     """A header that would declare a node if it stood first in its block."""
 
@@ -1927,20 +1959,30 @@ class _Misplaced(NamedTuple):
 
 
 def _misplaced_headers(
-    tok: Token, env: dict, types: set[str], skip: Collection[int], table_rows: bool
+    tok: Token,
+    env: dict,
+    types: set[str],
+    skip: Collection[int],
+    table_rows: bool,
+    lazy: Callable[[], Collection[int]],
 ) -> list[_Misplaced]:
     """The headers of an inline that only a label or, with table_rows, the '|' of a
-    table cell keeps from declaring a node; none on a line of skip (from 0).
+    table cell keeps from declaring a node; none on a line of skip (from 0). In a
+    row of a GFM table the label is also read from the last '|' before the header;
+    lazy() gives the inline's lazy lines, which end a table.
 
-    One pass: a line that has words before one header has them before every later
-    one, so its label is read no further.
+    One pass: a line, or a table cell, that has words before one header has them
+    before every later one, so its label is read no further.
     """
     children, content = tok.children or [], tok.content
     if "**" not in content and "__" not in content:
         return []
     line_starts = [0, *(m.end() for m in re.finditer("\n", content))]
     found: list[_Misplaced] = []
-    worded: set[int] = set()
+    worded: set[int] = set()  # rows
+    worded_cells: set[int] = set()  # where each cell's text starts
+    pipes: dict[int, list[int]] = {}  # by table row, where the text after each starts
+    table: range | None = None  # read when first asked for
     nth = -1
     for i, c in enumerate(children):
         if c.type != "strong_open" or c.level:
@@ -1956,15 +1998,36 @@ def _misplaced_headers(
         label = ""
         in_cell = table_rows and _follows_pipe(content, line_starts[row], start)
         if not in_cell:
-            if row in worded:
-                continue
-            label = content[line_starts[row] : start].strip()
-            if not _is_label(label, env):
-                worded.add(row)
-                continue
-            borders = [m.end() for m in _CELL_BORDER_RE.finditer(label) if m["border"]]
-            if table_rows and borders:
-                in_cell, label = True, label[borders[-1] :].strip()
+            if row not in worded:
+                label = content[line_starts[row] : start].strip()
+                if not _is_label(label, env):
+                    worded.add(row)
+            if row not in worded:
+                borders = [m.end() for m in _CELL_BORDER_RE.finditer(label) if m["border"]]
+                if table_rows and borders:
+                    in_cell, label = True, label[borders[-1] :].strip()
+            else:
+                # Words before the header's cell do not count in a table row.
+                if not table_rows:
+                    continue
+                if table is None:
+                    table = _table_rows(content, lazy())
+                if row not in table:
+                    continue
+                if row not in pipes:
+                    end = content.find("\n", line_starts[row])
+                    found_pipes = _ROW_PIPE_RE.finditer(
+                        content, line_starts[row], len(content) if end < 0 else end
+                    )
+                    pipes[row] = [m.end() for m in found_pipes]
+                before = bisect_right(pipes[row], start)
+                if not before or (cell := pipes[row][before - 1]) in worded_cells:
+                    continue
+                label = content[cell:start].strip()
+                if not _is_label(label, env):
+                    worded_cells.add(cell)
+                    continue
+                in_cell = True
         _, has_colon = _span_payload(children[i : close + 2], 0)
         header = _written_span(children[i : close + 2], 0, has_colon, content)
         found.append(_Misplaced(nth, row, header, label, in_cell))
@@ -1982,9 +2045,11 @@ def _header_not_first_warnings(
     meta_lines: Collection[int],
     line: int,
     file_path: str,
+    lazy: Callable[[], Collection[int]],
 ) -> list[LintWarning]:
     """W_HEADER_NOT_FIRST for each header of an inline that stands after only a label on
-    its line, or right after a table cell's '|' (S5 [compiler-linter-split]).
+    its line, right after a '|', or after only a label in a GFM table cell (S5
+    [compiler-linter-split]).
 
     heading is the heading's markup, empty for a paragraph; line is the inline's
     first line. A valid F7 [metadata-line] line's text is a value. The message names
@@ -1994,7 +2059,7 @@ def _header_not_first_warnings(
     """
     atx = heading.startswith("#")
     skip = {n - line for n in meta_lines if n >= line}
-    found = _misplaced_headers(tok, env, types, skip, table_rows=not atx)
+    found = _misplaced_headers(tok, env, types, skip, not atx, lazy)
     if not found:
         return []
 
@@ -2048,7 +2113,9 @@ def _header_not_first_warnings(
                     owner = f"belong to '{node}' now" if node else "have no source node now"
                 message += f" {subject} {owner}."
 
-        fixed = " ".join(part for part in (header.header, header.label, "…") if part)
+        # A label with a backtick is part of a code span that a '|' cut: not copied.
+        label = "" if "`" in header.label else header.label
+        fixed = " ".join(part for part in (header.header, label, "…") if part)
         if header.in_cell:
             message += (
                 " Write the declaration outside the table, as a block of its own or a "

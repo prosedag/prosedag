@@ -3,6 +3,7 @@
 ## Unreleased
 
 - `lint`'s advice for a `[meta: ...]` or `[edge: ...]` line in a heading asks for a blank line above the quoted line in three more cases: the heading is outside the blockquote above it, the line is not the heading's first, or an HTML block or an open code fence in a deeper blockquote would take it ([#171](https://github.com/prosedag/prosedag/issues/171)).
+- `lint` reports `W_HEADER_NOT_FIRST` also for a declaration after a label in a table cell when an earlier cell of the row holds words, as in `| Limits | (c) **Constraint (Limit):** five. |`. A `lint --strict-lint` run that passed before can now exit 1 ([#181](https://github.com/prosedag/prosedag/issues/181)).
 
 ## 0.2.0 - 2026-12-23
 

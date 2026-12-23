@@ -1006,6 +1006,45 @@ A declaration right after a table cell's `|` declares no node (S5 [compiler-lint
 }
 ```
 
+In a row of a GFM table the label is read from the last `|` before the header, so words in an earlier cell do not hide it (S5 [compiler-linter-split]).
+
+```markdown
+**Goal (Uptime) [@UP]:** base.
+
+**Claim (Prior):** prior. [-> @UP (supports)]
+
+| Rule | Text |
+|---|---|
+| Limits | (c) **Constraint (Limit):** five. |
+```
+
+```json expected
+{
+  "nodes": {"@goal:uptime": {"type": "Goal", "topic": "Uptime", "line": 1, "aliases": ["@UP"]}, "@claim:prior": {"type": "Claim", "topic": "Prior", "line": 3}},
+  "edges": [["@claim:prior", "@goal:uptime", "supports"]],
+  "refs": {"@goal:uptime": [[3, "@claim:prior"]]},
+  "lint": ["W_HEADER_NOT_FIRST"]
+}
+```
+
+With no table, a `|` after words separates nothing, and the line is prose (S5 [compiler-linter-split]).
+
+```markdown
+**Goal (Uptime) [@UP]:** base.
+
+**Claim (Prior):** prior. [-> @UP (supports)]
+
+Limits of the norm |x| (c) **Constraint (Limit):** five.
+```
+
+```json expected
+{
+  "nodes": {"@goal:uptime": {"type": "Goal", "topic": "Uptime", "line": 1, "aliases": ["@UP"]}, "@claim:prior": {"type": "Claim", "topic": "Prior", "line": 3}},
+  "edges": [["@claim:prior", "@goal:uptime", "supports"]],
+  "refs": {"@goal:uptime": [[3, "@claim:prior"]]}
+}
+```
+
 A number before a header in a heading is a label: the heading declares no node and closes the lead above, so the edge has no source node (S5 [compiler-linter-split]).
 
 ```markdown
