@@ -2264,3 +2264,26 @@ A `[` that is neither escaped nor entity-encoded is a path character, so `f[a.md
   "check": ["E_FILE_NOT_FOUND"]
 }
 ```
+
+A citation inside a processing instruction, a declaration or a CDATA section is inert, and one outside them counts (S6 [citation-grammar], *Inline prose stream*). A declaration ends at its first `>`, so the arrow in it is `→`.
+
+```markdown
+**Claim (A):** a <?a [-> @claim:x] ?> <!X a [→ @claim:x] > <![CDATA[ [-> @claim:x] ]]> then [-> @claim:b (supports)].
+
+**Claim (B):** b.
+
+**Claim (X):** x.
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:a": {"type": "Claim", "topic": "A", "line": 1},
+    "@claim:b": {"type": "Claim", "topic": "B", "line": 3},
+    "@claim:x": {"type": "Claim", "topic": "X", "line": 5}
+  },
+  "edges": [["@claim:a", "@claim:b", "supports"]],
+  "refs": {"@claim:b": [[1, "@claim:a"]]},
+  "check": ["E_ORPHAN_NODE"]
+}
+```
