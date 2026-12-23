@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from collections import deque
 from collections.abc import Iterator
+from collections.abc import Set as AbstractSet
+from dataclasses import dataclass
 
 from prosedag.ir import (
     GraphIR,
@@ -21,6 +23,20 @@ from prosedag.ir import (
 # ---------------------------------------------------------------------------
 # DAG
 # ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Reached:
+    """A node a traversal from a start node found (Graph.reach)."""
+
+    node_id: str
+    distance: int  # edges on a shortest path from the start node
+    via: tuple[str, str, str]  # the last edge of that path, as in the graph
+
+
+def _edge_order(edge: tuple[str, str, str]) -> tuple[str, str, str]:
+    """Edges by source, target and relation; a plugin's relation need not be a str."""
+    return edge[0], edge[1], f"{edge[2]}"
 
 
 class Graph:
@@ -260,6 +276,50 @@ class Graph:
                 visited.add(curr)
                 queue.extend(self.adj.get(curr, []))
         return visited
+
+    def relation_names(self) -> set[str]:
+        """The relations the edges have, each as text."""
+        return {f"{relation}" for _, _, relation in self.edges}
+
+    def reach(
+        self,
+        start: str,
+        *,
+        upstream: bool,
+        depth: int | None = None,
+        relations: AbstractSet[str] | None = None,
+    ) -> list[Reached]:
+        """The nodes reached from start, breadth-first, sorted by distance, then ID.
+
+        upstream follows edges from target to source (ancestors), else from source
+        to target (descendants). Only edges with a relation in relations (all when
+        None) are followed, and depth limits the number of those steps. via is the
+        smallest edge (_edge_order) that ends a shortest path. start is not listed,
+        even when a cycle leads back to it.
+        """
+        steps: dict[str, list[tuple[str, tuple[str, str, str]]]] = {}
+        for edge in self.edges:
+            source, target, relation = edge
+            if relations is None or f"{relation}" in relations:
+                near, far = (target, source) if upstream else (source, target)
+                steps.setdefault(near, []).append((far, edge))
+        seen = {start}
+        frontier = [start]
+        found: list[Reached] = []
+        distance = 0
+        while frontier and (depth is None or distance < depth):
+            distance += 1
+            level: dict[str, tuple[str, str, str]] = {}
+            for node in frontier:
+                for far, edge in steps.get(node, ()):
+                    if far in seen:
+                        continue
+                    if far not in level or _edge_order(edge) < _edge_order(level[far]):
+                        level[far] = edge
+            frontier = sorted(level)
+            seen.update(frontier)
+            found += [Reached(node, distance, level[node]) for node in frontier]
+        return found
 
     def orphans(self) -> list[str]:
         return [

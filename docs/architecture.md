@@ -82,6 +82,8 @@ class Graph:
     def longest_path(...)        # DP over reverse topological order; ties: smallest ID sequence
     def ancestors(node_id)       # BFS on pred
     def descendants(node_id)     # BFS on adj
+    def relation_names()         # the relations of the edges, as text
+    def reach(start, upstream)   # BFS with distance and edge, depth and relation limits
     def orphans(...)             # declared nodes with no edge in either direction
 ```
 

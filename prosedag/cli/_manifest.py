@@ -27,6 +27,48 @@ _FINDING = (
     "per entry of 'candidates' (its declaration)."
 )
 
+# ancestors and descendants take the same options and write the same JSON.
+_RELATED_FLAGS = {
+    "--depth": {
+        "type": "integer",
+        "default": None,
+        "description": (
+            "Stop after this many steps, at least 1. With --relation, only the steps "
+            "over those relations count."
+        ),
+    },
+    "--relation": {
+        "type": "string",
+        "default": None,
+        "description": "Follow only edges with this relation. Repeatable.",
+    },
+    "--json": {
+        "type": "boolean",
+        "default": False,
+        "description": "One object with each node's distance and the edge that reached it.",
+    },
+}
+
+
+def _related_json(direction: str) -> dict:
+    """The --json shape of ancestors and descendants."""
+    return {
+        "node": "string: the canonical ID of <node_id>",
+        "direction": f"'{direction}'",
+        "depth": "int, or null without --depth",
+        "relations": "sorted list of the --relation names, or null without --relation",
+        "total": "int",
+        "nodes": (
+            "[{id, type, topic, file, line, distance, via: {source, target, relation}}], "
+            "sorted by distance, then id. distance is the number of edges on a shortest "
+            "path. via is the last edge of such a path, the smallest by source, target "
+            "and relation when there are several; source and target are as in the graph. "
+            "type, topic, file and line are null when the parser records none, as for a "
+            "node that is not declared."
+        ),
+    }
+
+
 COMMANDS: list[dict[str, Any]] = [
     {
         "name": "check",
@@ -368,7 +410,10 @@ COMMANDS: list[dict[str, Any]] = [
         "name": "ancestors",
         "description": (
             "All nodes that reach <node_id> upstream (BFS on incoming edges). "
-            "Exit 1 if <node_id> does not resolve to a declared node."
+            "Without options the list holds <node_id> itself when it lies on a cycle; "
+            "with --depth, --relation or --json it does not. "
+            "Exit 1 if <node_id> does not resolve to a declared node, or if a --relation "
+            "name is the relation of no edge."
         ),
         "positional_args": [
             {
@@ -381,17 +426,24 @@ COMMANDS: list[dict[str, Any]] = [
                 ),
             },
         ],
-        "flags": {},
+        "flags": _RELATED_FLAGS,
         "output": {
             "default": "Sorted list of ancestor node IDs, or 'none'.",
+            "json": _related_json("ancestors"),
         },
-        "examples": ["prosedag doc.md ancestors @argument:source-orthogonality"],
+        "examples": [
+            "prosedag doc.md ancestors @argument:source-orthogonality",
+            "prosedag docs/ ancestors @argument:source-orthogonality --depth 2 --relation supports --json",
+        ],
     },
     {
         "name": "descendants",
         "description": (
             "All nodes reachable downstream from <node_id> (BFS on outgoing edges). "
-            "Exit 1 if <node_id> does not resolve to a declared node."
+            "Without options the list holds <node_id> itself when it lies on a cycle; "
+            "with --depth, --relation or --json it does not. "
+            "Exit 1 if <node_id> does not resolve to a declared node, or if a --relation "
+            "name is the relation of no edge."
         ),
         "positional_args": [
             {
@@ -404,11 +456,15 @@ COMMANDS: list[dict[str, Any]] = [
                 ),
             },
         ],
-        "flags": {},
+        "flags": _RELATED_FLAGS,
         "output": {
             "default": "Sorted list of descendant node IDs, or 'none'.",
+            "json": _related_json("descendants"),
         },
-        "examples": ["prosedag doc.md descendants @claim:central-thesis"],
+        "examples": [
+            "prosedag doc.md descendants @claim:central-thesis",
+            "prosedag docs/ descendants @claim:central-thesis --depth 2 --relation supports --json",
+        ],
     },
     {
         "name": "export",
@@ -618,7 +674,7 @@ NOTES = [
     "Usage: 'prosedag <document> [--config PATH] [--parser MODULE] <command> [command arguments]'. <document>, a Markdown file or a directory of them, is required except with --schema, --version or --help.",
     "Node IDs use the format @type:slug (e.g. @argument:source-orthogonality). Aliases [@ALIAS] and file.md#@id targets resolve to that ID through one workspace-wide resolver.",
     "The 'nodes' field in check --json counts declared nodes only; edge endpoints that resolve to no declared node are not counted.",
-    "Exit codes: 0 = success; 1 = a check / cycles failure, lint --strict-lint warnings, or an error (missing input path, a path or directory that cannot be read, a found path that is not a regular file, a file that is not UTF-8 text, a document with content nested 100 or more levels deep, missing or invalid --config, parser import failure, a --parser result that is not a GraphIR, lint with a --parser other than the default, check --strict-qualifiers or --strict-metadata with a --parser other than the default, unknown or unloadable export format, a third-party formatter that raises, a mermaid label or relation that cannot be written, node not found); 2 = usage error (argparse: no command, unknown argument, missing node ID; or --schema followed by a word when no command name is given); 120 = stdout was closed before all output was written (for example by 'head'); the command's own exit code is lost.",
+    "Exit codes: 0 = success; 1 = a check / cycles failure, lint --strict-lint warnings, or an error (missing input path, a path or directory that cannot be read, a found path that is not a regular file, a file that is not UTF-8 text, a document with content nested 100 or more levels deep, missing or invalid --config, parser import failure, a --parser result that is not a GraphIR, lint with a --parser other than the default, check --strict-qualifiers or --strict-metadata with a --parser other than the default, an ancestors or descendants --relation that no edge has, unknown or unloadable export format, a third-party formatter that raises, a mermaid label or relation that cannot be written, node not found); 2 = usage error (argparse: no command, unknown argument, missing node ID; or --schema followed by a word when no command name is given); 120 = stdout was closed before all output was written (for example by 'head'); the command's own exit code is lost.",
     "Fatal, exit 1, message prefixed with the code: E_DUPLICATE_NODE_ID (two declarations produce one canonical ID, or an alias equals another node's canonical ID).",
     "Single-file variant: standalone/prosedag_cli.py — same parser and engine, no package install required.",
 ]
