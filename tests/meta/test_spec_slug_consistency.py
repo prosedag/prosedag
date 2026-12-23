@@ -87,8 +87,6 @@ _OWN_SECTIONS = {
     "docs/syntax_guide.md": frozenset({"3", "6"}),
     # The sections of the standalone script.
     "docs/extension_guide.md": frozenset({"2", "4"}),
-    # A section of the authoring guide, named after its link.
-    "docs/roadmap.md": frozenset({"5"}),
     "samples/argument.md": frozenset({"1", "3", "4"}),
 }
 
