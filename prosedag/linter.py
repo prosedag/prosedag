@@ -447,39 +447,44 @@ def _quoting_advice(
     """How to write line n of a paragraph or heading that is not in a blockquote paragraph.
     heading is the heading's markup ('##', '=' or '-'), empty for a paragraph.
 
-    In a list item a '>' at the margin starts a blockquote outside the item, so the
-    quoted line starts with what stands before the first line's text: the
-    indentation, with a list marker as spaces on a later line, and no '#' of a
-    heading. It adds a '>', except for a heading that is in a blockquote already.
-    Tabs are given as the columns they stand for.
+    Outside a list item the line takes one '>'. In a list item a '>' at the margin
+    starts a blockquote outside the item, so the quoted line starts with what stands
+    before the first line's text: the indentation, with a list marker as spaces on a
+    later line, and no '#' of a heading. It adds a '>', except for a heading that is
+    in a blockquote already. Tabs are given as the columns they stand for.
 
     A heading then becomes a paragraph, so what is under it can join it: the
     underline of a setext heading has to go, and the line after a '#' heading
     needs a blank line before it.
     """
-    if not (in_list_item and tok.map):
+    if not (tok.map and (in_list_item or heading)):
         return f"Write it as '> {form}'."
-    first = src_lines[tok.map[0]]
-    before = first[: first.rfind(tok.content.split("\n")[0].strip())].expandtabs(4)
-    if heading.startswith("#"):
-        before = before.rstrip().removesuffix(heading)
-    # At most one space after the '>': the content of a list item in a blockquote has
-    # more, so this is a heading in a blockquote.
-    quoted = re.search(r">[ ]?$", before) is not None
-    if n:
-        before = _as_indentation(before)
-    start = before.rstrip() + " " if quoted else before + "> "
-    advice = f"In the list item, write it as '{start}{form}'"
+    if in_list_item:
+        first = src_lines[tok.map[0]]
+        before = first[: first.rfind(tok.content.split("\n")[0].strip())].expandtabs(4)
+        if heading.startswith("#"):
+            before = before.rstrip().removesuffix(heading)
+        # At most one space after the '>': the content of a list item in a blockquote
+        # has more, so this is a heading in a blockquote.
+        quoted = re.search(r">[ ]?$", before) is not None
+        if n:
+            before = _as_indentation(before)
+        start = before.rstrip() + " " if quoted else before + "> "
+        advice = f"In the list item, write it as '{start}{form}'"
+    else:
+        advice = f"Write it as '> {form}'"
     end = tok.map[1]
     below = src_lines[end] if end < len(src_lines) else ""
     keeps = " that keeps its '>'" if below.lstrip().startswith(">") else ""
     blank = f"a blank line{keeps}"
+    text = below.strip(" \t>")
     if heading.startswith("#"):
-        if below.strip(" \t>"):
+        if text:
             advice += f", and put {blank} after it"
-    elif heading == "=" or (heading and keeps):
-        # A '-' underline outside a blockquote becomes a thematic break, which is harmless.
-        advice += f", and replace the '{heading * 3}' underline with {blank}"
+    elif heading == "=" or (heading and (keeps or text == "--")):
+        # Outside a blockquote, any other '-' underline ends the quoted paragraph (as a
+        # thematic break or an empty list item), which is harmless.
+        advice += f", and replace the '{text}' underline with {blank}"
     return advice + "."
 
 
