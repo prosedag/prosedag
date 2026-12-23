@@ -19,6 +19,7 @@ import unicodedata
 from dataclasses import dataclass, field
 
 from markdown_it import MarkdownIt
+from markdown_it.rules_inline import backtick, image, link
 
 # ---------------------------------------------------------------------------
 # S11 [config-contract]
@@ -74,11 +75,33 @@ SPLIT = "\ue002"  # emphasis/Strong marker: splits an opener, transparent in a b
 INERT = ""  # code span, image, autolink, inline HTML (S6, Inert)
 
 
+def record_breaks(rule, label_at: int | None = None):
+    """An inline rule that also notes, on the token it ends with, the line breaks of the
+    source it takes that no token keeps: a whole code span, or what follows the text of a
+    link or image (its parenthesised part or reference label). S15 [data-model] counts
+    them for `line`. [spec fix] `label_at` is the offset of a link's or image's `[`."""
+    def wrapped(state, silent: bool) -> bool:
+        start = state.pos
+        if not rule(state, silent):
+            return False
+        if not silent:
+            if label_at is not None:
+                start = state.md.helpers.parseLinkLabel(state, start + label_at) + 1
+            breaks = state.src.count("\n", start, state.pos)
+            if breaks:
+                state.tokens[-1].meta["breaks"] = breaks
+        return True
+    return wrapped
+
+
 def make_markdown() -> MarkdownIt:
     # S14 [immutable-syntax] *Nesting limit*; the preset's own limit is 20.
     md = MarkdownIt("commonmark", {"maxNesting": 100})
     # keep escapes and entities as `text_special` tokens, so literal brackets are visible
     md.disable("text_join")
+    md.inline.ruler.at("backticks", record_breaks(backtick))
+    md.inline.ruler.at("link", record_breaks(link, 0))
+    md.inline.ruler.at("image", record_breaks(image, 1))
     return md
 
 
@@ -199,23 +222,10 @@ class Citation:
     relation: str | None
 
 
-def code_span_newlines(raw: str, markup: str, pos: int):
-    """Newlines inside the source of the next code span of the raw inline content (markdown-it
-    turns them into spaces); returns (count, position after the span)."""
-    start = raw.find(markup, pos)
-    if start < 0:
-        return 0, pos
-    close = re.compile(r"(?<!`)" + re.escape(markup) + r"(?!`)").search(raw, start + len(markup))
-    if not close:
-        return 0, pos
-    return raw.count("\n", start, close.end()), close.end()
-
-
-def build_stream(children, first_line: int, raw: str = ""):
+def build_stream(children, first_line: int):
     """The inline prose stream of a block: a string plus the source line of each character."""
     chars, lines = [], []
     line = first_line
-    rawpos = 0
 
     def emit(s: str):
         nonlocal line
@@ -240,11 +250,10 @@ def build_stream(children, first_line: int, raw: str = ""):
             emit("\n")
         elif ty == "code_inline":
             emit(INERT)
-            extra, rawpos = code_span_newlines(raw, t.markup, rawpos)
-            line += extra
+            line += t.meta.get("breaks", 0)
         elif ty == "image":
             emit(INERT)
-            line += t.content.count("\n")
+            line += t.content.count("\n") + t.meta.get("breaks", 0)  # alt text, then the rest
         elif ty == "html_inline":
             emit(INERT)
             line += t.content.count("\n")
@@ -256,13 +265,14 @@ def build_stream(children, first_line: int, raw: str = ""):
                 emit("[")
         elif ty == "link_close":
             emit("]")
+            line += t.meta.get("breaks", 0)
         elif ty in ("em_open", "em_close", "strong_open", "strong_close"):
             emit(SPLIT)  # [ref opener] a marker between an opener's characters splits it
     return "".join(chars), lines
 
 
-def scan_citations(children, first_line: int, raw: str = "") -> list:
-    stream, lines = build_stream(children, first_line, raw)
+def scan_citations(children, first_line: int) -> list:
+    stream, lines = build_stream(children, first_line)
     arrows = [m for m in ARROW_RE.finditer(stream)]
     if not arrows:
         return []
@@ -564,7 +574,7 @@ def walk_file(path: str, text: str, md: MarkdownIt, types) -> FileResult:  # noq
             meta_found = list(edge_lines(inl.content, source_line, src_lines,
                                          bq_depth_now(), md, env, meta=True))
         meta_at = {m[0] for m in meta_found}
-        for cit in scan_citations(inl.children or [], source_line, inl.content):
+        for cit in scan_citations(inl.children or [], source_line):
             if cit.line in meta_at:
                 continue
             res.cites.append(CiteRec(path, cit.line, source, cit.path, cit.target, cit.relation))

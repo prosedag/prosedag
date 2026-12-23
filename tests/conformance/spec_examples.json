@@ -13537,6 +13537,63 @@
     {
       "config": null,
       "expected": {
+        "check": [],
+        "edges": [
+          [
+            "@claim:a",
+            "@claim:b",
+            "supports"
+          ]
+        ],
+        "lint": [],
+        "nodes": {
+          "@claim:a": {
+            "aliases": [],
+            "line": 3,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "A",
+            "type": "Claim"
+          },
+          "@claim:b": {
+            "aliases": [],
+            "line": 14,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "B",
+            "type": "Claim"
+          }
+        },
+        "refs": {
+          "@claim:b": [
+            [
+              6,
+              "@claim:a"
+            ],
+            [
+              8,
+              "@claim:a"
+            ],
+            [
+              10,
+              "@claim:a"
+            ]
+          ]
+        }
+      },
+      "files": {
+        "example.md": "# Doc\n\n**Claim (A):** a [the spec](\nspec.md\n\"The\nspec\") [ref: @claim:b].\nAnd ![a figure](\nfig.png) [-> @claim:b (supports)].\nThen [the notes][release\nnotes] [ref: @claim:b].\n\n[release notes]: notes.md\n\n**Claim (B):** b.\n"
+      },
+      "id": "data-model-19",
+      "line": 441,
+      "rule": "S15 data-model",
+      "source": "docs/conformance/data-model.md"
+    },
+    {
+      "config": null,
+      "expected": {
         "check": [
           "E_CYCLE"
         ],
