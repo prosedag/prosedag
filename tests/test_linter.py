@@ -3449,6 +3449,32 @@ _NOT_QUOTED_IN_A_LIST_ITEM = {
     "heading, then quoted text": (_CLAIM + "\n", "> - # ", "> - > ", "> **Claim (B):** b.\n"),
     "heading under quoted text": (_CLAIM + "\n- > text\n", "  > # ", "  > ", ""),
     "heading under text in two quotes": (_CLAIM + "\n- > > text\n", "  > > # ", "  > > ", ""),
+    "heading outside the quote above it": (_CLAIM + "\n- > text\n", "  # ", "  > ", ""),
+    "later setext line": (_CLAIM + "\n- > text\n", "  > ", "  > ", "  > ===\n"),
+    "later setext line, three lines": (_CLAIM + "\n- > a\n  > b\n", "  > ", "  > ", "  > ===\n"),
+    "heading outside a quote with HTML": (_CLAIM + "\n- > <div>\n", "  # ", "  > ", ""),
+    "heading under HTML in a deeper quote": (
+        _CLAIM + "\n> - x\n>   > <div>\n", ">   # ", ">   > ", "",
+    ),
+    "setext under HTML in a deeper quote": (
+        _CLAIM + "\n> - x\n>   > <div>\n", ">   ", ">   > ", ">   ===\n",
+    ),
+    "heading under an open fence in a deeper quote": (
+        _CLAIM + "\n> - x\n>   > ```\n", ">   # ", ">   > ", "",
+    ),
+}
+# Those of them where what is above would join or swallow the quoted line.
+_ASKS_BEFORE_IT = {
+    name
+    for name in _NOT_QUOTED_IN_A_LIST_ITEM
+    if "under" in name and "in a deeper" in name
+} | {
+    "heading under quoted text",
+    "heading under text in two quotes",
+    "heading outside the quote above it",
+    "later setext line",
+    "later setext line, three lines",
+    "heading outside a quote with HTML",
 }
 
 
@@ -3475,10 +3501,12 @@ def test_unquoted_line_advice_in_a_list_item_is_true_when_followed(
     advice = f"In the list item, write it as '{start}{form}'"
     keeps = " that keeps its '>'" if underline.lstrip().startswith(">") else ""
     blank_above = ""
-    if before.endswith("text\n"):
-        advice += ", and put a blank line that keeps its '>' before it"
-        blank_above = f"{start.rstrip()}\n"
     mark = underline.strip(" >\n")
+    if container in _ASKS_BEFORE_IT:
+        # The underline's part of the sentence comes after this one.
+        advice += f", {'' if mark else 'and '}put a blank line that keeps its '>' before it"
+        # It keeps the '>' of the heading, or has the new one.
+        blank_above = f"{(written if '>' in written else start).rstrip(' #')}\n"
     if "**" in mark:
         advice += f", and put a blank line{keeps} after it"
         underline = f"{'>' if keeps else ''}\n{underline}"
@@ -3501,6 +3529,10 @@ _AFTER_IT = ", and put a blank line after it"
 _AFTER_IT_QUOTED = ", and put a blank line that keeps its '>' after it"
 _FOR_UNDERLINE = ", and replace the '{}' underline with a blank line"
 _BEFORE_IT = ", and put a blank line that keeps its '>' before it"
+_BEFORE_AND_UNDERLINE = (
+    ", put a blank line that keeps its '>' before it, and replace the '===' underline "
+    "with a blank line that keeps its '>'"
+)
 # A heading outside a list: what stands before the line, what the author wrote in front
 # of it, what stands below it, what the advice adds, and what is below it once followed.
 _HEADING_OUTSIDE_A_LIST = {
@@ -3548,6 +3580,35 @@ _HEADING_OUTSIDE_A_LIST = {
         "with a blank line that keeps its '>'",
         ">\n",
     ),
+    "'#' outside the quote above it": ("> text\n", "# ", "", _BEFORE_IT, ""),
+    "'#' outside two quotes above it": ("> > text\n", "# ", "", _BEFORE_IT, ""),
+    "'#' outside the list in the quote above it": ("> - item\n", "# ", "", _BEFORE_IT, ""),
+    "'===' on a later line": ("> text\n", "> ", "> ===\n", _BEFORE_AND_UNDERLINE, ">\n"),
+    "'---' on a later line": (
+        "> text\n", "> ", "> ---\n", _BEFORE_AND_UNDERLINE.replace("===", "---"), ">\n",
+    ),
+    "'===' on a lazy later line": (
+        "> text\n", "", "> ===\n", _BEFORE_AND_UNDERLINE, ">\n",
+    ),
+    "'===' on a later line in two quotes": (
+        "> > text\n", "> > ", "> > ===\n", _BEFORE_AND_UNDERLINE, ">\n",
+    ),
+    "'#' outside a quote with a closed tag": ("> <div></div>\n", "# ", "", _BEFORE_IT, ""),
+    "'#' outside a quote with HTML": ("> <div>\n", "# ", "", _BEFORE_IT, ""),
+    "'===' outside a quote with HTML": (
+        "> <div>\n",
+        "",
+        "===\n",
+        ", put a blank line that keeps its '>' before it, and replace the '===' underline "
+        "with a blank line",
+        "\n",
+    ),
+    "'#' under a table in a quote": ("> | a |\n> |---|\n", "> # ", "", _BEFORE_IT, ""),
+    "'#' under a closed comment": ("> <!-- c -->\n", "> # ", "", "", ""),
+    "'#' under a closed fence": ("> ```\n> x\n> ```\n", "> # ", "", "", ""),
+    "'#' under an open fence in a deeper quote": ("> > ```\n> > x\n", "> # ", "", "", ""),
+    "'#' under HTML in a deeper quote": ("> > <div>\n", "> # ", "", "", ""),
+    "'#' under a heading in a quote": ("> ## Part\n> " + _B, "> # ", "", _BEFORE_IT, ""),
 }
 
 
@@ -3591,8 +3652,6 @@ def test_unquoted_line_advice_in_a_heading_is_true_when_followed(
         "- **Claim (A):** a.\n\n  [meta: owner] bob\n> ===\n",
         "> - **Claim (A):** a.\n> - [meta: owner] bob\n> -\n",
         "> - **Claim (A):** a.\n>\n>   # [meta: owner] bob\n>\n",
-        "**Claim (A):** a.\n\n> text\n# [meta: owner] bob\n",
-        "- **Claim (A):** a.\n\n  > text\n  # [meta: owner] bob\n",
         "**Claim (A):** a.\n\n- > text\n> # [meta: owner] bob\n",
         "**Claim (A):** a.\n\n- > text\n- > # [meta: owner] bob\n",
         "**Claim (A):** a.\n\n> - text\n>   # [meta: owner] bob\n",
@@ -3602,8 +3661,6 @@ def test_unquoted_line_advice_in_a_heading_is_true_when_followed(
         "quoted text",
         "empty item",
         "heading, then a bare '>'",
-        "heading outside the quote above it",
-        "heading outside the quote above it, in a list item",
         "heading in a quote under a list item's quote",
         "heading in the next list item's quote",
         "heading in a list item in a quote",
@@ -3612,6 +3669,45 @@ def test_unquoted_line_advice_in_a_heading_is_true_when_followed(
 def test_unquoted_line_advice_names_no_underline_or_text_that_is_not_there(document: str) -> None:
     [found] = [w for w in _lint(document) if "is not in a blockquote paragraph" in w.message]
     assert found.message.endswith("> [meta: <key>] <value>'.")
+
+
+def test_only_the_first_of_two_metadata_lines_in_a_heading_asks_for_a_blank_line(
+    tmp_path: Path,
+) -> None:
+    head = "**Claim (A):** a.\n\n> text\n"
+    ws = _lint(f"{head}> [meta: owner] bob\n> [meta: status] open\n> ===\n")
+    [first, second] = [w for w in ws if "is not in a blockquote paragraph" in w.message]
+    assert "before it" in first.message
+    assert "before it" not in second.message
+    followed = f"{head}>\n> [meta: owner] bob\n> [meta: status] open\n>\n"
+    assert lint_text(followed, _CONFIG, file_path="t.md") == []
+    assert _graph(followed, tmp_path)[2]["@claim:a"] == {"owner": "bob", "status": "open"}
+
+
+@pytest.mark.parametrize(
+    "block",
+    [
+        "> [meta: owner] bob\n> t\n> ===\n",
+        "> - t\n[meta: owner] bob\n>   ===\n",
+        "> [edge: depends_on] -> @claim:z\n> [meta: owner] bob\n> ===\n",
+        "> q\n>   [meta: k2] v\n>   [meta: owner] bob\n>   ===\n",
+        "> - > ```\n>   > x\n>   > ```\n>   # [meta: owner] bob\n",
+    ],
+    ids=[
+        "first line of a heading over text",
+        "later line that opens a new quote in a list item",
+        "later line under an edge line",
+        "later line under an indented metadata line",
+        "heading under a closed fence in a deeper quote",
+    ],
+)
+def test_unquoted_line_advice_asks_for_no_blank_line_where_nothing_joins(block: str) -> None:
+    [found] = [
+        w
+        for w in _lint(f"**Claim (A):** a.\n\n{block}")
+        if "'[meta: owner] bob' is not in a blockquote paragraph" in w.message
+    ]
+    assert "before it" not in found.message
 
 
 @pytest.mark.parametrize(
