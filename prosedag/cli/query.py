@@ -21,7 +21,9 @@ import codecs
 import contextlib
 import importlib
 import os
+import shlex
 import stat
+import subprocess
 import sys
 from collections import Counter
 from collections.abc import Callable, Collection, Mapping
@@ -63,6 +65,7 @@ from prosedag.ir import (
 from prosedag.linter import _one_line
 from prosedag.parsers.markdown_clean import CleanError, apply_spans, clean_spans
 from prosedag.parsers.markdown_parser import (
+    _PACKAGED_CONFIGS,
     ConfigError,
     NestingLimitError,
     _explicit_config_path,
@@ -116,6 +119,13 @@ class _Documents:
 
     def stat(self, target: Path) -> os.stat_result | None:
         return _stat_found(target)  # not exists(): from Python 3.14 it hides an OSError
+
+    def look(self, path: Path) -> os.stat_result | None:
+        """stat(), and None also for a path that cannot be looked at."""
+        try:
+            return self.stat(path)
+        except (OSError, ValueError):
+            return None
 
     def discover(self, root: Path) -> list[Path]:
         return _discover_files(root)
@@ -516,6 +526,70 @@ def _parse_document(
         sys.exit(_read_error(path, e))
 
 
+def _unused_config(
+    document: str, documents: _Documents
+) -> tuple[Path, os.stat_result] | None:
+    """The graph_config.json in the folder of *document*, the folder that holds it
+    for a file, when config discovery does not use that file; else None. The file is
+    looked at, never opened."""
+    target = Path(document)
+    found = documents.look(target)
+    if found is None:  # the command says so
+        return None
+    folder = target if stat.S_ISDIR(found.st_mode) else target.parent
+    beside = folder / "graph_config.json"
+    info = documents.look(beside)
+    if info is None or not stat.S_ISREG(info.st_mode):
+        return None
+    # The same file on disk, not the same name. The one of the current directory is
+    # in use, or was warned about as one that cannot be used.
+    used = [documents.look(Path("graph_config.json"))]
+    used += [_Documents().look(path) for path in _PACKAGED_CONFIGS]
+    if any(other is not None and os.path.samestat(info, other) for other in used):
+        return None
+    return beside, info
+
+
+def _shell_word(path: str) -> str:
+    """*path* as one argument of a command line, quoted only when it has to be."""
+    if path.startswith("-"):  # else it is read as an option
+        path = os.path.join(".", path)
+    if os.name == "nt":
+        return subprocess.list2cmdline([path])
+    return shlex.quote(path)
+
+
+def _warn_unused_config(
+    args: argparse.Namespace, sides: list[tuple[str, str]] | None = None
+) -> None:
+    """One warning for a config beside the document that discovery does not use
+    (S11 [config-contract]). *sides* is diff's (name, document) pairs; a file that
+    both have is warned about once. None with --config, or with another --parser,
+    which finds its config itself."""
+    if args.config is not None or args.parser != _DEFAULT_PARSER:
+        return
+    documents = _Documents()
+    unused: list[tuple[list[str], Path, os.stat_result]] = []
+    for side, document in sides or [("", args.document)]:
+        found = _unused_config(document, documents)
+        if found is None:
+            continue
+        path, info = found
+        names = next((n for n, _, i in unused if os.path.samestat(i, info)), None)
+        if names is None:
+            unused.append(([side], path, info))
+        else:
+            names.append(side)
+    for names, path, _ in unused:
+        prefix = f"{' and '.join(names)}: " if names[0] else ""
+        print(
+            f"Warning: {prefix}{_one_line(str(path))}: not used, since graph_config.json "
+            "is looked for in the current directory only; pass --config "
+            f"{_one_line(_shell_word(str(path)))} to use it",
+            file=sys.stderr,
+        )
+
+
 def _compile(
     args: argparse.Namespace,
     loaded: tuple[Any, Any] | None = None,
@@ -528,6 +602,7 @@ def _compile(
         # The config is loaded before the path is looked at, so an invalid
         # config is reported even for a missing path or a directory with no .md file.
         loaded = _load_parser(args), _parser_config(args)
+        _warn_unused_config(args)  # before any error that the other config explains
     parser_mod, config = loaded
     documents = documents or _Documents()
     target = Path(args.document)
@@ -609,6 +684,7 @@ def _cmd_lint(args: argparse.Namespace) -> int:
     # Loaded once, so a discovered config is read (and warned about) once.
     # Loaded before the path is looked at, as _compile does.
     config = load_config(args.config)
+    _warn_unused_config(args)
     target = Path(args.document)
     try:
         exists = _doc_path_exists(target)
@@ -1688,6 +1764,7 @@ def _cmd_export_markdown(args: argparse.Namespace) -> int:
     if args.out_dir == "":  # not the current folder
         _usage_error("--out-dir needs a folder name")
     config = load_config(args.config)
+    _warn_unused_config(args)
     target = Path(args.document)
     try:
         found = _stat_found(target)
@@ -2043,6 +2120,13 @@ def _cmd_diff(args: argparse.Namespace) -> int:
     folders = [os.path.isdir(p) for p in (args.old, args.new)]
     if all(found) and folders[0] != folders[1]:
         sys.exit("Error: diff compares two files or two directories, not one of each")
+    _warn_unused_config(
+        args,
+        [
+            (f"{name} ('{_one_line(path)}')", path)
+            for name, path in (("OLD", args.old), ("NEW", args.new))
+        ],
+    )
     old = _compile_version(args, "OLD", args.old, loaded)
     new = _compile_version(args, "NEW", args.new, loaded)
     old_files, new_files = old.root_paths, new.root_paths

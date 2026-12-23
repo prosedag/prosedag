@@ -31,7 +31,7 @@ Copy `prosedag/parsers/graph_config.json` to your project root and edit the keys
 | `relation_classes` | Optional. Maps a relation to `causal` (the default) or `flow`; a loop through flow relations is allowed (S17 [causal-acyclicity]) and `check` reports it as `Flow cycles:   [INFO] n` |
 | `containment_defaults` | Relation a nested child gets from its parent. Matched by parent and child type, `"*"` matching any type; the most specific rule wins (spec S13 [containment-precedence]) |
 
-A `graph_config.json` in the directory you run from is found automatically. To use a file elsewhere, pass it explicitly:
+A `graph_config.json` in the directory you run from is found automatically. No other folder is searched. Without `--config`, a warning names a `graph_config.json` in the folder of the document that is not used. To use a file elsewhere, pass it explicitly:
 
 ```bash
 prosedag mydoc.md --config path/to/my_graph.json check

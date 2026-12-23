@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import shlex
 import subprocess
 import sys
 from collections.abc import Callable
@@ -19,7 +20,9 @@ from _cli_helpers import (
     _empty_parser_run,
     _one_error_line,
     _parity_setup,
+    _run_amalgam,
     _run_amalgam_inproc,
+    _run_package,
     _run_package_inproc,
 )
 
@@ -655,3 +658,286 @@ def test_lint_suggests_only_declarable_types(
         assert "'clam'?" not in out
         if suggested:
             assert "'Claim'?" in out
+
+
+# ---------------------------------------------------------------------------
+# A graph_config.json beside the document that is not used (S11 [config-contract])
+# ---------------------------------------------------------------------------
+
+_INPROC = pytest.mark.parametrize(
+    "run", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"]
+)
+_HAZARDS = '{"types": ["Hazard"]}'
+
+
+def _not_used(file: str, value: str = "", side: str = "") -> str:
+    return (
+        f"Warning: {side}{file}: not used, since graph_config.json is looked for in "
+        f"the current directory only; pass --config {value or file} to use it\n"
+    )
+
+
+def _beside(tmp_path: Path, folder: str = "docs", text: str = _HAZARDS) -> Path:
+    """tmp_path/folder with a document; its graph_config.json holds *text* if any."""
+    docs = tmp_path / folder
+    docs.mkdir(parents=True, exist_ok=True)
+    (docs / "a.md").write_text(
+        "**Claim (A):** a.\n\n**Hazard (H):** h.\n", encoding="utf-8"
+    )
+    if text:
+        (docs / "graph_config.json").write_text(text, encoding="utf-8")
+    return docs
+
+
+@_INPROC
+@pytest.mark.parametrize("target", ["docs", "docs/a.md"])
+@pytest.mark.parametrize(
+    "command",
+    [
+        *_ALL_COMMANDS,
+        ["search", "a"],
+        ["check", "--json"],
+        ["check", "--format", "sarif"],
+        ["lint", "--format", "sarif"],
+        ["export", "--format", "markdown"],
+    ],
+    ids=" ".join,
+)
+def test_an_unused_config_beside_the_document_is_one_warning(
+    run: Callable[..., subprocess.CompletedProcess[str]],
+    command: list[str],
+    target: str,
+    tmp_path: Path,
+) -> None:
+    """Nothing else changes: not stdout, not the exit code, not the other lines."""
+    docs = _beside(tmp_path, text="")
+    markdown = command[-1] == "markdown"
+
+    def go(out_dir: str) -> subprocess.CompletedProcess[str]:
+        extra = ["--out-dir", out_dir] if markdown and target == "docs" else []
+        return run(target, *command, *extra, cwd=tmp_path)
+
+    before = go("out1")
+    (docs / "graph_config.json").write_text(_HAZARDS, encoding="utf-8")
+    after = go("out2")
+    line = _not_used(str(Path("docs", "graph_config.json")))
+    assert after.stderr == line + before.stderr
+    assert (after.returncode, after.stdout) == (before.returncode, before.stdout)
+
+
+@_INPROC
+@pytest.mark.parametrize(
+    ("document", "failure"),
+    [
+        ("**Hazard (H):** h [-> @hazard:g (reduces)].\n", "no nodes found"),
+        ("**Claim (A):** a.\n\n**Claim (A):** b.\n", "E_DUPLICATE_NODE_ID"),
+        ("> " * 200 + "x\n", "levels deep"),
+        (b"\xff", "is not UTF-8 text"),
+    ],
+    ids=["no-nodes", "duplicate-id", "nesting-limit", "not-utf8"],
+)
+def test_the_unused_config_is_named_when_the_command_fails(
+    run: Callable[..., subprocess.CompletedProcess[str]],
+    document: str | bytes,
+    failure: str,
+    tmp_path: Path,
+) -> None:
+    docs = _beside(tmp_path)
+    data = document if isinstance(document, bytes) else document.encode()
+    (docs / "a.md").write_bytes(data)
+    result = run("docs", "check", cwd=tmp_path)
+    assert result.returncode == 1
+    assert result.stderr.startswith(_not_used(str(Path("docs", "graph_config.json"))))
+    assert failure in result.stdout + result.stderr
+
+
+@_INPROC
+@pytest.mark.parametrize("folder", ["docs", "my docs", "-docs", "it's $HOME"])
+def test_the_config_option_of_the_warning_works_as_written(
+    run: Callable[..., subprocess.CompletedProcess[str]], folder: str, tmp_path: Path
+) -> None:
+    if os.name == "nt":
+        pytest.skip("the line is quoted for a POSIX shell here")
+    _beside(tmp_path, folder)
+    document = f"./{folder}/a.md"
+    first = run(document, "check", "--json", cwd=tmp_path)
+    value = first.stderr.rsplit("pass --config ", 1)[1].removesuffix(" to use it\n")
+    assert (value == f"{folder}/graph_config.json") is (folder == "docs")
+    again = run(document, "--config", *shlex.split(value), "check", "--json", cwd=tmp_path)
+    assert again.stderr == ""
+    assert json.loads(first.stdout)["nodes"] == 1  # Claim, of the packaged config
+    assert json.loads(again.stdout)["nodes"] == 1  # Hazard, of the file beside
+
+
+@pytest.mark.parametrize(
+    ("os_name", "path", "word"),
+    [
+        ("posix", "docs/graph_config.json", "docs/graph_config.json"),
+        ("posix", "a b/graph_config.json", "'a b/graph_config.json'"),
+        ("nt", "docs\\graph_config.json", "docs\\graph_config.json"),
+        ("nt", "a b\\graph_config.json", '"a b\\graph_config.json"'),
+    ],
+)
+def test_the_config_path_is_quoted_for_the_shell_of_the_system(
+    os_name: str, path: str, word: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from prosedag.cli import query
+
+    monkeypatch.setattr(query.os, "name", os_name)
+    got = query._shell_word(path)
+    monkeypatch.undo()
+    assert got == word
+
+
+@_INPROC
+@pytest.mark.parametrize(
+    ("argv", "cwd"),
+    [
+        (["docs", "--config", "docs/graph_config.json", "check"], "."),
+        (["docs", "--config", "other.json", "check"], "."),
+        ([".", "check"], "docs"),
+        (["a.md", "check"], "docs"),
+        (["../docs/a.md", "check"], "docs"),
+        (["sub/..", "check"], "docs"),
+        (["missing", "check"], "."),
+        (["docs/missing.md", "check"], "."),
+        (["docs/missing.md", "lint"], "."),
+    ],
+)
+def test_no_warning_for_the_config_in_use_or_without_a_document(
+    run: Callable[..., subprocess.CompletedProcess[str]],
+    argv: list[str],
+    cwd: str,
+    tmp_path: Path,
+) -> None:
+    (_beside(tmp_path) / "sub").mkdir()
+    (tmp_path / "other.json").write_text("{}", encoding="utf-8")
+    result = run(*argv, cwd=tmp_path / cwd)
+    assert "not used" not in result.stderr
+
+
+@_INPROC
+@pytest.mark.parametrize(
+    "case", ["linked-folder", "linked-file", "broken-cwd", "folder", "fifo", "loop"]
+)
+def test_no_warning_for_the_same_file_or_no_regular_file(
+    run: Callable[..., subprocess.CompletedProcess[str]], case: str, tmp_path: Path
+) -> None:
+    if os.name != "posix":
+        pytest.skip("needs links and FIFOs")
+    docs = _beside(tmp_path, text="")
+    beside = docs / "graph_config.json"
+    used = tmp_path / "graph_config.json"
+    argv, warnings = ["docs", "check"], 0
+    if case == "linked-folder":
+        used.write_text(_HAZARDS, encoding="utf-8")
+        (tmp_path / "link").symlink_to(tmp_path)
+        argv = ["link", "check"]
+    elif case == "linked-file":
+        used.write_text(_HAZARDS, encoding="utf-8")
+        beside.symlink_to(used)
+    elif case == "broken-cwd":
+        used.write_text("{", encoding="utf-8")
+        argv, warnings = [".", "check"], 1  # the one about the broken file
+        (tmp_path / "a.md").write_text("**Claim (A):** a.\n", encoding="utf-8")
+    elif case == "folder":
+        beside.mkdir()
+    elif case == "fifo":
+        os.mkfifo(beside)
+    else:
+        beside.symlink_to(beside)
+    result = run(*argv, cwd=tmp_path)
+    assert result.stderr.count("Warning:") == warnings, result.stderr
+    assert "not used" not in result.stderr
+
+
+def test_no_warning_beside_the_packaged_config() -> None:
+    from prosedag.parsers import markdown_parser
+
+    folder = Path(markdown_parser.__file__).parent
+    result = _run_package_inproc(str(folder), "check", cwd=folder.parent)
+    assert "not used" not in result.stderr
+
+
+def test_no_warning_with_another_parser(tmp_path: Path) -> None:
+    _beside(tmp_path)
+    (tmp_path / "recparser_unused.py").write_text(
+        _CONFIG_RECORDING_PARSER, encoding="utf-8"
+    )
+    env = {"PYTHONPATH": os.pathsep.join([str(ROOT), str(tmp_path)])}
+    result = _run_package_inproc(
+        "docs/a.md", "--parser", "recparser_unused", "edges", cwd=tmp_path, env=env
+    )
+    assert result.stderr == "config=None\n"
+
+
+# Writes a line for each open of a graph_config.json of the folder 'docs'.
+_OPEN_WATCH = """
+import sys
+def hook(event, args):
+    if event == "open" and str(args[0]).replace("\\\\", "/").endswith("docs/graph_config.json"):
+        print("OPENED", file=sys.stderr)
+sys.addaudithook(hook)
+from prosedag.cli.query import main
+main()
+"""
+
+
+@pytest.mark.parametrize(
+    ("text", "mode"), [("{", 0o644), (_HAZARDS, 0)], ids=["invalid", "mode-000"]
+)
+@pytest.mark.parametrize("command", ["check", "lint"])
+def test_the_unused_config_is_never_opened(
+    command: str, text: str, mode: int, tmp_path: Path
+) -> None:
+    (_beside(tmp_path, text=text) / "graph_config.json").chmod(mode)
+    result = subprocess.run(  # fixed argv; a hook cannot be removed from this process
+        [sys.executable, "-c", _OPEN_WATCH, "docs", command],
+        capture_output=True,
+        text=True,
+        cwd=tmp_path,
+        env={**os.environ, "PYTHONPATH": str(ROOT)},
+    )
+    assert result.stderr == _not_used(str(Path("docs", "graph_config.json")))
+
+
+@_INPROC
+@pytest.mark.parametrize(
+    ("old", "new", "with_config", "lines"),
+    [
+        ("v1", "v2", ["v1", "v2"], [("v1", "OLD ('v1'): "), ("v2", "NEW ('v2'): ")]),
+        ("v1", "v2", ["v2"], [("v2", "NEW ('v2'): ")]),
+        ("v1", "v1", ["v1"], [("v1", "OLD ('v1') and NEW ('v1'): ")]),
+        ("v1/a.md", "v1/a.md", ["v1"], [("v1", "OLD ('v1/a.md') and NEW ('v1/a.md'): ")]),
+        ("v1", "v2", [], []),
+    ],
+    ids=["both", "one", "same-folder", "same-file", "none"],
+)
+def test_diff_names_the_side_of_an_unused_config(
+    run: Callable[..., subprocess.CompletedProcess[str]],
+    old: str,
+    new: str,
+    with_config: list[str],
+    lines: list[tuple[str, str]],
+    tmp_path: Path,
+) -> None:
+    for name in ("v1", "v2"):
+        _beside(tmp_path, name, _HAZARDS if name in with_config else "")
+    result = run("diff", old, new, cwd=tmp_path)
+    assert result.returncode == 0
+    assert result.stderr == "".join(
+        _not_used(str(Path(folder, "graph_config.json")), side=side)
+        for folder, side in lines
+    )
+    assert run("diff", old, new, "--config", "v1/a.md", cwd=tmp_path).returncode == 1
+    (tmp_path / "c.json").write_text("{}", encoding="utf-8")
+    assert run("diff", old, new, "--config", "c.json", cwd=tmp_path).stderr == ""
+
+
+@pytest.mark.parametrize("run", [_run_package, _run_amalgam], ids=["package", "amalgam"])
+def test_the_unused_config_warning_in_a_process(
+    run: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
+) -> None:
+    _beside(tmp_path)
+    result = run("docs", "check", cwd=tmp_path)
+    assert result.stderr == _not_used(str(Path("docs", "graph_config.json")))
