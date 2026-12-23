@@ -273,6 +273,8 @@ class DuplicateNodeError(ValueError):
             "ID is an alias, rename the alias."
         )
         self.nid = nid
+        self.first = first
+        self.second = second
 
 def check_alias_collisions(declared: dict[str, NodeAttr | None]) -> None:
     """Raise DuplicateNodeError when an alias equals another node's canonical ID.
@@ -864,6 +866,11 @@ class ConfigError(ValueError):
 
 class NestingLimitError(ValueError):
     """A document holds content nested too deeply to be read (S14 [immutable-syntax])."""
+
+    def __init__(self, message: str, file: str | None = None, line: int | None = None) -> None:
+        super().__init__(message)
+        self.file = file
+        self.line = line
 
 def _is_qualifier_map(value: Any) -> bool:
     return isinstance(value, dict) and all(_is_str_list(q) for q in value.values())
@@ -2924,7 +2931,9 @@ def _parse_text(text: str, doc_path: str, cfg: dict[str, Any]) -> GraphIR:
         raise NestingLimitError(
             f"{doc_path}: line {skipped} is nested {MAX_NESTING} or more levels deep "
             "(a list item counts 2, a blockquote 1), which is not read; "
-            "nest the lists or blockquotes less deeply"
+            "nest the lists or blockquotes less deeply",
+            file=doc_path,
+            line=skipped,
         )
 
     walker = _DocumentWalker(doc_path, tokens, md_env, raw_text, known_types, containment_rules)
@@ -5881,7 +5890,159 @@ def search_nodes(
     matches.sort(key=lambda h: (h.id not in named, -h.score, h.id))
     return len(matches), matches[:limit]
 
-# ── 6. Formatters ─────────────────────────────────────────────────────────────
+# ── 6. SARIF ──────────────────────────────────────────────────────────────────
+import os
+import re
+from collections.abc import Mapping, Sequence
+from pathlib import Path
+from typing import Any
+from urllib.parse import quote
+
+# The short text of each code the tool can emit; a test compares it with the code
+# table of the specification.
+RULE_TEXTS = {
+    "E_AMBIGUOUS_TARGET": "Cited alias that more than one node declares",
+    "E_CYCLE": "Cycle of causal edges",
+    "E_DUPLICATE_NODE_ID": "Two declarations produce one ID",
+    "E_FILE_NOT_FOUND": "File not found",
+    "E_INVALID_METADATA_VALUE": "Metadata value that the config rejects",
+    "E_NESTING_LIMIT": "Content nested too deeply to be read",
+    "E_ORPHAN_EDGE": "Edge with no source node",
+    "E_ORPHAN_NODE": "Node with no edge",
+    "E_PROVENANCE_MISMATCH": "Node cited in a file that does not declare it",
+    "E_TARGET_NOT_FOUND": "Cited node not found",
+    "E_TARGET_NOT_FOUND_IN_FILE": "Cited node not found in the named file",
+    "E_UNKNOWN_METADATA_KEY": "Metadata key that the config does not list",
+    "E_UNKNOWN_QUALIFIER": "Qualifier not configured for the node type",
+    "H_UNTYPED_ARROW": "Arrow citation with no relation",
+    "W_CONTINUATION_HEADER": "Header that continues a paragraph",
+    "W_DUPLICATE_ALIAS": "Alias that two nodes declare",
+    "W_DUPLICATE_METADATA_KEY": "Metadata key given twice for one node",
+    "W_EMPHASIS_HEADER": "Header in emphasis instead of bold",
+    "W_HEADER_NOT_FIRST": "Header that does not start its block",
+    "W_INDENTED_CODE_HEADER": "Syntax inside an indented code block",
+    "W_INVALID_METADATA_VALUE": "Metadata value that the config rejects",
+    "W_MALFORMED_CITATION": "Malformed citation",
+    "W_MALFORMED_EDGE": "Line that gives no cross-boundary edge",
+    "W_MALFORMED_HEADER": "Malformed declaration header",
+    "W_MALFORMED_METADATA": "Line that gives no metadata",
+    "W_MISALIGNED_INDENT": "Block indented short of the list item above it",
+    "W_MISSING_COLON": "Declaration header with no colon at its end",
+    "W_SETEXT_DECLARATION": "Declaration turned into a heading by an underline",
+    "W_SETEXT_HEADING": "Underlined heading that ends the scope of a node",
+    "W_SUSPECTED_TYPO": "Header type close to a configured type",
+    "W_UNKNOWN_METADATA_KEY": "Metadata key that the config does not list",
+    "W_UNKNOWN_QUALIFIER": "Qualifier not configured for the node type",
+    "W_UNKNOWN_RELATION": "Relation that the config does not list",
+    "W_UNQUOTED_PATH_WITH_SPACES": "Path with spaces that is not quoted",
+    "W_UNSPACED_ARROW": "Citation arrow with no space before the target",
+}
+
+_LEVELS = {"E_": "error", "W_": "warning", "H_": "note"}
+
+# What RFC 3986 allows in a path besides letters, digits and '_.-~'. A ':' is not
+# listed: in the first segment of a relative reference it would read as a scheme.
+_URI_SAFE = "/!$&'()*+,;=@"
+
+def _absolute_path(name: str) -> Path:
+    """name as an absolute path, its links kept: only a '..' after a link resolves
+    that link, since dropping both segments would name another file."""
+    joined = Path(os.getcwd(), name)
+    path = Path(joined.anchor)
+    for part in joined.parts[1:]:
+        if part != "..":
+            path /= part
+            continue
+        if os.path.islink(path):
+            path = Path(os.path.realpath(path))
+        path = path.parent
+    return path
+
+def _name_bytes(name: str) -> bytes:
+    """The bytes of a file name, those that are not UTF-8 included."""
+    try:
+        return os.fsencode(name)
+    except UnicodeEncodeError:  # a lone surrogate that stands for no byte
+        return name.encode("utf-8", "surrogatepass")
+
+def _file_uri(name: str) -> str:
+    """The URI of a file: relative to the current directory, or a 'file:' URI for a
+    file outside of it."""
+    path = _absolute_path(name)
+    bases = [os.getcwd()]
+    # The shell's name for the current directory, which may go through a link.
+    shell = os.environ.get("PWD", "")
+    if os.path.isabs(shell) and os.path.realpath(shell) == os.path.realpath(bases[0]):
+        bases.append(shell)
+    for base in bases:
+        if path.is_relative_to(base):
+            return quote(_name_bytes(path.relative_to(base).as_posix()), safe=_URI_SAFE)
+    posix = path.as_posix()
+    root = "" if posix.startswith("/") else "/"  # a drive letter has no '/'
+    return "file://" + root + quote(_name_bytes(posix), safe=_URI_SAFE + ":")
+
+# A ']' that would end the text of an embedded link, '[text](target)'.
+_LINK_CLOSER_RE = re.compile(r"(?<!\\)((?:\\\\)*)\]\(")
+
+def _message_text(message: str) -> str:
+    """message as SARIF plain text, which gives '{0}' and '[text](target)' a meaning
+    (SARIF 2.1.0, 3.11.5 and 3.11.6): braces are doubled, and a ']' before '(' has a
+    backslash, so that Markdown a message quotes is shown and not followed."""
+    # A surrogate, from a file name that is not UTF-8, is no valid JSON text.
+    text = message.encode("utf-8", "backslashreplace").decode("utf-8")
+    return _LINK_CLOSER_RE.sub(r"\1\](", text.replace("{", "{{").replace("}", "}}"))
+
+def _sarif_location(file: object, line: object) -> dict[str, Any] | None:
+    """A SARIF location; None without a file, and no region without a line."""
+    if not file:
+        return None
+    physical: dict[str, Any] = {"artifactLocation": {"uri": _file_uri(f"{file}")}}
+    if _is_line(line):
+        physical["region"] = {"startLine": line}
+    return {"physicalLocation": physical}
+
+def sarif_log(findings: Sequence[Mapping[str, Any]], version: str) -> dict[str, Any]:
+    """The SARIF log of one run: one result for each finding, in their order.
+    version is that of the tool."""
+    codes = sorted({f["code"] for f in findings})
+    results = []
+    for finding in findings:
+        code = finding["code"]
+        result: dict[str, Any] = {
+            "ruleId": code,
+            "ruleIndex": codes.index(code),
+            "level": _LEVELS[code[:2]],
+            "message": {"text": _message_text(finding["message"])},
+        }
+        location = _sarif_location(finding["file"], finding["line"])
+        if location:
+            result["locations"] = [location]
+        related = [_sarif_location(*place) for place in finding.get("locations", ())]
+        if any(related):
+            result["relatedLocations"] = [place for place in related if place]
+        results.append(result)
+    return {
+        "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+        "version": "2.1.0",
+        "runs": [
+            {
+                "tool": {
+                    "driver": {
+                        "name": "prosedag",
+                        "version": version,
+                        "informationUri": "https://github.com/prosedag/prosedag",
+                        "rules": [
+                            {"id": c, "shortDescription": {"text": RULE_TEXTS[c]}}
+                            for c in codes
+                        ],
+                    }
+                },
+                "results": results,
+            }
+        ],
+    }
+
+# ── 7. Formatters ─────────────────────────────────────────────────────────────
 import re
 
 def _sanitize_id(nid: str, cache: dict[str, str]) -> str:
@@ -5972,7 +6133,7 @@ def format_mermaid(ir: GraphIR, **kwargs) -> str:
     lines.append("```")
     return "\n".join(lines)
 
-# ── 7. Formatter registry ─────────────────────────────────────────────────────
+# ── 8. Formatter registry ─────────────────────────────────────────────────────
 import importlib
 import importlib.metadata
 from collections.abc import Callable
@@ -6077,7 +6238,7 @@ def get_formatter(name: str) -> Callable[..., str]:
         "Or pass a module path: 'pkg.module:function'."
     )
 
-# ── 8. Manifest ───────────────────────────────────────────────────────────────
+# ── 9. Manifest ───────────────────────────────────────────────────────────────
 from typing import Any
 
 # The version of the tool, which --version prints. pyproject.toml, the skill, the
@@ -6148,14 +6309,30 @@ COMMANDS: list[dict[str, Any]] = [
             "--strict-metadata also unknown metadata keys and invalid metadata values. Exit 0 when every "
             "category passes, 1 when any fails. When no node is declared, a "
             "warning goes to stderr and the exit code is unchanged. "
-            "Use --json for machine-readable output."
+            "Use --json for machine-readable output, or --format sarif for code "
+            "scanning and editors."
         ),
         "positional_args": [],
         "flags": {
             "--json": {
                 "type": "boolean",
                 "default": False,
-                "description": "Output as JSON instead of human-readable text.",
+                "description": (
+                    "Output as JSON instead of human-readable text; the same as "
+                    "--format json. With another --format it is a usage error (exit 2)."
+                ),
+            },
+            "--format": {
+                "type": "string",
+                "default": None,
+                "description": (
+                    "text (the default), json or sarif. sarif writes SARIF 2.1.0 with "
+                    "one result for each entry of the JSON 'findings', and also for a "
+                    "fatal E_DUPLICATE_NODE_ID or E_NESTING_LIMIT (exit 1, the error "
+                    "still on stderr). Files are URIs relative to the current "
+                    "directory, so run it from the root of the repository; a file "
+                    "outside of it is an absolute 'file:' URI. Exit codes do not change."
+                ),
             },
             "--strict-qualifiers": {
                 "type": "boolean",
@@ -6188,6 +6365,14 @@ COMMANDS: list[dict[str, Any]] = [
                 "Citations: [INFO] N sites, M resolved (information, never a failure)\\n"
                 "then, when present: Orphan edges, Ambiguous, Dangling edges, "
                 "Dangling refs, Provenance, Qualifiers, Metadata"
+            ),
+            "sarif": (
+                "With --format sarif: one SARIF 2.1.0 run. Each result has ruleId (the "
+                "code), ruleIndex, level (error, warning or note for an E_, W_ or H_ "
+                "code), message.text, one location with the file's URI and startLine "
+                "(no region without a line, no location without a file) and, for a "
+                "cycle or an ambiguous alias, relatedLocations. rules lists the codes "
+                "of the results, sorted."
             ),
             "json": {
                 "type": "object",
@@ -6668,6 +6853,15 @@ COMMANDS: list[dict[str, Any]] = [
         ),
         "positional_args": [],
         "flags": {
+            "--format": {
+                "type": "string",
+                "default": "text",
+                "description": (
+                    "text (the default) or sarif. sarif writes SARIF 2.1.0 with one "
+                    "result for each finding of the text, a hint as level note; see "
+                    "check's --format. Exit codes do not change."
+                ),
+            },
             "--strict-lint": {
                 "type": "boolean",
                 "default": False,
@@ -6686,9 +6880,11 @@ COMMANDS: list[dict[str, Any]] = [
                 "too. A missing input path prints only its E_FILE_NOT_FOUND line, "
                 "with no summary."
             ),
+            "sarif": "With --format sarif: one SARIF 2.1.0 run, as check --format sarif.",
         },
         "examples": [
             "prosedag doc.md lint",
+            "prosedag docs/ lint --format sarif",
             "prosedag docs/ lint --strict-lint",
             "prosedag doc.md --config custom.json lint",
         ],
@@ -6742,12 +6938,12 @@ NOTES = [
     "Usage: 'prosedag <document> [--config PATH] [--parser MODULE] <command> [command arguments]'. <document>, a Markdown file or a directory of them, is required except with --schema, --version or --help.",
     "Node IDs use the format @type:slug (e.g. @argument:source-orthogonality). Aliases [@ALIAS] and file.md#@id targets resolve to that ID through one workspace-wide resolver.",
     "The 'nodes' field in check --json counts declared nodes only; edge endpoints that resolve to no declared node are not counted.",
-    "Exit codes: 0 = success; 1 = a check / cycles failure, lint --strict-lint warnings, or an error (missing input path, a path or directory that cannot be read, a found path that is not a regular file, a file that is not UTF-8 text, a document with content nested 100 or more levels deep, missing or invalid --config, parser import failure, a --parser result that is not a GraphIR, lint with a --parser other than the default, check --strict-qualifiers or --strict-metadata with a --parser other than the default, an ancestors or descendants --relation that no edge has, unknown or unloadable export format, a third-party formatter that raises, a mermaid label or relation that cannot be written, node not found); 2 = usage error (argparse: no command, unknown argument, missing node ID; or --schema followed by a word when no command name is given); 120 = stdout was closed before all output was written (for example by 'head'); the command's own exit code is lost.",
+    "Exit codes: 0 = success; 1 = a check / cycles failure, lint --strict-lint warnings, or an error (missing input path, a path or directory that cannot be read, a found path that is not a regular file, a file that is not UTF-8 text, a document with content nested 100 or more levels deep, missing or invalid --config, parser import failure, a --parser result that is not a GraphIR, lint with a --parser other than the default, check --strict-qualifiers or --strict-metadata with a --parser other than the default, an ancestors or descendants --relation that no edge has, unknown or unloadable export format, a third-party formatter that raises, a mermaid label or relation that cannot be written, node not found); 2 = usage error (argparse: no command, unknown argument, missing node ID; check --json with a --format other than json; or --schema followed by a word when no command name is given); 120 = stdout was closed before all output was written (for example by 'head'); the command's own exit code is lost.",
     "Fatal, exit 1, message prefixed with the code: E_DUPLICATE_NODE_ID (two declarations produce one canonical ID, or an alias equals another node's canonical ID).",
     "Single-file variant: standalone/prosedag_cli.py — same parser and engine, no package install required.",
 ]
 
-# ── 9. CLI ────────────────────────────────────────────────────────────────────
+# ── 10. CLI ───────────────────────────────────────────────────────────────────
 import argparse
 import codecs
 import contextlib
@@ -6850,6 +7046,18 @@ def _positive_int(value: str) -> int:
         raise argparse.ArgumentTypeError(f"'{_one_line(value)}' is not a whole number above 0")
     return number
 
+def _one_of(*names: str) -> Callable[[str], str]:
+    """An argparse type that takes one of names."""
+
+    def check(value: str) -> str:
+        if value not in names:
+            raise argparse.ArgumentTypeError(
+                f"'{_one_line(value)}' is not one of: {', '.join(names)}"
+            )
+        return value
+
+    return check
+
 def _build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description="prosedag graph query engine")
     p.add_argument(
@@ -6876,6 +7084,12 @@ def _build_parser() -> argparse.ArgumentParser:
     chk = sub.add_parser("check")
     chk.add_argument(
         "--json", dest="json_out", action="store_true", help="Output as JSON"
+    )
+    chk.add_argument(
+        "--format",
+        type=_one_of("text", "json", "sarif"),
+        default=None,
+        help="text (default), json or sarif; --json means json",
     )
     chk.add_argument(
         "--strict-qualifiers",
@@ -6957,6 +7171,12 @@ def _build_parser() -> argparse.ArgumentParser:
 
     # lint (S5 [compiler-linter-split])
     lint_parser = sub.add_parser("lint")
+    lint_parser.add_argument(
+        "--format",
+        type=_one_of("text", "sarif"),
+        default="text",
+        help="text (default) or sarif",
+    )
     lint_parser.add_argument(
         "--strict-lint",
         action="store_true",
@@ -7177,7 +7397,11 @@ def _cmd_lint(args: argparse.Namespace) -> int:
         sys.exit(f"Error: path cannot be read: '{_one_line(str(target))}': {e.strerror or e}")
     if not exists:
         # The linter's E_FILE_NOT_FOUND line; always fails.
-        for w in lint(str(target), config):
+        missing = lint(str(target), config)
+        if args.format == "sarif":
+            _print_sarif(_lint_findings(missing))
+            return 1
+        for w in missing:
             print(f"{_one_line(w.file)}:{w.line} [{w.code}] {w.message}")
         return 1
     try:
@@ -7195,9 +7419,34 @@ def _cmd_lint(args: argparse.Namespace) -> int:
     # Over all the files at once: two of them may declare one alias (S3 [alias-resolution]).
     all_warnings = _finished_warnings(documents)
 
+    if args.format == "sarif":
+        _print_sarif(_lint_findings(all_warnings))
+    else:
+        _print_lint_text(all_warnings)
+    # A found path that is a dangling or looping
+    # link is E_FILE_NOT_FOUND, which always fails, as an explicit missing input does.
+    # So does any other E_ code: the error class of S5 [compiler-linter-split].
+    if any(w.code.startswith("E_") for w in all_warnings):
+        return 1
+    # Strict mode enforcement (S5 [compiler-linter-split]); a hint never counts.
+    return 1 if args.strict_lint and any(not w.code.startswith("H_") for w in all_warnings) else 0
+
+def _lint_findings(warnings: list[Any]) -> list[dict[str, Any]]:
+    """lint's warnings as findings, for SARIF."""
+    return [
+        {"code": w.code, "message": w.message, "file": w.file, "line": w.line}
+        for w in warnings
+    ]
+
+def _print_sarif(findings: list[dict[str, Any]]) -> None:
+    import json as _json
+
+    print(_json.dumps(sarif_log(findings, VERSION), indent=2))
+
+def _print_lint_text(all_warnings: list[Any]) -> None:
     if not all_warnings:
         print("0 warnings.")
-        return 0
+        return
     # S5 [compiler-linter-split]: an H_ code is a hint, an advisory level below a warning.
     hints = [w for w in all_warnings if w.code.startswith("H_")]
     warnings = [w for w in all_warnings if not w.code.startswith("H_")]
@@ -7208,13 +7457,6 @@ def _cmd_lint(args: argparse.Namespace) -> int:
     if hints:
         summary += f", {len(hints)} hint(s)"
     print(f"\n{summary}.")
-    # A found path that is a dangling or looping
-    # link is E_FILE_NOT_FOUND, which always fails, as an explicit missing input does.
-    # So does any other E_ code: the error class of S5 [compiler-linter-split].
-    if any(w.code.startswith("E_") for w in all_warnings):
-        return 1
-    # Strict mode enforcement (S5 [compiler-linter-split]); a hint never counts.
-    return 1 if args.strict_lint and warnings else 0
 
 def _unknown_qualifiers(args: argparse.Namespace, ws: _Workspace) -> list[Any]:
     """W_UNKNOWN_QUALIFIER warnings, collected only under --strict-qualifiers (S12 [qualifier-policy]).
@@ -7831,7 +8073,13 @@ def _cmd_check(args: argparse.Namespace, ws: _Workspace) -> int:
         or bool(invalid_values)
     )
 
-    if args.json_out:
+    if args.format == "sarif":
+        _print_sarif(
+            _check_findings(
+                ws, cycles, orphans, unknown_qualifiers, unknown_keys, invalid_values
+            )
+        )
+    elif args.json_out or args.format == "json":
         _print_check_json(
             ws, cycles, orphans, unknown_qualifiers, flow_cycles, unknown_keys, invalid_values
         )
@@ -8154,6 +8402,43 @@ def _is_error(e: ValueError, cls: type[ValueError], module: str) -> bool:
         (c.__module__, c.__name__) == (module, cls.__name__) for c in type(e).__mro__
     )
 
+def _fatal_finding(e: ValueError) -> dict[str, Any] | None:
+    """The finding of an error that stops the compilation and has a code of its own,
+    for check's SARIF output; None for any other error."""
+    if _is_error(e, DuplicateNodeError, "prosedag.ir"):
+        # The place to fix is the second declaration; the first is related to it.
+        second = getattr(e, "second", None)
+        first = getattr(e, "first", None)
+        return _finding(
+            code="E_DUPLICATE_NODE_ID",
+            category="fatal",
+            message=str(e).removeprefix("E_DUPLICATE_NODE_ID: "),
+            file=getattr(second, "source_file", None),
+            line=getattr(second, "line", None),
+            locations=[[first.source_file, first.line]] if first else [],
+        )
+    if _is_error(e, NestingLimitError, "prosedag.parsers.markdown_parser"):
+        return _finding(
+            code="E_NESTING_LIMIT",
+            category="fatal",
+            message=str(e),
+            file=getattr(e, "file", None),
+            line=getattr(e, "line", None),
+        )
+    return None
+
+def _compile_for(args: argparse.Namespace) -> _Workspace:
+    """_compile(); under check's SARIF output a fatal finding is also written, so that
+    a tool that reads the file shows it. The error then ends the run as usual."""
+    try:
+        return _compile(args)
+    except ValueError as e:
+        if args.command == "check" and args.format == "sarif":
+            finding = _fatal_finding(e)
+            if finding:
+                _print_sarif([finding])
+        raise
+
 def main() -> None:
     # An explicit --config that is missing or invalid is a usage error, never
     # a silent fallback to the defaults. A duplicate canonical ID, in one
@@ -8214,6 +8499,8 @@ def _main() -> None:
         sys.exit(0)
 
     args = _build_parser().parse_args()
+    if args.command == "check" and args.json_out and args.format not in (None, "json"):
+        _build_parser().error(f"--json cannot be used with --format {args.format}")
     # Checked here, before parser dispatch, so that neither --parser nor a
     # command that never loads the config can bypass it.
     if args.config is not None:
@@ -8227,7 +8514,7 @@ def _main() -> None:
             if strict:
                 drop = "drop the flags, " if len(strict) > 1 else "drop the flag, "
                 _require_default_parser(args, " ".join(["check", *strict]), drop)
-        code = _GRAPH_COMMANDS[args.command](args, _compile(args))
+        code = _GRAPH_COMMANDS[args.command](args, _compile_for(args))
     if code:
         sys.exit(code)
 

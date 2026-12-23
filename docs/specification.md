@@ -1328,7 +1328,7 @@ Tests a schema for one type and for `"*"`: the allowed value and the `"*"` key p
 
 ### 6.1 **S15 [`data-model`]** Data Types
 
-*This section describes the implemented model. Fields marked **planned** are not emitted yet (planned for the SARIF output). The provenance objects in the X2 [workspace-example] graph output illustrate the planned shape.*
+*This section describes the implemented model. Fields marked **planned** are not emitted yet. The provenance objects in the X2 [workspace-example] graph output illustrate the planned shape.*
 
 ```typescript
 interface Node {            // GraphIR: id in `nodes`, the rest in `attrs[id]` (NodeAttr)
@@ -1498,6 +1498,8 @@ Two nodes linked both ways by a relation the config classes `flow` form a cycle 
 Two findings also have `locations`, a list of `[file, line]` pairs. For `E_CYCLE` it has one pair per edge of `cycle`, in the same order: where that edge is first written, as for a dangling edge (its causal relations only; S17 [causal-acyclicity]). A containment edge (F3 [containment-edge]) has no line of its own and takes the declaration of the child. For `E_AMBIGUOUS_TARGET` it has one pair per entry of `candidates`, in the same order: that node's declaration.
 
 A location that is not certain is not given: `line` is `null`, and `file` is `null` unless it is known without the line (in `locations`, `[file, null]` or `[null, null]`), except that a `dangling_edges` finding with no line has no file either. With the default parser every `file` and `line` is set. A parser may record no `attrs`, `edge_sites`, `refs`, `source_file` or `line`. Only a `dangling_edges` finding takes an edge's line from `refs`; a cycle or an orphan edge takes it from `edge_sites` alone, and a containment edge is told from a written one only by a parser that records `edge_sites`. An ambiguous alias has no first citation when an edge that cites it has no site in `edge_sites`, when a citation of it has no usable line, or, with several files, when the file of a citation is not one that `check` reads.
+
+**SARIF.** `check --format sarif` and `lint --format sarif` write SARIF 2.1.0 with one run: one result for each finding of `check --json`, or of the text of `lint`, in the same order, with the code as `ruleId`, the level `error` for an `E_` code, `warning` for a `W_` code and `note` for an `H_` code, and the message. SARIF gives a meaning to braces and to `[text](target)` in a message, so braces are doubled and a `]` before a `(` has a backslash. The exit code is that of the other formats. A result has at most one location, its `file` as a URI and its `line` as `startLine`; without a line it has the file only, and without a file no location. The `locations` of a finding are its `relatedLocations`, those without a file left out. A URI is the path from the current directory, with `/` and percent-encoding, or an absolute `file:` URI for a file outside of it. `rules` lists the codes of the results, sorted, each once. A fatal `E_DUPLICATE_NODE_ID` or `E_NESTING_LIMIT` of `check` is written as the one result, at a declaration that has the colliding ID or alias (the other one, when known, is its related location) or at the first line that is not read; the error line still goes to stderr and the exit code is 1. Every other error is only on stderr.
 
 Plain case: a dangling edge counts for its source, so only the node with no edge at all is isolated: one `E_TARGET_NOT_FOUND` and one `E_ORPHAN_NODE` (S21 [diagnostic-reporting]).
 
@@ -2273,5 +2275,6 @@ This appendix is not normative. It maps each decision that changed the text abov
 | `header-not-first` | 2026-12-23 | S5 [compiler-linter-split] (`W_HEADER_NOT_FIRST`: a declaration header after only a label on its line, or after a table cell's `\|`, declares no node; what a label is); §7.1 (the `W_HEADER_NOT_FIRST` row) |
 | `finding-locations` | 2026-12-23 | S21 [diagnostic-reporting] (*Where a finding is written*: every `check --json` finding has `file` and `line`; `locations` on a cycle and an ambiguous alias), S15 [data-model] (the planned fields are planned for the SARIF output) |
 | `duplicate-alias` | 2026-12-23 | S3 [alias-resolution] (`W_DUPLICATE_ALIAS`: `lint` reports two nodes that declare one alias, within a file and across the files it reads; `check` does not change); §7.1 (the code) |
+| `sarif-output` | 2026-12-23 | S21 [diagnostic-reporting] (*SARIF*: `check` and `lint` write their findings as SARIF 2.1.0), S15 [data-model] (the planned fields are no longer tied to the SARIF output) |
 
 Two corrections also changed the illustrative code and walkthrough: §4.3 step 3 resolves the relation after the pop, and §4.2 commits candidates only at document end.

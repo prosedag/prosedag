@@ -1310,7 +1310,7 @@ def test_canary_cli_guard_accepts_valid_lines() -> None:
 
 
 def test_canary_cli_guard_rejects_invalid_lines() -> None:
-    for tail in ("--config=samples/no_such.json check", "check --format=json", "check --no-such=1", "check --json=1",
+    for tail in ("--config=samples/no_such.json check", "edges --format=json", "check --no-such=1", "check --json=1",
                  "\\\n  no_such", "check \\\n  --no-such-flag", "no_such --help", "check extra", "ancestors",
                  "check --config=samples/argument_config.json"):
         assert _fails(f"```bash\nprosedag samples/argument.md {tail}\n```\n"), tail

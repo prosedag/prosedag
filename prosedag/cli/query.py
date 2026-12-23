@@ -67,6 +67,7 @@ from prosedag.parsers.markdown_parser import (
     _warned_config_lines,
     load_config,
 )
+from prosedag.sarif import sarif_log
 from prosedag.search import SearchHit, _field_text, query_words, search_nodes
 
 _EXCLUDE_DIRS = frozenset(
@@ -170,6 +171,19 @@ def _positive_int(value: str) -> int:
     return number
 
 
+def _one_of(*names: str) -> Callable[[str], str]:
+    """An argparse type that takes one of names."""
+
+    def check(value: str) -> str:
+        if value not in names:
+            raise argparse.ArgumentTypeError(
+                f"'{_one_line(value)}' is not one of: {', '.join(names)}"
+            )
+        return value
+
+    return check
+
+
 def _build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description="prosedag graph query engine")
     p.add_argument(
@@ -196,6 +210,12 @@ def _build_parser() -> argparse.ArgumentParser:
     chk = sub.add_parser("check")
     chk.add_argument(
         "--json", dest="json_out", action="store_true", help="Output as JSON"
+    )
+    chk.add_argument(
+        "--format",
+        type=_one_of("text", "json", "sarif"),
+        default=None,
+        help="text (default), json or sarif; --json means json",
     )
     chk.add_argument(
         "--strict-qualifiers",
@@ -277,6 +297,12 @@ def _build_parser() -> argparse.ArgumentParser:
 
     # lint (S5 [compiler-linter-split])
     lint_parser = sub.add_parser("lint")
+    lint_parser.add_argument(
+        "--format",
+        type=_one_of("text", "sarif"),
+        default="text",
+        help="text (default) or sarif",
+    )
     lint_parser.add_argument(
         "--strict-lint",
         action="store_true",
@@ -507,7 +533,11 @@ def _cmd_lint(args: argparse.Namespace) -> int:
         sys.exit(f"Error: path cannot be read: '{_one_line(str(target))}': {e.strerror or e}")
     if not exists:
         # The linter's E_FILE_NOT_FOUND line; always fails.
-        for w in lint(str(target), config):
+        missing = lint(str(target), config)
+        if args.format == "sarif":
+            _print_sarif(_lint_findings(missing))
+            return 1
+        for w in missing:
             print(f"{_one_line(w.file)}:{w.line} [{w.code}] {w.message}")
         return 1
     try:
@@ -525,9 +555,37 @@ def _cmd_lint(args: argparse.Namespace) -> int:
     # Over all the files at once: two of them may declare one alias (S3 [alias-resolution]).
     all_warnings = _finished_warnings(documents)
 
+    if args.format == "sarif":
+        _print_sarif(_lint_findings(all_warnings))
+    else:
+        _print_lint_text(all_warnings)
+    # A found path that is a dangling or looping
+    # link is E_FILE_NOT_FOUND, which always fails, as an explicit missing input does.
+    # So does any other E_ code: the error class of S5 [compiler-linter-split].
+    if any(w.code.startswith("E_") for w in all_warnings):
+        return 1
+    # Strict mode enforcement (S5 [compiler-linter-split]); a hint never counts.
+    return 1 if args.strict_lint and any(not w.code.startswith("H_") for w in all_warnings) else 0
+
+
+def _lint_findings(warnings: list[Any]) -> list[dict[str, Any]]:
+    """lint's warnings as findings, for SARIF."""
+    return [
+        {"code": w.code, "message": w.message, "file": w.file, "line": w.line}
+        for w in warnings
+    ]
+
+
+def _print_sarif(findings: list[dict[str, Any]]) -> None:
+    import json as _json
+
+    print(_json.dumps(sarif_log(findings, VERSION), indent=2))
+
+
+def _print_lint_text(all_warnings: list[Any]) -> None:
     if not all_warnings:
         print("0 warnings.")
-        return 0
+        return
     # S5 [compiler-linter-split]: an H_ code is a hint, an advisory level below a warning.
     hints = [w for w in all_warnings if w.code.startswith("H_")]
     warnings = [w for w in all_warnings if not w.code.startswith("H_")]
@@ -538,13 +596,6 @@ def _cmd_lint(args: argparse.Namespace) -> int:
     if hints:
         summary += f", {len(hints)} hint(s)"
     print(f"\n{summary}.")
-    # A found path that is a dangling or looping
-    # link is E_FILE_NOT_FOUND, which always fails, as an explicit missing input does.
-    # So does any other E_ code: the error class of S5 [compiler-linter-split].
-    if any(w.code.startswith("E_") for w in all_warnings):
-        return 1
-    # Strict mode enforcement (S5 [compiler-linter-split]); a hint never counts.
-    return 1 if args.strict_lint and warnings else 0
 
 
 def _unknown_qualifiers(args: argparse.Namespace, ws: _Workspace) -> list[Any]:
@@ -1186,7 +1237,13 @@ def _cmd_check(args: argparse.Namespace, ws: _Workspace) -> int:
         or bool(invalid_values)
     )
 
-    if args.json_out:
+    if args.format == "sarif":
+        _print_sarif(
+            _check_findings(
+                ws, cycles, orphans, unknown_qualifiers, unknown_keys, invalid_values
+            )
+        )
+    elif args.json_out or args.format == "json":
         _print_check_json(
             ws, cycles, orphans, unknown_qualifiers, flow_cycles, unknown_keys, invalid_values
         )
@@ -1534,6 +1591,45 @@ def _is_error(e: ValueError, cls: type[ValueError], module: str) -> bool:
     )
 
 
+def _fatal_finding(e: ValueError) -> dict[str, Any] | None:
+    """The finding of an error that stops the compilation and has a code of its own,
+    for check's SARIF output; None for any other error."""
+    if _is_error(e, DuplicateNodeError, "prosedag.ir"):
+        # The place to fix is the second declaration; the first is related to it.
+        second = getattr(e, "second", None)
+        first = getattr(e, "first", None)
+        return _finding(
+            code="E_DUPLICATE_NODE_ID",
+            category="fatal",
+            message=str(e).removeprefix("E_DUPLICATE_NODE_ID: "),
+            file=getattr(second, "source_file", None),
+            line=getattr(second, "line", None),
+            locations=[[first.source_file, first.line]] if first else [],
+        )
+    if _is_error(e, NestingLimitError, "prosedag.parsers.markdown_parser"):
+        return _finding(
+            code="E_NESTING_LIMIT",
+            category="fatal",
+            message=str(e),
+            file=getattr(e, "file", None),
+            line=getattr(e, "line", None),
+        )
+    return None
+
+
+def _compile_for(args: argparse.Namespace) -> _Workspace:
+    """_compile(); under check's SARIF output a fatal finding is also written, so that
+    a tool that reads the file shows it. The error then ends the run as usual."""
+    try:
+        return _compile(args)
+    except ValueError as e:
+        if args.command == "check" and args.format == "sarif":
+            finding = _fatal_finding(e)
+            if finding:
+                _print_sarif([finding])
+        raise
+
+
 def main() -> None:
     # An explicit --config that is missing or invalid is a usage error, never
     # a silent fallback to the defaults. A duplicate canonical ID, in one
@@ -1595,6 +1691,8 @@ def _main() -> None:
         sys.exit(0)
 
     args = _build_parser().parse_args()
+    if args.command == "check" and args.json_out and args.format not in (None, "json"):
+        _build_parser().error(f"--json cannot be used with --format {args.format}")
     # Checked here, before parser dispatch, so that neither --parser nor a
     # command that never loads the config can bypass it.
     if args.config is not None:
@@ -1608,7 +1706,7 @@ def _main() -> None:
             if strict:
                 drop = "drop the flags, " if len(strict) > 1 else "drop the flag, "
                 _require_default_parser(args, " ".join(["check", *strict]), drop)
-        code = _GRAPH_COMMANDS[args.command](args, _compile(args))
+        code = _GRAPH_COMMANDS[args.command](args, _compile_for(args))
     if code:
         sys.exit(code)
 

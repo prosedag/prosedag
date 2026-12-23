@@ -6,7 +6,7 @@ invisible to readers of the spec; a code the spec names but nothing emits is a
 stale promise; a code missing from the manifest is invisible to agents.
 
 Three sets, asserted equal (RESERVED excepted):
-- emitted: every string literal in prosedag/ that starts with a diagnostic code
+- emitted: every string literal in prosedag/, but not in sarif.py, that starts with a diagnostic code
   (`"E_..."`, `"W_..."`). Literals count, not `code="..."` keywords, so codes
   picked by a helper (`code=_target_not_found(v)`) are found too;
 - spec: the diagnostics table in docs/specification.md (S21 [diagnostic-reporting]), with each
@@ -71,8 +71,14 @@ def _manifest_codes() -> set[str]:
     return set(_ANY_CODE.findall(payload))
 
 
+# sarif.py only describes the codes: its table is no proof that one is emitted
+# (tests/test_sarif.py compares it with the spec's table).
 _EMITTED = set().union(
-    *(_emitted_codes(p.read_text(encoding="utf-8")) for p in _PACKAGE.rglob("*.py"))
+    *(
+        _emitted_codes(p.read_text(encoding="utf-8"))
+        for p in _PACKAGE.rglob("*.py")
+        if p != _PACKAGE / "sarif.py"
+    )
 )
 _SPEC_ROWS = _spec_rows(_SPEC.read_text(encoding="utf-8"))
 _MANIFEST = _manifest_codes()

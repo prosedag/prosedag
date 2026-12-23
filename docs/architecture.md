@@ -130,6 +130,7 @@ prosedag/
   ir.py                   GraphIR, NodeAttr — shared boundary type
   engine.py               Graph — pure graph algorithms
   search.py               search_nodes(ir, query): ranks declared nodes by words (BM25)
+  sarif.py                sarif_log(findings, version): findings of check and lint as SARIF 2.1.0
   linter.py               lint: advisory warnings and hints (H_ codes) for the default grammar
   cli/
     __init__.py           Package marker (empty)
@@ -160,6 +161,8 @@ __main__.py
 cli/query.py
   └── cli/_manifest.py
   └── engine.py
+  └── sarif.py
+        └── ir.py
   └── search.py
         └── ir.py
   └── parsers/markdown_parser.py
