@@ -1,4 +1,4 @@
-"""Shared test harness: graphs are built through the CLI's validated path (H12b).
+"""Shared test harness: graphs are built through the CLI's validated path.
 
 Tests that assert graph properties of parsed documents call compile_docs(),
 never engine.build() on parse() output (tests/meta/test_code_invariants.py

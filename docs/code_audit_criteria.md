@@ -222,7 +222,7 @@ The audit protocol verifies findings by text search. Code that defeats grep corr
 
 **R13 [`doc-guards`] - Each doc has a reader, a purpose and a guard.**
 *Applies to:* `README.md`, `docs/*.md` and `skills/prosedag/`. A proseDAG addition, not in the cspgen criteria.
-Each user-facing doc has a reader, a purpose and a guard: a named meta test that fails when the doc drifts from the code, or "reviewed by hand". The [Docs register](#docs-register) lists them; a new doc gets its row in the same change, and a doc with no reader or purpose is merged, generated, reduced to a pointer or deleted (`docs-upkeep-cut`). A review checks a doc's prose claims - paths, names, commands, counts, behaviour - against the code, not only its examples. A false claim that misleads silently (a reader who acts on it gets a wrong result and no error) is **SIGNIFICANT**; one that fails loudly when acted on (a stale path, name or count: file not found, unknown command) is MINOR.
+Each user-facing doc has a reader, a purpose and a guard: a named meta test that fails when the doc drifts from the code, or "reviewed by hand". The [Docs register](#docs-register) lists them; a new doc gets its row in the same change, and a doc with no reader or purpose is merged, generated, reduced to a pointer or deleted. A review checks a doc's prose claims - paths, names, commands, counts, behaviour - against the code, not only its examples. A false claim that misleads silently (a reader who acts on it gets a wrong result and no error) is **SIGNIFICANT**; one that fails loudly when acted on (a stale path, name or count: file not found, unknown command) is MINOR.
 
 ### Docs register
 

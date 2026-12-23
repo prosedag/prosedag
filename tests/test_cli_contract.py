@@ -139,7 +139,7 @@ def test_workspace_under_excluded_dir_name_is_searched(
 def test_lint_missing_file_reports_e_file_not_found(
     command: list[str], tmp_path: Path
 ) -> None:
-    """P2-10 (lint-missing-file): an E_FILE_NOT_FOUND line and exit 1, both runners."""
+    """An E_FILE_NOT_FOUND line and exit 1, both runners."""
     missing = tmp_path / "nope.md"
     for result in (
         _run_package_inproc(str(missing), *command),
@@ -152,7 +152,7 @@ def test_lint_missing_file_reports_e_file_not_found(
 
 @pytest.mark.parametrize("parser", ["json", "tests.harness"])
 def test_lint_with_non_default_parser_exits_1(parser: str, tmp_path: Path) -> None:
-    """lint-parser-flag: lint checks the default grammar only, so --parser is an error."""
+    """`lint` checks the default grammar only, so --parser is an error."""
     doc = tmp_path / "a.md"
     doc.write_text("# A\n\n**Claim (A):** a.\n", encoding="utf-8")
     for result in (
@@ -192,7 +192,7 @@ def test_export_broken_formatter_plugin_is_a_cli_error(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """P2-37: broken entry-point metadata or plugin is an export error, not a traceback."""
+    """Broken entry-point metadata or plugin is an export error, not a traceback."""
     doc = tmp_path / "a.md"
     doc.write_text("# A\n\n**Claim (A):** a.\n", encoding="utf-8")
 
@@ -229,7 +229,7 @@ def test_export_broken_formatter_plugin_is_a_cli_error(
 def test_export_bad_module_path_is_a_cli_error(
     export_format: str, message: str, tmp_path: Path
 ) -> None:
-    """P3-1: a 'pkg.module:fn' format that does not import or names no function is
+    """A 'pkg.module:fn' format that does not import or names no function is
     an export error (exit 1), not a traceback, in both runners."""
     doc = tmp_path / "a.md"
     doc.write_text("# A\n\n**Claim (A):** a.\n", encoding="utf-8")
@@ -265,7 +265,7 @@ def test_export_formatter_failure_is_a_cli_error(
     message: str,
     tmp_path: Path,
 ) -> None:
-    """P4-4: a non-callable formatter, or any exception a non-built-in formatter
+    """A non-callable formatter, or any exception a non-built-in formatter
     raises, is 'Export error' naming the format (exit 1), not a traceback."""
     (tmp_path / "fmtmod_p4_4.py").write_text(_FORMATTER_MODULE, encoding="utf-8")
     doc = tmp_path / "a.md"
@@ -280,7 +280,7 @@ def test_export_formatter_failure_is_a_cli_error(
 def test_builtin_formatter_exception_is_not_an_export_error(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """P4-4: a built-in formatter's exception is an internal bug (R6), not caught."""
+    """A built-in formatter's exception is an internal bug (R6 [error-handling]), not caught."""
     from prosedag import formatters
 
     def broken(ir: GraphIR, **kw: Any) -> str:
@@ -307,8 +307,8 @@ def test_builtin_formatter_exception_is_not_an_export_error(
 def test_builtin_formatter_by_module_path_is_not_an_export_error(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, export_format: str
 ) -> None:
-    """P5-32: a built-in is known by the callable get_formatter returns, so its
-    exception propagates (R6) also when a module path reaches it."""
+    """A built-in is known by the callable get_formatter returns, so its
+    exception propagates (R6 [error-handling]) also when a module path reaches it."""
     from prosedag.formatters import mermaid
 
     def broken(*args: Any, **kw: Any) -> str:
@@ -502,7 +502,7 @@ def test_dangling_edge_gives_one_finding_per_code(
 def test_check_root_sources_with_hash_are_two_orphan_edges(
     run: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
 ) -> None:
-    """Regression (P4-11): root sources that differ before the first '#' are two edges."""
+    """Regression: root sources that differ before the first '#' are two edges."""
     for d in ("a#y#z", "b#y#z"):
         (tmp_path / d).mkdir()
         (tmp_path / d / "d.md").write_text("Intro [-> @claim:x (supports)].\n", encoding="utf-8")
@@ -519,7 +519,7 @@ def test_check_root_sources_with_hash_are_two_orphan_edges(
 
 
 def test_default_grammar_hash_only_in_root_source(tmp_path: Path) -> None:
-    """Regression (P3-18): docs/extension_guide.md on '#' in default-grammar IDs.
+    """Regression: docs/extension_guide.md on '#' in default-grammar IDs.
 
     Node IDs and aliases never contain '#'; the root source '<path>:root' does
     when the document path has one.
@@ -583,9 +583,9 @@ _HASH_SOURCE_COMMANDS = [
 def test_root_source_with_hash_keeps_its_written_form(
     run: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path, workspace: str
 ) -> None:
-    """Regression (P8-16, edge-source-written-form): binding never cuts the
-    '<file>:root' source of a file whose path holds '#' at that '#'; every
-    command shows what its twin, with '+' in place of '#', shows."""
+    """Regression: binding never cuts the '<file>:root' source of a file whose path
+    holds '#' at that '#'; every command shows what its twin, with '+' in place of '#',
+    shows."""
     outputs = {}
     for h in ("#", "+"):
         root = tmp_path / ("hash" if h == "#" else "plus")
@@ -633,9 +633,9 @@ def parse(doc_path, config=None):
 def test_plugin_edge_source_binds_only_to_a_declared_node(
     run: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
 ) -> None:
-    """Regression (P8-16, edge-source-written-form): a plugin parser's source binds
-    when it names a declared node (whole, qualified or an alias); any other keeps
-    its written form; its targets bind as before."""
+    """Regression: a plugin parser's source binds when it names a declared node (whole,
+    qualified or an alias); any other keeps its written form; its targets bind as
+    before."""
     (tmp_path / "srcparser.py").write_text(_SOURCE_PARSER, encoding="utf-8")
     (tmp_path / "a.md").write_text("x\n", encoding="utf-8")
     env = {"PYTHONPATH": os.pathsep.join([str(tmp_path), str(ROOT)])}
@@ -658,8 +658,8 @@ def test_plugin_edge_source_binds_only_to_a_declared_node(
 
 
 def test_bind_targets_keeps_an_undeclared_source_whole() -> None:
-    """Regression (P8-16, edge-source-written-form): bind_targets binds a source
-    only when it names a declared node, and stays a fixed point."""
+    """Regression: bind_targets binds a source only when it names a declared node, and
+    stays a fixed point."""
     ir = GraphIR(
         nodes={"@claim:a", "@claim:b"},
         edges=[
@@ -767,7 +767,7 @@ def test_ir_without_cross_edges_works_in_library() -> None:
 
 
 def test_ir_with_only_nodes_and_edges_works_in_library() -> None:
-    """Regression (P3-20): attrs and refs are optional, as the ir.py docstring says."""
+    """Regression: attrs and refs are optional, as the ir.py docstring says."""
     from types import SimpleNamespace
 
     def minimal(**fields: Any) -> Any:
@@ -801,7 +801,7 @@ def test_cli_accepts_ir_with_only_nodes_and_edges(
     command: list[str],
     tmp_path: Path,
 ) -> None:
-    """Regression (P3-20): a parser whose IR has no attrs or refs runs through the CLI."""
+    """Regression: a parser whose IR has no attrs or refs runs through the CLI."""
     (tmp_path / "minparser.py").write_text(_MINIMAL_PARSER, encoding="utf-8")
     docs = tmp_path / "docs"
     docs.mkdir()
@@ -869,7 +869,7 @@ def test_cli_accepts_ir_without_cross_edges(
 def test_cli_binds_hash_node_ids_whole(
     run: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
 ) -> None:
-    """hash-in-node-ids through the CLI: edges stay on the declared IDs, the cycle is found."""
+    """'#' in node IDs, through the CLI: edges stay on the declared IDs, the cycle is found."""
     (tmp_path / "hashparser.py").write_text(_HASH_PARSER, encoding="utf-8")
     doc = tmp_path / "t.adoc"
     doc.write_text("x\n", encoding="utf-8")
@@ -888,7 +888,7 @@ def test_cli_binds_hash_node_ids_whole(
 def test_ambiguous_alias_citation_fails_check(
     run: Callable[..., subprocess.CompletedProcess[str]], layout: str, tmp_path: Path
 ) -> None:
-    """H4 item 8: citing an alias two nodes declare is E_AMBIGUOUS_TARGET, exit 1."""
+    """Citing an alias two nodes declare is E_AMBIGUOUS_TARGET, exit 1."""
     one = "**Claim (One) [@DUP]:** one.\n\n"
     two = "**Claim (Two) [@DUP]:** two. [-> @claim:one (supports)]\n"
     cite = "" if layout == "uncited" else "**Claim (Three):** three. [-> @DUP (supports)]\n\n"
@@ -942,7 +942,7 @@ def test_query_argument_resolves_to_declared_node(
     expected: str | None,
     tmp_path: Path,
 ) -> None:
-    """Regression (H9c): query arguments go through the workspace resolver."""
+    """Regression: query arguments go through the workspace resolver."""
     (tmp_path / "a.md").write_text(
         "# A\n\n**Claim (Gamma):** g. [-> @NOPE (supports)]\n", encoding="utf-8"
     )
@@ -1023,7 +1023,7 @@ def test_line_break_in_a_node_argument_stays_on_one_line(
         "root-citation",
         "cross-edge-after-untyped-heading",
         "cross-edge-before-any-node",
-        "citation-in-untyped-heading",  # P2-7 decision (d), heading-typed-citation
+        "citation-in-untyped-heading",  # heading-typed-citation
     ],
 )
 def test_sourceless_edge_is_orphan_edge(
@@ -1032,7 +1032,7 @@ def test_sourceless_edge_is_orphan_edge(
     message: str,
     tmp_path: Path,
 ) -> None:
-    """Regression (D5, EC1 [root-level-citation], H12e): E_ORPHAN_EDGE, exit 1, the spec message per form."""
+    """Regression (D5, EC1 [root-level-citation]): E_ORPHAN_EDGE, exit 1, the spec message per form."""
     path = tmp_path / "t.md"
     path.write_text(doc, encoding="utf-8")
     proc = run(str(path), "check", "--json")
@@ -1109,7 +1109,7 @@ def test_orphan_edge_written_in_both_forms_is_one_cross_boundary_edge(
     order: str,
     tmp_path: Path,
 ) -> None:
-    """edge-set (H12e, H13 MINOR): one triple, one finding, labelled by the F6 copy, in both modes."""
+    """edge-set: one triple, one finding, labelled by the F6 copy, in both modes."""
     cite, block = "Root cites. [-> @claim:x (supports)]", "> [edge: supports] -> @claim:x"
     first, second = (cite, block) if order == "citation-first" else (block, cite)
     path = tmp_path / "t.md"
@@ -1168,7 +1168,7 @@ def test_bound_cross_edges_stay_a_subset_of_edges(tmp_path: Path) -> None:
 def test_file_qualified_parent_citation_supersedes_containment(
     run: Callable[..., subprocess.CompletedProcess[str]], target: str, tmp_path: Path
 ) -> None:
-    """Regression (H12d, S9 [supersession]): a file-qualified citation of the parent is explicit."""
+    """Regression (S9 [supersession]): a file-qualified citation of the parent is explicit."""
     path = tmp_path / "storage.md"
     path.write_text(
         "# Storage\n\n**Decision (Storage Engine Choice) [@DEC-01]:** We select LMDB.\n\n"
@@ -1197,7 +1197,7 @@ def test_file_qualified_parent_citation_supersedes_containment(
 def test_usage_error_exits_2(
     run: Callable[..., subprocess.CompletedProcess[str]], argv: list[str], tmp_path: Path
 ) -> None:
-    """Regression (H12c): argparse usage errors exit 2, as the manifest says."""
+    """Regression: argparse usage errors exit 2, as the manifest says."""
     (tmp_path / "a.md").write_text("# A\n\n**Claim (A):** a.\n", encoding="utf-8")
     proc = run(str(tmp_path), *argv)
     assert proc.returncode == 2, proc.stdout + proc.stderr
@@ -1231,12 +1231,12 @@ def test_check_json_findings_carry_codes(
         # The typed [-> @NOPE (supports)] is its dangling_edges finding only.
         ("dangling_refs", "E_TARGET_NOT_FOUND_IN_FILE"),
         # qualified-missing-file: wrong.md is not compiled, so EC6 item 1 wins.
-        # One finding per typed citation, at its site (P4-1).
+        # One finding per typed citation, at its site.
         ("provenance_mismatches", "E_FILE_NOT_FOUND"),
         ("unknown_qualifiers", "E_UNKNOWN_QUALIFIER"),
     ]
     assert len(report["unknown_qualifiers"]) == 1
-    # Existing keys keep their shape (P7: adding keys only).
+    # Existing keys keep their shape (P7 [cli-contract]: adding keys only).
     assert len(report["dangling_edges"]) == 2
     assert len(report["provenance_mismatches"]) == 1
 
@@ -1308,7 +1308,7 @@ def test_typed_miss_is_one_finding_in_a_workspace(
 def test_check_json_codes_cycles_and_isolated_nodes(
     run: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
 ) -> None:
-    """Regression (P2-9, d2-structural-codes): E_CYCLE and E_ORPHAN_NODE findings, in order."""
+    """Regression (d2-structural-codes): E_CYCLE and E_ORPHAN_NODE findings, in order."""
     path = tmp_path / "t.md"
     path.write_text(
         "# Doc\n\n**Claim (Z):** z.\n\n**Claim (A):** a. [-> @claim:b (supports)]\n\n"
@@ -1360,7 +1360,7 @@ _TWO_CYCLES_AND_SELF_LOOP = (
 def test_check_json_one_cycle_finding_per_component(
     run: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
 ) -> None:
-    """Regression (P3-9, cycle-findings): one E_CYCLE per cyclic SCC, self-loop included, sorted."""
+    """Regression (cycle-findings): one E_CYCLE per cyclic SCC, self-loop included, sorted."""
     path = tmp_path / "t.md"
     path.write_text(_TWO_CYCLES_AND_SELF_LOOP, encoding="utf-8")
     proc = run(str(path), "check", "--json")
@@ -1378,7 +1378,7 @@ def test_check_json_one_cycle_finding_per_component(
 def test_check_cycles_key_matches_cycle_finding(
     run: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
 ) -> None:
-    """Regression (P3-16): 'cycles', the E_CYCLE finding and the text show one cycle."""
+    """Regression: 'cycles', the E_CYCLE finding and the text show one cycle."""
     path = tmp_path / "t.md"
     path.write_text(
         "# Doc\n\n**Claim (A):** a. [-> @claim:c (supports)] [-> @claim:b (supports)]\n\n"
@@ -1396,7 +1396,7 @@ def test_check_cycles_key_matches_cycle_finding(
 
 
 _DFS_FINDS_OTHER_CYCLE = {
-    # The P4-8 repro: DFS from @claim:a finds a -> c -> b -> a, not a -> b -> a.
+    # DFS from @claim:a finds a -> c -> b -> a, not a -> b -> a.
     "longer-cycle": (
         "**Claim (A):** a. [-> @claim:c (supports)] [-> @claim:b (supports)]\n\n"
         "**Claim (B):** b. [-> @claim:a (supports)]\n\n"
@@ -1422,7 +1422,7 @@ _DFS_FINDS_OTHER_CYCLE = {
 def test_cycles_command_prints_check_cycle(
     run: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
 ) -> None:
-    """Regression (P4-8, cycle-findings): `cycles` prints the cycles of the E_CYCLE findings."""
+    """Regression (cycle-findings): `cycles` prints the cycles of the E_CYCLE findings."""
     paths = [INVALID_GRAPH]
     for name, text in _DFS_FINDS_OTHER_CYCLE.items():
         paths.append(tmp_path / f"{name}.md")
@@ -1452,7 +1452,9 @@ def test_cycles_command_prints_check_cycle(
 def test_check_json_missing_file_target_is_file_not_found(
     run: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
 ) -> None:
-    """Regression (P2-8, check-missing-file): EC6 item 1 vs item 2."""
+    """Regression: a citation of a file that is not there is E_FILE_NOT_FOUND (EC6
+    [file-qualified-citation] item 1), not item 2's E_TARGET_NOT_FOUND_IN_FILE, which is
+    for a file that is there; a typed citation gets one finding, not two."""
     (tmp_path / "a.md").write_text(
         "# A\n\n**Claim (A):** a. [-> missing.md#@claim:x (implements)]\n"
         "[-> sub/b.md#@claim:gone] [-> nope.md#@claim:y]\n\n"
@@ -1494,7 +1496,7 @@ def test_check_json_missing_file_target_is_file_not_found(
 def test_check_json_missing_file_before_provenance(
     run: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
 ) -> None:
-    """Regression (P3-7, qualified-missing-file): EC6 item 1 comes before item 3."""
+    """Regression (qualified-missing-file): EC6 item 1 comes before item 3."""
     (tmp_path / "a.md").write_text(
         "# A\n\n**Claim (A):** a. [-> gone.md#@claim:b (supports)]\n\n"
         "**Claim (C):** c. [-> d.md#@claim:b (supports)]\n\n"
@@ -1534,7 +1536,7 @@ def test_check_json_missing_file_before_provenance(
 def test_check_json_qualified_citation_written_twice_is_one_finding(
     run: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
 ) -> None:
-    """Regression (P3-15): no two byte-identical findings, workspace and single file."""
+    """Regression: no two byte-identical findings, workspace and single file."""
     (tmp_path / "a.md").write_text(
         "# A\n\n**Claim (A):** a. [-> c.md#@claim:b (supports)] "
         "and again [-> c.md#@claim:b (supports)].\n\n**Claim (B):** b.\n",
@@ -1558,7 +1560,7 @@ def test_check_json_qualified_citation_written_twice_is_one_finding(
 def test_check_typed_citation_provenance_is_one_finding(
     run: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
 ) -> None:
-    """Regression (P4-1): one finding per written target; an F6 block keeps its own."""
+    """Regression: one finding per written target; an F6 block keeps its own."""
     (tmp_path / "a.md").write_text(
         "# A\n\n**Claim (A):** a. [-> c.md#@claim:b (supports)]\n\n"
         "> [edge: supports] -> c.md#@claim:b\n\n"
@@ -2059,7 +2061,7 @@ def test_check_does_not_warn_when_nodes_exist() -> None:
 
 
 # The line-splitting parts of an odd file name: a line feed alone, and a line feed,
-# the byte 0xff, a carriage return and U+2028 at once (P7-10, P7-17).
+# the byte 0xff, a carriage return and U+2028 at once.
 _ODD_BREAKS = {"lf": "\n", "mixed": f"\n{_FF}\r\u2028"}
 
 
@@ -2123,9 +2125,9 @@ _PROVENANCE_SITE_FILES = {
 def test_line_break_in_a_file_name_stays_on_one_check_line(
     runner: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path, breaks: str
 ) -> None:
-    """Regression (P7-10): check's 'Dangling refs:' site, in a node and at a document's
+    """Regression: check's 'Dangling refs:' site, in a node and at a document's
     root, and its 'Provenance:' line write each line-splitting character of a file name
-    as a character reference, as the lint and 'Error:' lines do (P6-25)."""
+    as a character reference, as the lint and 'Error:' lines do."""
     dangling = _assert_odd_name_is_its_twin(
         runner, tmp_path / "dangling", _DANGLING_SITE_FILES, _ODD_BREAKS[breaks], "check"
     ).stdout
@@ -2147,7 +2149,7 @@ def test_line_break_in_a_file_name_stays_on_one_check_line(
 def test_check_json_keeps_a_line_break_in_a_file_name(
     runner: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
 ) -> None:
-    """Regression (P7-10): only the text escapes the name; check --json keeps it raw."""
+    """Regression: only the text escapes the name; check --json keeps it raw."""
     for files in (_DANGLING_SITE_FILES, _PROVENANCE_SITE_FILES):
         root = tmp_path / str(len(files))
         _write_odd_workspace(root, files, "\n")
@@ -2170,7 +2172,7 @@ _ROOT_EDGE_FILES = {
 def test_line_break_in_a_root_pseudo_node_stays_on_one_line(
     runner: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path, breaks: str
 ) -> None:
-    """Regression (P7-17): the '<file>:root' pseudo-node in the refs site line, the
+    """Regression: the '<file>:root' pseudo-node in the refs site line, the
     edges source column (the escaped name is what is padded) and check's 'Orphan
     edges:' line writes each line-splitting character as a character reference."""
     from prosedag.linter import _one_line
@@ -2207,7 +2209,7 @@ def test_line_break_in_a_root_pseudo_node_stays_on_one_line(
 def test_json_keeps_a_line_break_in_a_root_pseudo_node(
     runner: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
 ) -> None:
-    """Regression (P7-17): only the text escapes the pseudo-node; check --json and
+    """Regression: only the text escapes the pseudo-node; check --json and
     export --format json keep the raw name."""
     _write_odd_workspace(tmp_path, _ROOT_EDGE_FILES, "\n")
     for command in (["check", "--json"], ["export", "--format", "json"]):
@@ -2269,9 +2271,9 @@ def _int_digits_message() -> str:
 def test_mermaid_export_reports_a_label_with_no_str(
     runner: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
 ) -> None:
-    """Regression (P7-20, mermaid-unwritable-label): a label value or relation whose
-    str() raises is one 'Export error:' line, nothing on stdout, exit 1, naming the
-    first such value in output order; a SystemExit from __str__ propagates."""
+    """Regression: a label value or relation whose str() raises is one 'Export error:'
+    line, nothing on stdout, exit 1, naming the first such value in output order; a
+    SystemExit from __str__ propagates."""
     (tmp_path / "label_parser.py").write_text(_UNWRITABLE_LABEL_PARSER, encoding="utf-8")
     (tmp_path / "a.md").write_text("**Claim (A):** a.\n", encoding="utf-8")
     path = os.pathsep.join([str(tmp_path), str(ROOT)])
@@ -2309,7 +2311,7 @@ def test_mermaid_export_reports_a_label_with_no_str(
 def test_mermaid_export_draws_one_box_per_node(
     runner: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
 ) -> None:
-    """Regression (mermaid-alias-boxes): export --format mermaid gives one node line per
+    """Regression: export --format mermaid gives one node line per
     graph node (S15 [data-model]), not one more per alias, on samples/argument.md (which
     declares aliases) and on a small document; a cited alias is drawn as its node's box."""
     def lines(doc: Path) -> list[str]:
@@ -2345,7 +2347,7 @@ def fmt(ir, **kwargs):
 def test_plugin_formatter_line_keeps_a_mermaid_label_error(
     runner: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
 ) -> None:
-    """Regression (P7-20): a plugin formatter that raises the mermaid label error keeps
+    """Regression: a plugin formatter that raises the mermaid label error keeps
     the plugin line, 'Export error: formatter '<name>' failed: ...'."""
     (tmp_path / "label_parser.py").write_text(_UNWRITABLE_LABEL_PARSER, encoding="utf-8")
     (tmp_path / "mermaid_plugin.py").write_text(_MERMAID_PLUGIN, encoding="utf-8")
@@ -2362,7 +2364,7 @@ def test_plugin_formatter_line_keeps_a_mermaid_label_error(
     )
 
 
-# A line feed, a carriage return and U+2028 in a file name (P8-13, P8-18).
+# A line feed, a carriage return and U+2028 in a file name.
 _NAME_BREAKS = {"lf": "\n", "cr": "\r", "ls": "\u2028"}
 
 
@@ -2382,9 +2384,9 @@ def test_line_break_in_a_file_name_stays_on_one_duplicate_line(
     breaks: str,
     case: str,
 ) -> None:
-    """Regression (P8-13, duplicate-site-one-line): the E_DUPLICATE_NODE_ID 'Generated
-    by:' site writes a line break in the file name as a character reference, so check
-    and chain print exactly what the twin whose name holds the reference prints."""
+    """Regression: the E_DUPLICATE_NODE_ID 'Generated by:' site writes a line break in
+    the file name as a character reference, so check and chain print exactly what the
+    twin whose name holds the reference prints."""
     files = _DUPLICATE_SITE_CASES[case]
     commands = [["check"], ["chain"]] if case == "cross-file" else [["check"]]
     for command in commands:
@@ -2402,8 +2404,8 @@ def test_line_break_in_a_file_name_stays_on_one_duplicate_line(
 def test_line_break_in_a_root_pseudo_node_stays_on_one_chain_line(
     runner: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path, breaks: str
 ) -> None:
-    """Regression (P8-18): chain writes a '<file>:root' pseudo-node's line break as a
-    character reference, as edges does (P7-17); the rest of the line is unchanged."""
+    """Regression: chain writes a '<file>:root' pseudo-node's line break as a
+    character reference, as edges does; the rest of the line is unchanged."""
     from prosedag.linter import _one_line
 
     brk = _NAME_BREAKS[breaks]
@@ -2512,7 +2514,7 @@ def test_chain_tie_break_is_the_smallest_id_sequence(
 def test_chain_shows_an_ambiguous_alias_without_type_or_topic(
     runner: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path, target: str
 ) -> None:
-    """Regression (chain-alias-label): an alias two nodes declare binds to neither
+    """Regression: an alias two nodes declare binds to neither
     (FR2 [id-collision]), so chain shows it as it shows an unknown target, not with the
     type and topic of a node that declares it."""
     (tmp_path / "doc.md").write_text(
@@ -2571,9 +2573,9 @@ def mer(ir):
 def test_export_error_writes_an_exception_message_on_one_line(
     runner: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path, breaks: str
 ) -> None:
-    """Regression (P8-20, unwritable-label-one-line): the 'Export error:' line for a
-    mermaid label or relation that cannot be written, and for a failing plugin
-    formatter, writes the exception's message as _one_line does: one stderr line."""
+    """Regression: the 'Export error:' line for a mermaid label or relation that cannot
+    be written, and for a failing plugin formatter, writes the exception's message as
+    _one_line does: one stderr line."""
     from prosedag.linter import _one_line
 
     brk = _NAME_BREAKS[breaks]
@@ -2638,9 +2640,9 @@ def test_format_value_stays_on_one_export_error_line(
     breaks: str,
     kind: str,
 ) -> None:
-    """Regression (P9-10, format-name-one-line, export-error-one-line): the 'Export
-    error:' line for an unknown, an unloadable or a failing --format value writes a
-    line break in that value as _one_line does: one stderr line."""
+    """Regression: the 'Export error:' line for an unknown, an unloadable or a failing
+    --format value writes a line break in that value as _one_line does: one stderr
+    line."""
     from prosedag.linter import _one_line
 
     brk = _NAME_BREAKS[breaks]
@@ -2703,8 +2705,8 @@ _UNPRINTABLE_OUTPUTS = {
 def test_formatter_output_whose_str_raises_gets_one_export_error_line(
     runner: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path, kind: str
 ) -> None:
-    """Regression (P9-4, formatter-output-str): a plugin formatter whose output's str()
-    raises gets the 'formatter ... failed:' line and exit 1, not a traceback."""
+    """Regression: a plugin formatter whose output's str() raises gets the 'formatter
+    ... failed:' line and exit 1, not a traceback."""
     (tmp_path / "p69fmt.py").write_text(_UNPRINTABLE_OUTPUT_FORMATTER, encoding="utf-8")
     (tmp_path / "a.md").write_text("**Claim (A):** a.\n", encoding="utf-8")
     env = {"PYTHONPATH": os.pathsep.join([str(tmp_path), str(ROOT)])}
@@ -2724,9 +2726,8 @@ _TOPIC_BREAKS = {"ls": "\u2028", "ps": "\u2029", "nel": "\x85"}
 def test_line_break_in_a_topic_stays_on_one_duplicate_line(
     runner: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path, breaks: str
 ) -> None:
-    """Regression (P9-16, duplicate-topic-one-line): the E_DUPLICATE_NODE_ID 'Generated
-    by:' site writes a line break in the topic as a character reference: the message
-    keeps its five lines."""
+    """Regression: the E_DUPLICATE_NODE_ID 'Generated by:' site writes a line break in
+    the topic as a character reference: the message keeps its five lines."""
     from prosedag.linter import _one_line
 
     brk = _TOPIC_BREAKS[breaks]
@@ -2756,7 +2757,7 @@ def test_lint_any_e_code_exits_1_without_strict_lint(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Regression (P9-2, lint-error-class): lint exits 1 without --strict-lint on any
+    """Regression: lint exits 1 without --strict-lint on any
     diagnostic whose code starts with E_, not only E_FILE_NOT_FOUND; the printed lines
     and the summary are unchanged."""
     module = _query_module(runner, monkeypatch)
@@ -2779,7 +2780,7 @@ def test_lint_any_e_code_exits_1_without_strict_lint(
 def test_parser_with_no_callable_parse_is_an_import_error(
     run: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
 ) -> None:
-    """Regression (P10-1, parser-no-parse): a --parser module that imports but has no
+    """Regression: a --parser module that imports but has no
     callable parse (missing, or not callable) gives the import failure's line with a
     reason, exit 1, checked when it loads: before the input path is looked at."""
     (tmp_path / "ok.md").write_text("**Claim (A):** a.\n", encoding="utf-8")
@@ -2808,9 +2809,9 @@ def test_parser_with_no_callable_parse_is_an_import_error(
 def test_parser_name_stays_on_one_error_line(
     run: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
 ) -> None:
-    """Regression (P11-2, parser-name-one-line): every line that writes the --parser
-    value is written as _one_line writes a name, reason included, so it stays one
-    stderr line: both Cannot import parser lines and lint's not-supported line."""
+    """Regression: every line that writes the --parser value is written as _one_line
+    writes a name, reason included, so it stays one stderr line: both Cannot import
+    parser lines and lint's not-supported line."""
     (tmp_path / "ok.md").write_text("**Claim (A):** a.\n", encoding="utf-8")
     env = {"PYTHONPATH": os.pathsep.join([str(tmp_path), str(ROOT)])}
     for brk in ("\n", "\r", "\u2028"):
@@ -2892,9 +2893,9 @@ def of(ir):
 def test_export_error_writes_the_exception_str_not_its_format(
     runner: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
 ) -> None:
-    """Regression (P10-10, export-error-exc-text): the plugin-failure line writes the
-    exception text as str(e), never format(e, ""), so a class that overrides __format__
-    prints its str() text, whether the formatter raises it or its output's str() does."""
+    """Regression: the plugin-failure line writes the exception text as str(e), never
+    format(e, ""), so a class that overrides __format__ prints its str() text, whether
+    the formatter raises it or its output's str() does."""
     (tmp_path / "s73exc.py").write_text(_FORMAT_OVERRIDING_FORMATTER, encoding="utf-8")
     (tmp_path / "ok.md").write_text("**Claim (A):** a.\n", encoding="utf-8")
     env = {"PYTHONPATH": os.pathsep.join([str(tmp_path), str(ROOT)])}
@@ -2957,9 +2958,9 @@ def odd(ir):
 def test_export_error_ends_at_the_type_name_when_str_raises(
     runner: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
 ) -> None:
-    """Regression (P10-12, export-error-exc-text): when the exception's str() raises,
-    the plugin-failure line ends at the type name, exit 1, not a traceback, whether the
-    formatter raises it or its output's str() does; the line is still one line."""
+    """Regression: when the exception's str() raises, the plugin-failure line ends at
+    the type name, exit 1, not a traceback, whether the formatter raises it or its
+    output's str() does; the line is still one line."""
     (tmp_path / "s73nostr.py").write_text(_TEXTLESS_EXCEPTION_FORMATTER, encoding="utf-8")
     (tmp_path / "ok.md").write_text("**Claim (A):** a.\n", encoding="utf-8")
     env = {"PYTHONPATH": os.pathsep.join([str(tmp_path), str(ROOT)])}
@@ -2992,9 +2993,8 @@ def outer(ir):
 def test_formatter_output_str_subclass_is_printed_raw(
     runner: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
 ) -> None:
-    """Regression (P10-11, formatter-output-str): a plugin output whose __str__ returns
-    a str subclass prints that string's own text, as print writes it, not the text
-    the subclass's __str__ gives."""
+    """Regression: a plugin output whose __str__ returns a str subclass prints that
+    string's own text, as print writes it, not the text the subclass's __str__ gives."""
     (tmp_path / "s73inner.py").write_text(_STR_SUBCLASS_FORMATTER, encoding="utf-8")
     (tmp_path / "ok.md").write_text("**Claim (A):** a.\n", encoding="utf-8")
     env = {"PYTHONPATH": os.pathsep.join([str(tmp_path), str(ROOT)])}
@@ -3009,10 +3009,10 @@ _S75_VALUE_ERROR_PARSER = 'raise ValueError("s75 parser import")\n'
 def test_parser_name_empty_or_relative_is_an_import_error_line(
     runner: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
 ) -> None:
-    """Regression (P11-7, parser-name-precheck): an empty --parser name and one that
-    starts with '.' give a Cannot import parser line, exit 1, checked before the import
-    and before the path is looked at; only ImportError is caught around the import, so
-    a plugin module whose own code raises ValueError still propagates uncaught."""
+    """Regression: an empty --parser name and one that starts with '.' give a Cannot
+    import parser line, exit 1, checked before the import and before the path is looked
+    at; only ImportError is caught around the import, so a plugin module whose own code
+    raises ValueError still propagates uncaught."""
     (tmp_path / "ok.md").write_text("**Claim (A):** a.\n", encoding="utf-8")
     (tmp_path / "s75valerr.py").write_text(_S75_VALUE_ERROR_PARSER, encoding="utf-8")
     env = {"PYTHONPATH": os.pathsep.join([str(tmp_path), str(ROOT)])}
@@ -3109,10 +3109,10 @@ def out(ir):
 def test_export_error_text_is_a_plain_str(
     runner: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
 ) -> None:
-    """Regression (P11-10, export-load-exc-text): the plugin-failure line writes str(e)
-    made a plain str, so a str subclass the exception's __str__ returns neither breaks
-    the line (__radd__) nor changes it (__radd__, __format__, __str__), whether the
-    formatter raises it or its output's str() does."""
+    """Regression: the plugin-failure line writes str(e) made a plain str, so a str
+    subclass the exception's __str__ returns neither breaks the line (__radd__) nor
+    changes it (__radd__, __format__, __str__), whether the formatter raises it or its
+    output's str() does."""
     (tmp_path / "s75strsub.py").write_text(
         _S75_STR_SUBCLASS_TEXT_FORMATTER, encoding="utf-8"
     )
@@ -3160,10 +3160,9 @@ def test_formatter_load_lines_write_the_exception_text(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Regression (P11-11, export-load-exc-text, export-load-entry-points): the
-    cannot load formatter, cannot load formatter plugin and cannot read formatter
-    entry points lines write the exception as str(e) made a plain str: never
-    format(e, ""), and the type name alone when str(e) raises, exit 1, not a
+    """Regression: the cannot load formatter, cannot load formatter plugin and cannot
+    read formatter entry points lines write the exception as str(e) made a plain str:
+    never format(e, ""), and the type name alone when str(e) raises, exit 1, not a
     traceback."""
     (tmp_path / "s75loadexc.py").write_text(_S75_LOAD_EXCEPTIONS, encoding="utf-8")
     texts = {"G": "G", "F": "F: x", "E": "E: x", "R": "R: text"}
@@ -3232,11 +3231,11 @@ def parse(doc_path, config=None):
 def test_check_shows_an_orphan_edge_source_stripped(
     runner: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
 ) -> None:
-    """Regression (P11-1, orphan-source-stripped, orphan-strip-cli): check shows an
-    orphan edge's source stripped of surrounding whitespace, as binding keeps it, in
-    the Orphan edges: line (still written through _one_line), in check --json's
-    orphan_edges array and in the E_ORPHAN_EDGE findings' sources; the target and
-    relation stay as they are, and a cross-boundary edge keeps its wording."""
+    """Regression: check shows an orphan edge's source stripped of surrounding
+    whitespace, as binding keeps it, in the Orphan edges: line (still written through
+    _one_line), in check --json's orphan_edges array and in the E_ORPHAN_EDGE findings'
+    sources; the target and relation stay as they are, and a cross-boundary edge keeps
+    its wording."""
     (tmp_path / "ok.md").write_text("**Claim (A):** a.\n", encoding="utf-8")
     (tmp_path / "s75pad.py").write_text(
         _S75_PADDED_SOURCE_PARSER + "\nCROSS = []\n", encoding="utf-8"
@@ -3331,10 +3330,10 @@ def fn(ir, **kwargs):
 def test_export_error_type_name_is_a_plain_str(
     runner: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
 ) -> None:
-    """Regression (P12-3, exc-type-name-plain): the shared export-error helper writes
-    the exception's type name as a plain str, so a class whose __name__ is a str
-    subclass changes or breaks neither the cannot load formatter line nor the
-    formatter failed: line, whether str(e) raises (the type name alone) or works."""
+    """Regression: the shared export-error helper writes the exception's type name as a
+    plain str, so a class whose __name__ is a str subclass changes or breaks neither the
+    cannot load formatter line nor the formatter failed: line, whether str(e) raises
+    (the type name alone) or works."""
     texts = {"NHG": "NHG", "NHR": "NHR", "NHF": "NHF: x", "NHS": "NHS: x"}
     for kind in texts:
         (tmp_path / f"s77nh_{kind}.py").write_text(
@@ -3450,11 +3449,10 @@ def parse(doc_path, config=None):
 def test_mermaid_unwritable_label_writes_the_exception_text(
     runner: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
 ) -> None:
-    """Regression (P12-4, mermaid-label-exc-helper): mermaid's cannot write the label
-    and cannot write the relation lines write the exception through the shared
-    export-error helper: the type name alone when str(e) raises, exit 1, not a
-    traceback; neither a __format__ override nor a str subclass (the text's or the
-    type name's) changes the line."""
+    """Regression: mermaid's cannot write the label and cannot write the relation lines
+    write the exception through the shared export-error helper: the type name alone when
+    str(e) raises, exit 1, not a traceback; neither a __format__ override nor a str
+    subclass (the text's or the type name's) changes the line."""
     (tmp_path / "s77mlabel.py").write_text(_S77_MERMAID_LABEL_PARSER, encoding="utf-8")
     (tmp_path / "ok.md").write_text("**Claim (A):** a.\n", encoding="utf-8")
     path = os.pathsep.join([str(tmp_path), str(ROOT)])
@@ -3556,12 +3554,12 @@ def parse(doc_path, config=None):
 def test_export_error_type_name_from_the_class(
     runner: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
 ) -> None:
-    """Regression (P13-2, exc-type-name-real): the shared export-error helper takes
-    the exception's type name from the class itself, so a metaclass whose __name__
-    is no str (or __getattribute__ gives no str for __name__ and __qualname__) or
-    raises changes or breaks neither the cannot load formatter, the formatter
-    failed: nor mermaid's cannot write the label / relation line, exit 1, not a
-    traceback, whether str(e) raises (the type name alone) or works."""
+    """Regression: the shared export-error helper takes the exception's type name from
+    the class itself, so a metaclass whose __name__ is no str (or __getattribute__ gives
+    no str for __name__ and __qualname__) or raises changes or breaks neither the cannot
+    load formatter, the formatter failed: nor mermaid's cannot write the label /
+    relation line, exit 1, not a traceback, whether str(e) raises (the type name alone)
+    or works."""
     (tmp_path / "s78meta.py").write_text(_S78_META_EXCEPTIONS, encoding="utf-8")
     (tmp_path / "s78load.py").write_text("from s78meta import _raise\n\n_raise()\n", encoding="utf-8")
     (tmp_path / "ok.md").write_text("**Claim (A):** a.\n", encoding="utf-8")
@@ -3665,11 +3663,11 @@ _S77_ONE_LINE_ORPHANS = [
 def test_check_edges_refs_write_names_on_one_line(
     runner: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
 ) -> None:
-    """Regression (P12-5, edge-endpoints-one-line, check-lines-one-line): check's text
-    finding lines and the rows of edges and refs write every name through _one_line,
-    so each stays one line; the orphan target shows as edges shows it (stripped, an
-    alias as its canonical ID, an unbound file qualifier dropped, a bare name holding
-    '#' in its written form), in the text line, orphan_edges and the findings."""
+    """Regression: check's text finding lines and the rows of edges and refs write every
+    name through _one_line, so each stays one line; the orphan target shows as edges
+    shows it (stripped, an alias as its canonical ID, an unbound file qualifier dropped,
+    a bare name holding '#' in its written form), in the text line, orphan_edges and the
+    findings."""
     (tmp_path / "s77oneline.py").write_text(_S77_ONE_LINE_PARSER, encoding="utf-8")
     (tmp_path / "ws").mkdir()
     (tmp_path / "ws" / "one.md").write_text("one\n", encoding="utf-8")

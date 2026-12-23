@@ -2,7 +2,7 @@
 Meta-test: every data file under prosedag/ ships in the built wheel, and the
 install lines of README.md and docs/getting_started.md pin markdown-it-py 3.
 
-Regression (H7): setuptools packages only .py files unless package-data says
+Regression: setuptools packages only .py files unless package-data says
 otherwise. Without parsers/graph_config.json an installed prosedag silently
 falls back to _BUNDLED_DEFAULTS, while the amalgam embeds the packaged config
 (P2 [verdict-integrity] / P6 [amalgam-parity]).
@@ -54,7 +54,7 @@ def _pin_problems(doc: str) -> list[str]:
 
 
 def test_markdown_it_py_pinned_to_3() -> None:
-    """P2-32: MarkdownIt("commonmark").disable("text_join") needs markdown-it-py 3.0+."""
+    """MarkdownIt("commonmark").disable("text_join") needs markdown-it-py 3.0+."""
     with (_REPO_ROOT / "pyproject.toml").open("rb") as f:
         deps = tomllib.load(f)["project"]["dependencies"]
     assert "markdown-it-py>=3.0" in deps

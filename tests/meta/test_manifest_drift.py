@@ -1,4 +1,4 @@
-"""Manifest vs argparse drift guard - P7 [`cli-contract`] (H4).
+"""Manifest vs argparse drift guard - P7 [`cli-contract`].
 
 `prosedag --schema` is the agent bootstrap contract. Its command names,
 positional arguments, flags and defaults must match the parser that
@@ -6,7 +6,7 @@ positional arguments, flags and defaults must match the parser that
 command function. The parser uses nothing the manifest cannot state (choices,
 a required flag, an nargs, allow_abbrev=False) and takes a value for exactly
 the flags that are not boolean, so the docs CLI guard's parser, built from the
-manifest, is the real one (P6-56).
+manifest, is the real one.
 """
 
 from __future__ import annotations
@@ -167,7 +167,7 @@ def test_canary_detects_drift() -> None:
 
 
 def test_parser_uses_only_what_the_manifest_states() -> None:
-    """Regression (P6-56): the docs CLI guard builds its parser from the manifest, which
+    """Regression: the docs CLI guard builds its parser from the manifest, which
     states each flag's name, type and default and each positional's name and required;
     the real parser uses nothing more, so the guard's parser is the real one."""
     assert _unstated(COMMANDS, GLOBAL_FLAGS, _build_parser()) == []
@@ -211,7 +211,7 @@ _EXPORT_JSON = next(c for c in COMMANDS if c["name"] == "export")["output"]["jso
 
 
 def test_export_json_entry_names_every_graphir_key() -> None:
-    """H13b: the manifest export json entry lists every key of GraphIR.to_json()."""
+    """The manifest export json entry lists every key of GraphIR.to_json()."""
     import json
 
     from prosedag.ir import GraphIR
@@ -228,14 +228,14 @@ def test_canary_export_entry_without_a_listed_key_fires() -> None:
 
 
 def test_lint_note_names_the_alias_tag_shapes_after_the_topic() -> None:
-    """Regression (P6-35): the lint note's W_MALFORMED_HEADER clause names the brackets after the topic that S4 names."""
+    """Regression: the lint note's W_MALFORMED_HEADER clause names the brackets after the topic that S4 names."""
     note = next(c for c in COMMANDS if c["name"] == "lint")["description"]
     for shape in ("'[@REQ#3]'", "'[@a[b]]'", "'(A)[@a]'", "'[@a] x'"):
         assert shape in note, shape
 
 
 def test_manifest_lint_and_export_wording() -> None:
-    """Folded static --schema wording checks (P4-53, P7-15, P8-3, P8-19, P8-27, P9-3)."""
+    """Static wording checks on the --schema lint and export text."""
     import json
 
     assert "Design-B" not in json.dumps({"commands": COMMANDS, "notes": NOTES})

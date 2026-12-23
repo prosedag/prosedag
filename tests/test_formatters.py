@@ -20,7 +20,7 @@ class _BrokenEntryPoint:
 
 
 def test_broken_plugin_error_surfaces(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Ruff S110, P2-37: a plugin that fails to load is a FormatterError with its
+    """Ruff S110: a plugin that fails to load is a FormatterError with its
     error text, not an unknown format."""
     monkeypatch.setattr(
         importlib.metadata, "entry_points", lambda group: [_BrokenEntryPoint()]
@@ -36,7 +36,7 @@ def test_broken_plugin_error_surfaces(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_broken_entry_point_metadata_is_a_formatter_error(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """P2-37: a failing entry_points() lookup is a FormatterError (a ValueError)."""
+    """A failing entry_points() lookup is a FormatterError (a ValueError)."""
 
     def broken(group: str) -> Any:
         raise RuntimeError("bad metadata")
@@ -57,7 +57,7 @@ def test_broken_entry_point_metadata_is_a_formatter_error(
 def test_module_path_failure_is_a_formatter_error(
     name: str, cause: type[Exception], text: str
 ) -> None:
-    """P3-1: a 'pkg.module:fn' whose module does not import, or that names no such
+    """A 'pkg.module:fn' whose module does not import, or that names no such
     attribute, is a FormatterError with the error text, not a raw exception."""
     with pytest.raises(FormatterError) as exc:
         get_formatter(name)
@@ -76,7 +76,7 @@ class _NonCallableEntryPoint:
 def test_non_callable_formatter_is_a_formatter_error(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """P4-4: a module path or entry point naming a non-callable is a FormatterError
+    """A module path or entry point naming a non-callable is a FormatterError
     from get_formatter, not a TypeError when the CLI calls it."""
     with pytest.raises(FormatterError, match="formatter 'json:__name__' is not callable: str"):
         get_formatter("json:__name__")
@@ -88,7 +88,7 @@ def test_non_callable_formatter_is_a_formatter_error(
 
 
 def test_module_path_still_resolves() -> None:
-    """P3-1 must-hold: a valid 'pkg.module:fn' still returns that function."""
+    """A valid 'pkg.module:fn' still returns that function."""
     from prosedag.formatters.mermaid import format_mermaid
 
     assert get_formatter("prosedag.formatters.mermaid:format_mermaid") is format_mermaid
@@ -106,16 +106,16 @@ def _partial_irs() -> list[Any]:
 
 
 def test_json_formatter_reads_missing_fields_as_empty() -> None:
-    """P4-12 (formatter-optional-fields): the json built-in reads a missing attrs,
-    refs or cross_edges as empty, with the output of GraphIR(nodes, edges)."""
+    """The json built-in reads a missing attrs, refs or cross_edges as empty, with the
+    output of GraphIR(nodes, edges)."""
     expected = GraphIR(_NODES, _EDGES).to_json()
     for ir in _partial_irs():
         assert get_formatter("json")(ir) == expected
 
 
 def test_mermaid_formatter_reads_missing_fields_as_empty() -> None:
-    """P4-12 (formatter-optional-fields): the mermaid built-in reads a missing attrs
-    as empty, with the output of GraphIR(nodes, edges)."""
+    """The mermaid built-in reads a missing attrs as empty, with the output of
+    GraphIR(nodes, edges)."""
     expected = get_formatter("mermaid")(GraphIR(_NODES, _EDGES))
     for ir in _partial_irs():
         assert get_formatter("mermaid")(ir) == expected
@@ -129,8 +129,8 @@ _MERMAID_NO_ATTRS = (
 
 
 def test_mermaid_gives_every_node_a_line() -> None:
-    """P5-36 (formatter-optional-fields): a node without attrs gets a node line,
-    labelled with its ID, once; the other lines stay; no dependence on set order."""
+    """A node without attrs gets a node line, labelled with its ID, once; the other
+    lines stay; no dependence on set order."""
     import os
     import subprocess
     import sys
@@ -200,7 +200,7 @@ def _alias_ir(declared: dict[str, list[str]], edge: tuple[str, str, str]) -> Gra
     ],
 )
 def test_mermaid_draws_one_box_per_node_not_per_alias(ir: GraphIR, expected: list[str]) -> None:
-    """Regression (mermaid-alias-boxes): a parser may also key attrs by alias, but only
+    """Regression: a parser may also key attrs by alias, but only
     an ID in nodes gets a node line (S15 [data-model]), so an alias adds no box, and an
     ambiguous alias, which binds to no node (FR2 [id-collision]), is an edge endpoint
     with no node line, not one carrying a declaring node's label."""
@@ -210,8 +210,8 @@ def test_mermaid_draws_one_box_per_node_not_per_alias(ir: GraphIR, expected: lis
 
 
 def test_mermaid_labels_an_edge_with_str_of_its_relation() -> None:
-    """Regression (P7-8, mermaid-relation-str): the edge label is str(relation), before
-    the escape; a string relation's line is unchanged."""
+    """Regression: the edge label is str(relation), before the escape; a string
+    relation's line is unchanged."""
     from prosedag.formatters.mermaid import format_mermaid
 
     def edge_line(rel: Any) -> str:
@@ -231,9 +231,9 @@ class _Raising:
 
 
 def test_mermaid_raises_a_value_error_for_a_label_with_no_str() -> None:
-    """Regression (P7-20, mermaid-unwritable-label): format_mermaid raises a ValueError
-    naming the first value, in output order, whose str() raises an Exception; a
-    BaseException that is not one propagates unchanged."""
+    """Regression: format_mermaid raises a ValueError naming the first value, in output
+    order, whose str() raises an Exception; a BaseException that is not one propagates
+    unchanged."""
     from prosedag.formatters.mermaid import format_mermaid
     from prosedag.ir import NodeAttr
 
@@ -276,7 +276,7 @@ def test_unknown_format_still_raises_value_error() -> None:
 def test_is_builtin_formatter_reads_a_name_as_get_formatter_does(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Regression (P6-16): a name counts as what get_formatter resolves it to; a name
+    """Regression: a name counts as what get_formatter resolves it to; a name
     it rejects is False with no exception; the CLI's callable still works."""
     from prosedag.formatters import is_builtin_formatter
 

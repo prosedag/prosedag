@@ -2244,5 +2244,6 @@ This appendix is not normative. It maps each decision that changed the text abov
 | `finding-rule-ids` | 2026-12-23 | §7 (*Diagnostic reporting* is rule S21 [diagnostic-reporting], with the code table of §7.1, and *What one finding is* is rule S22 [finding-units], each with an example; citations of them name the rules; no change of meaning) |
 | `inert-inline-html` | 2026-12-23 | S6 [citation-grammar] *Inert* (names a processing instruction, a declaration and a CDATA section among the inline HTML, all of which a path cannot hold; no change of behaviour) |
 | `public-references` | 2026-12-23 | Appendix: Decision history (the intro names no file outside the repository; no change of meaning) |
+| `history-note-wording` | 2026-12-23 | Appendix: Decision history (the closing note names the two corrections to the illustrative code in words; no change of meaning) |
 
-The pass-1 fixes H14e (§4.3 step 3, the relation is resolved after the pop) and H14f (§4.2, candidates are committed only at document end) changed the illustrative code and walkthrough.
+Two corrections also changed the illustrative code and walkthrough: §4.3 step 3 resolves the relation after the pop, and §4.2 commits candidates only at document end.

@@ -117,7 +117,7 @@ def test_manifest_documents_every_emitted_code() -> None:
 
 
 def test_linter_docstring_names_every_advisory_code() -> None:
-    """Regression (P6-34): the module docstring of prosedag/linter.py lists the W_ codes
+    """Regression: the module docstring of prosedag/linter.py lists the W_ codes
     its source emits, so a code dropped from it, a stale name or a new literal fails."""
     source = (_PACKAGE / "linter.py").read_text(encoding="utf-8")
     docstring = ast.get_docstring(ast.parse(source)) or ""
@@ -131,7 +131,7 @@ def test_linter_docstring_names_every_advisory_code() -> None:
     )
 
 
-# --- Behavioural check (P2-11) ----------------------------------------------
+# --- Behavioural check ------------------------------------------------------
 
 
 @dataclass(frozen=True)
@@ -222,7 +222,7 @@ def test_every_emitted_code_has_a_behavioural_case() -> None:
 def test_emitted_code_is_reachable_through_the_cli(
     code: str, case: _Case, runner: str, tmp_path: Path
 ) -> None:
-    """P2-11: CLI-flag-only codes are produced by the CLI, not only present as literals."""
+    """CLI-flag-only codes are produced by the CLI, not only present as literals."""
     reported = _reported_codes(case, runner, tmp_path)
     assert code in reported, f"{case.via} on {case.files} reported {sorted(reported)}"
 
@@ -245,8 +245,8 @@ def test_canary_spec_row_is_parsed() -> None:
 
 
 def test_canary_hint_code_is_read_by_every_extractor() -> None:
-    """RK-5: the H_ row of the S21 [diagnostic-reporting] table is read as the W_ and E_ rows are, so the parity
-    claim holds for it: the table row, the emitting literal and the manifest."""
+    """The H_ row of the S21 [diagnostic-reporting] table is read as the W_ and E_ rows are,
+    so the parity claim holds for it: the table row, the emitting literal and the manifest."""
     row = "| `H_FAKE_HINT` | emitted | S6 [`citation-grammar`] |"
     assert _spec_rows(row) == {"H_FAKE_HINT": "emitted"}
     assert _emitted_codes('LintWarning(code="H_FAKE_HINT")') == {"H_FAKE_HINT"}

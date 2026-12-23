@@ -43,7 +43,7 @@ def test_amalgam_not_stale() -> None:
 def test_amalgam_build_rejects_invalid_packaged_config(
     bad_config: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Regression (H7): a config the package would reject must fail the build."""
+    """Regression: a config the package would reject must fail the build."""
     spec = importlib.util.spec_from_file_location(
         "build_amalgam", ROOT / "scripts" / "build_amalgam.py"
     )
@@ -77,7 +77,7 @@ def test_amalgam_build_fails_on_missing_parser_dispatch_anchor() -> None:
 
 
 def test_amalgam_build_fails_on_missing_engine_build_anchor() -> None:
-    """P2-36: a reformatted 'dag = engine.build(ir)' line fails the build."""
+    """A reformatted 'dag = engine.build(ir)' line fails the build."""
     build_amalgam: Any = _load_build_amalgam()
     src = (ROOT / "prosedag" / "cli" / "query.py").read_text(encoding="utf-8")
     assert "dag = build(ir)" in build_amalgam._transform_cli(src)
@@ -91,7 +91,7 @@ def test_amalgam_build_fails_on_missing_engine_build_anchor() -> None:
 def test_amalgam_build_fails_when_output_does_not_compile(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """H9 MINOR: the build compile()s its output before writing it."""
+    """The build compile()s its output before writing it."""
     build_amalgam: Any = _load_build_amalgam()
     monkeypatch.setattr(build_amalgam, "HEADER", build_amalgam.HEADER + "def broken(:\n")
     with pytest.raises(SystemExit) as exc:
@@ -168,8 +168,8 @@ _DUP_BUILDING = {
 def test_amalgam_build_fails_on_duplicate_module_level_name(
     case: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """P4-31a (amalgam-dup-guard): two flattened modules defining the same
-    module-level name fail the build with an ERROR line naming both."""
+    """Two flattened modules defining the same module-level name fail the build with an
+    ERROR line naming both."""
     build_amalgam: Any = _load_build_amalgam()
     first_src, third_src = (_DUP_FAILING | _DUP_BUILDING)[case]
     (tmp_path / "sub").mkdir()
@@ -263,9 +263,9 @@ _IMPORT_BUILDING = {
 def test_amalgam_build_fails_on_import_against_definition(
     case: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """P4-31f (amalgam-import-guard): a module-level import in one flattened module
-    binding a name another defines fails the build with an ERROR line naming the
-    name and both modules; two imports of one name still build."""
+    """A module-level import in one flattened module binding a name another defines
+    fails the build with an ERROR line naming the name and both modules; two imports of
+    one name still build."""
     build_amalgam: Any = _load_build_amalgam()
     if case in _IMPORT_FAILING:
         first_src, third_src, name = _IMPORT_FAILING[case]
@@ -335,10 +335,10 @@ _FLATTENABLE = {
 def test_amalgam_build_fails_on_an_import_it_cannot_flatten(
     case: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Regression (amalgam-parity): only 'from prosedag... import' lines are
-    stripped, so any other import of prosedag fails the build with an ERROR line
-    naming the module, the source line and the statement; the stripped forms and
-    imports of other names still build."""
+    """Regression: only 'from prosedag... import' lines are stripped, so any other
+    import of prosedag fails the build with an ERROR line naming the module, the source
+    line and the statement; the stripped forms and imports of other names still
+    build."""
     build_amalgam: Any = _load_build_amalgam()
     if case in _UNFLATTENABLE:
         src, line = _UNFLATTENABLE[case]
@@ -372,7 +372,7 @@ def test_amalgam_build_fails_on_missing_formatter_module_anchor() -> None:
     assert "formatter-module" in str(exc.value.code)
 
 
-# Regression (H7, H8): one entry per load_config branch. cwd-config and
+# Regression: one entry per load_config branch. cwd-config and
 # explicit-config must win over the packaged config; missing-config and
 # invalid-config must fail in both runners, never fall back to the defaults.
 _CONFIG_BRANCHES = [
@@ -460,7 +460,7 @@ _NO_PACKAGE_FORMATS = list(
     ids=" ".join,
 )
 def test_amalgam_runs_without_the_package(command: list[str], tmp_path: Path) -> None:
-    """Regression (amalgam-parity): the standalone script runs its bundled code
+    """Regression: the standalone script runs its bundled code
     when prosedag cannot be imported, built-in formatters given by module path
     included, and gives the package's output."""
     launcher = tmp_path / "launch.py"

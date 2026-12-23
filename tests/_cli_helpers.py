@@ -36,7 +36,7 @@ WORKSPACE_DIR = SAMPLES_DIR / "workspace"
 ROOT = Path(__file__).parent.parent
 
 
-# No PYTHONHASHSEED pin: output must not depend on the seed (P8,
+# No PYTHONHASHSEED pin: output must not depend on the seed (P8 [output-determinism],
 # test_output_is_seed_independent). Only the package run gets the repo on
 # PYTHONPATH, so it imports from any cwd.
 _AMALGAM_ENV = dict(os.environ)
@@ -174,7 +174,7 @@ def _run_amalgam_inproc(
     return _invoke_main(_cached_amalgam_module().main, args, cwd, env)
 
 
-# Regression (H6): the amalgam must use the packaged graph_config.json, not
+# Regression: the amalgam must use the packaged graph_config.json, not
 # _BUNDLED_DEFAULTS. An unknown qualifier on a type only the packaged config
 # qualifies (Requirement) must fail strict modes in both runners.
 _UNKNOWN_QUALIFIER_DOC = (
@@ -262,8 +262,9 @@ def _empty_parser_run(
     return runner("--parser", "empty_parser", *args, cwd=tmp_path, env=env)
 
 
-# stdout-unencodable (P7-7): a UTF-8 stdout, and a C locale (UTF-8 mode, which writes
-# a surrogate as its raw byte), each with PYTHONIOENCODING and PYTHONUTF8 cleared.
+# The environments for a character stdout cannot encode: a UTF-8 stdout, and a C
+# locale (UTF-8 mode, which writes a surrogate as its raw byte), each with
+# PYTHONIOENCODING and PYTHONUTF8 cleared.
 _STDOUT_ENVS = {
     "utf-8": {"PYTHONIOENCODING": "utf-8"},
     "c-locale": {"LC_ALL": "C"},

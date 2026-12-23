@@ -225,7 +225,7 @@ def test_indented_fence_canary(tmp_path: Path) -> None:
 
 
 def test_no_lint_warnings_check_ignores_hints_and_counts_warnings(tmp_path: Path) -> None:
-    """Regression (RK-23, M28): an untyped arrow citation draws only a hint, which the
+    """Regression: an untyped arrow citation draws only a hint, which the
     'no lint warnings' check ignores; a warning still counts."""
     head = "**Claim (A):** a.\n\n**Claim (B):** b"
     hinted = head + " [-> @claim:a].\n"

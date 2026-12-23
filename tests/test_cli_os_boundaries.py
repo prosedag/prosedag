@@ -68,7 +68,7 @@ _SEED_CASES = {
 def test_output_is_seed_independent(
     runner: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path, case: str
 ) -> None:
-    """P8, P2-34: every command, in both runners (standalone/prosedag_cli.py too), gives
+    """P8 [output-determinism]: every command, in both runners (standalone/prosedag_cli.py too), gives
     the same output under every PYTHONHASHSEED."""
     doc, args = _SEED_CASES[case]
     if isinstance(doc, str):
@@ -86,7 +86,7 @@ def test_output_is_seed_independent(
 def test_duplicate_node_id_is_seed_independent(
     runner: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
 ) -> None:
-    """Regression (P2-33): merge() names the first colliding ID in sorted order."""
+    """Regression: merge() names the first colliding ID in sorted order."""
     for name in ("a", "b"):
         (tmp_path / f"{name}.md").write_text(
             "# X\n\n"
@@ -106,7 +106,7 @@ _UNINSPECTABLE_NAMES = ["a" * 5000, "b" * 300 + "/c"]
 def test_uninspectable_config_path_is_a_config_error(
     run: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
 ) -> None:
-    """P5-35: a --config path the OS cannot inspect (a name too long) is a
+    """A --config path the OS cannot inspect (a name too long) is a
     ConfigError from load_config and, through the CLI, 'Error:' naming it, exit 1."""
     from prosedag.parsers.markdown_parser import ConfigError, load_config
 
@@ -128,7 +128,7 @@ def test_uninspectable_config_path_is_a_config_error(
 def test_uninspectable_input_path_is_an_error(
     run: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
 ) -> None:
-    """P6-9: an input path the OS cannot inspect (a name too long) is an error, exit 1,
+    """An input path the OS cannot inspect (a name too long) is an error, exit 1,
     no traceback: an 'Error' line, or for lint E_FILE_NOT_FOUND."""
     for name in _UNINSPECTABLE_NAMES:
         doc = name + ".md"
@@ -165,7 +165,7 @@ def _assert_read_error(tmp_path: Path, bad: Path, given: str, name: str) -> None
 
 
 def test_undecodable_document_is_an_error_not_a_traceback(tmp_path: Path) -> None:
-    """Regression (P6-19): a document that is not UTF-8 text, given or found in a
+    """Regression: a document that is not UTF-8 text, given or found in a
     directory, is an 'Error' line naming it, exit 1, in every command."""
     docs = tmp_path / "docs"
     docs.mkdir()
@@ -181,7 +181,7 @@ def test_undecodable_document_is_an_error_not_a_traceback(tmp_path: Path) -> Non
     not hasattr(os, "geteuid") or os.geteuid() == 0, reason="root reads any file"
 )
 def test_unreadable_document_is_an_error_not_a_traceback(tmp_path: Path) -> None:
-    """Regression (P6-11): a document that can be stat'd but not read, given or found in
+    """Regression: a document that can be stat'd but not read, given or found in
     a directory, is an 'Error' line naming it, exit 1, in every command."""
     docs = tmp_path / "docs"
     docs.mkdir()
@@ -197,7 +197,7 @@ def test_unreadable_document_is_an_error_not_a_traceback(tmp_path: Path) -> None
 
 
 def _assert_parser_module_errors_propagate(tmp_path: Path) -> None:
-    """P6-11 (R6): only the default parser's read is caught; a --parser module's own
+    """R6 [error-handling]: only the default parser's read is caught; a --parser module's own
     PermissionError keeps its traceback."""
     (tmp_path / "raising_parser.py").write_text(
         "def parse(doc_path, config=None):\n    raise PermissionError('own error')\n",
@@ -215,7 +215,7 @@ def _assert_parser_module_errors_propagate(tmp_path: Path) -> None:
 def test_discovery_walks_a_directory_named_like_a_document(
     runner: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
 ) -> None:
-    """Regression (P6-26): a directory named sub.md is walked, not returned, and the
+    """Regression: a directory named sub.md is walked, not returned, and the
     rule stays: names ending in .md, case-sensitive, hidden ones too; an excluded
     directory pruned below root, not as root; a link to a file included, a link to a
     directory neither returned nor followed; sorted as paths."""
@@ -257,9 +257,9 @@ def test_discovery_walks_a_directory_named_like_a_document(
 def test_unlistable_directory_is_an_error_not_an_empty_workspace(
     runner: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
 ) -> None:
-    """Regression (P6-17): a directory that cannot be listed, given or below the root,
+    """Regression: a directory that cannot be listed, given or below the root,
     is the 'cannot read' line naming it, exit 1, in lint and the graph commands, as an
-    unread file is (P6-11). An excluded one is pruned unopened; an empty one stays."""
+    unread file is. An excluded one is pruned unopened; an empty one stays."""
     good = "**Claim (A):** a.\n"
     locked = tmp_path / "locked"
     locked.mkdir()
@@ -296,10 +296,10 @@ def test_lint_reports_a_path_it_cannot_inspect_as_unreadable_not_missing(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Regression (P6-15, lint-unreadable-path): a path the OS refuses is the graph
-    commands' 'path cannot be read' line, exit 1; a found file behind a directory that
-    can be listed but not searched is the 'cannot read' line. What names no file stays
-    E_FILE_NOT_FOUND, also where Path.exists() returns False for any OSError (3.14)."""
+    """Regression: a path the OS refuses is the graph commands' 'path cannot be read'
+    line, exit 1; a found file behind a directory that can be listed but not searched is
+    the 'cannot read' line. What names no file stays E_FILE_NOT_FOUND, also where
+    Path.exists() returns False for any OSError (3.14)."""
     import errno
 
     from prosedag.linter import _doc_path_exists
@@ -339,7 +339,7 @@ def test_lint_reports_a_path_behind_a_locked_directory_as_unreadable(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Regression (P6-15, P7-23): the mode-bits part of the test above, which root
+    """Regression: the mode-bits part of the test above, which root
     skips: a path under a directory that cannot be searched is 'path cannot be read',
     and a found file under one that can be listed but not searched is 'cannot read'."""
     from prosedag.linter import lint
@@ -375,7 +375,7 @@ def test_lint_reports_a_path_behind_a_locked_directory_as_unreadable(
 def test_undecodable_message_gives_a_byte_offset(
     runner: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
 ) -> None:
-    """Regression (P6-27): the UTF-8 message says 'byte offset' for the 0-based e.start;
+    """Regression: the UTF-8 message says 'byte offset' for the 0-based e.start;
     the 0xff here is the 18th byte. After a leading byte-order mark the offset still
     counts from the start of the file, the mark's three bytes included (S14
     [immutable-syntax])."""
@@ -395,7 +395,7 @@ def test_undecodable_message_gives_a_byte_offset(
 def test_line_break_in_a_file_name_stays_on_one_line(
     runner: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
 ) -> None:
-    """Regression (P6-25): a printed line that names a document writes a line break in
+    """Regression: a printed line that names a document writes a line break in
     the name as a character reference. Only the text: LintWarning.file and --json keep
     the raw name."""
     from prosedag.linter import lint
@@ -438,7 +438,7 @@ def test_line_break_in_a_file_name_stays_on_one_line(
 def test_line_break_in_an_unreadable_file_name_stays_on_one_line(
     runner: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
 ) -> None:
-    """Regression (P6-25, P7-23): the mode-bits part of the test above, which root
+    """Regression: the mode-bits part of the test above, which root
     skips: the 'cannot read' and 'path cannot be read' lines write a line break in the
     name as a character reference."""
 
@@ -515,7 +515,7 @@ def test_path_errors_are_read_from_stat_not_exists(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Regression (P7-9): the path and --config checks ask stat(), so from Python 3.14,
+    """Regression: the path and --config checks ask stat(), so from Python 3.14,
     whose Path.exists, is_dir and is_file read any OSError as False, a name too long is
     still 'cannot be read', as on 3.12; what names no file stays as it was."""
     from prosedag.parsers.markdown_parser import ConfigError, _explicit_config_path
@@ -568,7 +568,7 @@ def test_path_under_a_locked_directory_is_unreadable_from_python_3_14(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Regression (P7-9): a path or --config under a directory that cannot be searched
+    """Regression: a path or --config under a directory that cannot be searched
     is 'cannot be read', with its strerror, also where Path.exists, is_dir and is_file
     read any OSError as False (Python 3.14)."""
     import argparse
@@ -612,9 +612,9 @@ def test_path_under_a_locked_directory_is_unreadable_from_python_3_14(
 def test_unreadable_config_file_cannot_be_read(
     runner: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
 ) -> None:
-    """Regression (P8-11, config-read-error): a mode 000 config file, explicit or
-    discovered, 'cannot be read' with its strerror; a discovered one warns, then the
-    run is that of a cwd with no graph_config.json."""
+    """Regression: a mode 000 config file, explicit or discovered, 'cannot be read' with
+    its strerror; a discovered one warns, then the run is that of a cwd with no
+    graph_config.json."""
     doc = tmp_path / "a.md"
     doc.write_text("**Claim (A):** a. [-> @claim:b (supports)]\n", encoding="utf-8")
     work, plain = tmp_path / "work", tmp_path / "plain"
@@ -657,11 +657,11 @@ def test_discovered_config_the_os_cannot_inspect_warns(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Regression (P8-6, discovered-config-unreadable): from a cwd that can be listed
-    but not searched, the graph_config.json candidate warns that it cannot be read and
-    the run goes on as from a cwd with no config, also where Path.is_file reads any
-    OSError as False (Python 3.14). The runner inherits the cwd: subprocess's cwd=
-    cannot enter a directory without search permission."""
+    """Regression: from a cwd that can be listed but not searched, the graph_config.json
+    candidate warns that it cannot be read and the run goes on as from a cwd with no
+    config, also where Path.is_file reads any OSError as False (Python 3.14). The runner
+    inherits the cwd: subprocess's cwd= cannot enter a directory without search
+    permission."""
     doc = tmp_path / "a.md"
     doc.write_text("**Claim (A):** a. [-> @claim:b (supports)]\n", encoding="utf-8")
     locked, plain = tmp_path / "locked", tmp_path / "plain"
@@ -778,10 +778,10 @@ def fn(ir):
 def test_stdout_writes_an_unencodable_name_as_a_backslash_escape(
     runner: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path, stdout_env: str
 ) -> None:
-    """Regression (P7-7, stdout-unencodable): a character stdout cannot encode, the
-    surrogate a file name that is not UTF-8 decodes to, is written as stderr writes it,
-    a backslash escape, on every stdout line and in every locale; not a traceback, not
-    the raw byte. --json, the stderr lines and LintWarning.file keep the raw name."""
+    """Regression: a character stdout cannot encode, the surrogate a file name that is
+    not UTF-8 decodes to, is written as stderr writes it, a backslash escape, on every
+    stdout line and in every locale; not a traceback, not the raw byte. --json, the
+    stderr lines and LintWarning.file keep the raw name."""
     from prosedag.linter import lint
 
     env = _STDOUT_ENVS[stdout_env]
@@ -853,10 +853,9 @@ def test_stdout_writes_an_unencodable_name_as_a_backslash_escape(
 def test_lint_fails_on_a_discovered_dangling_or_looping_link(
     runner: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
 ) -> None:
-    """Regression (P7-12, lint-discovered-missing): a found path that is a dangling or
-    looping link is E_FILE_NOT_FOUND, and lint exits 1 with or without --strict-lint;
-    the output is unchanged. Warnings alone keep exit 0; the graph commands keep the
-    'cannot read' line."""
+    """Regression: a found path that is a dangling or looping link is E_FILE_NOT_FOUND,
+    and lint exits 1 with or without --strict-lint; the output is unchanged. Warnings
+    alone keep exit 0; the graph commands keep the 'cannot read' line."""
     dang = tmp_path / "dang"
     dang.mkdir()
     (dang / "a.md").write_text("**Claim (A):** a.\n", encoding="utf-8")
@@ -899,7 +898,7 @@ def test_lint_fails_on_a_discovered_dangling_or_looping_link(
 def test_unlistable_directory_without_documents_fails_the_workspace(
     runner: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
 ) -> None:
-    """Regression (P7-14, unlistable-dir): a directory below the root that cannot be
+    """Regression: a directory below the root that cannot be
     listed fails the command even when it holds no document, beside a good one."""
     ws = tmp_path / "ws"
     lost = ws / "lost+found"
@@ -971,12 +970,11 @@ def parse(doc_path, config=None):
 def test_discovered_path_that_is_not_a_regular_file_is_an_error_not_a_hang(
     runner: str, tmp_path: Path
 ) -> None:
-    """Regression (P7-18, non-regular-file, non-regular-file-line): a found .md path that
-    is not a regular file once links are followed (a FIFO, a link to a FIFO, a link to
-    /dev/null) is never opened: every command prints the 'cannot read' line, exit 1,
-    with any --parser module. An explicit input path is read as before: /dev/stdin,
-    /dev/null and a process substitution, <(cat warn.md), through bash (P8-5), whose
-    one warning tells a read from empty input (P9-30)."""
+    """Regression: a found .md path that is not a regular file once links are followed
+    (a FIFO, a link to a FIFO, a link to /dev/null) is never opened: every command
+    prints the 'cannot read' line, exit 1, with any --parser module. An explicit input
+    path is read as before: /dev/stdin, /dev/null and a process substitution, <(cat
+    warn.md), through bash, whose one warning tells a read from empty input."""
     good = "**Claim (A):** a.\n"
     (tmp_path / "a.md").write_text(good, encoding="utf-8")
     (tmp_path / "warn.md").write_text("# D\n\n*Decision (A):* x.\n", encoding="utf-8")
@@ -1023,7 +1021,7 @@ def test_discovered_path_that_is_not_a_regular_file_is_an_error_not_a_hang(
             proc.stdout.count("[W_EMPHASIS_HEADER]"),
             proc.stdout.splitlines()[-2:],
         ) == (0, 1, ["", "1 warning(s)."]), proc.stderr
-    # A dangling link keeps lint-discovered-missing and the graph commands' line.
+    # A dangling link still fails lint, and check still prints the graph commands' line for it.
     (tmp_path / "dang").mkdir()
     (tmp_path / "dang" / "x.md").symlink_to("gone.md")
     assert _run_bounded(runner, "dang", "lint", cwd=tmp_path).returncode == 1
@@ -1059,7 +1057,7 @@ class _ReversedScandir:
 def test_discovery_names_the_first_unlistable_directory_in_sorted_order(
     runner: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Regression (P7-13): the walk is depth-first in sorted order, so of two unlistable
+    """Regression: the walk is depth-first in sorted order, so of two unlistable
     directories the one named does not depend on the filesystem's listing order."""
     module = _query_module(runner, monkeypatch)
     flat, deep = tmp_path / "flat", tmp_path / "deep"
@@ -1089,7 +1087,7 @@ def test_discovery_names_the_first_unlistable_directory_in_sorted_order(
 def test_unlistable_directory_is_named_as_found_documents_are(
     runner: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
 ) -> None:
-    """Regression (P7-19): the unlistable directory's name is normalised as found
+    """Regression: the unlistable directory's name is normalised as found
     documents are: from root '.' it is 'ws5/lock', not './ws5/lock'."""
     n19 = tmp_path / "n19"
     lock = n19 / "ws5" / "lock"
@@ -1115,7 +1113,7 @@ def test_unlistable_directory_is_named_as_found_documents_are(
         lock.chmod(0o755)
 
 
-# stdout-explicit-handler (P8-8): the environment, and what stdout writes for the
+# The environment, and what stdout writes for the
 # surrogate a file name's byte 0xff decodes to.
 _HANDLER_CASES = {
     "surrogateescape-utf8": (
@@ -1138,11 +1136,10 @@ _HANDLER_CASES = {
 def test_stdout_keeps_a_handler_pythonioencoding_names(
     runner: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path, case: str
 ) -> None:
-    """Regression (P8-8, stdout-explicit-handler): a handler other than 'strict' named in
-    PYTHONIOENCODING is kept, so utf-8:surrogateescape writes the raw byte and :replace
-    a '?'; with none named, or 'strict', the backslash escape holds in every locale.
-    P9-15 (stdout-unknown-handler): a handler Python does not know (utf-8:bogus)
-    counts as none named, so the escape, not a LookupError."""
+    """Regression: a handler other than 'strict' named in PYTHONIOENCODING is kept, so
+    utf-8:surrogateescape writes the raw byte and :replace a '?'; with none named, or
+    'strict', the backslash escape holds in every locale. A handler Python does not know
+    (utf-8:bogus) counts as none named, so the escape, not a LookupError."""
     env, written = _HANDLER_CASES[case]
     proc = _run_bytes(runner, f"no{_FF}.md", "lint", cwd=tmp_path, env=env)
     assert (proc.returncode, proc.stderr) == (1, b""), proc.stderr
@@ -1165,7 +1162,7 @@ def test_stdout_keeps_a_handler_pythonioencoding_names(
 
 # Runs `python -m prosedag` with the tree under test first on sys.path: -E drops
 # PYTHONPATH and -I the cwd too, so `-m prosedag` would import the venv's installed
-# package instead (P9-13).
+# package instead.
 _ROOT_PACKAGE_STUB = (
     "import runpy, sys; sys.path.insert(0, {root!r}); "
     "runpy.run_module('prosedag', run_name='__main__', alter_sys=True)"
@@ -1179,9 +1176,9 @@ _ROOT_PACKAGE_STUB = (
 def test_stdout_handler_ignores_an_environment_python_ignores(
     runner: str, flag: str, tmp_path: Path
 ) -> None:
-    """Regression (P8-8, stdout-handler-ignore-env): under -E or -I, PYTHONIOENCODING
-    names no handler, so stdout writes the backslash escape, as with it unset. The
-    package runs from ROOT, not the venv's install (P9-13)."""
+    """Regression: under -E or -I, PYTHONIOENCODING names no handler, so stdout writes
+    the backslash escape, as with it unset. The package runs from ROOT, not the venv's
+    install."""
     script = (
         ["-c", _ROOT_PACKAGE_STUB.format(root=str(ROOT))]
         if runner == "package"
@@ -1212,10 +1209,10 @@ def fn(ir):
 def test_in_process_main_restores_the_stdout_handler(
     runner: str, handler: str | None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Regression (P8-7, stdout-explicit-handler): main() gives back the stdout error
-    handler it found, however it ends: a return, an exit code, a usage, config or
-    duplicate-ID error, and an exception a plugin formatter raises. A host's own
-    handler ('replace') comes back; a stdout with no reconfigure (None) is untouched."""
+    """Regression: main() gives back the stdout error handler it found, however it ends:
+    a return, an exit code, a usage, config or duplicate-ID error, and an exception a
+    plugin formatter raises. A host's own handler ('replace') comes back; a stdout with
+    no reconfigure (None) is untouched."""
     module = _query_module(runner, monkeypatch)
     monkeypatch.delenv("PYTHONIOENCODING", raising=False)
     monkeypatch.chdir(tmp_path)
@@ -1267,7 +1264,7 @@ def boom(ir, **kw):
 def test_formatter_that_closes_stdout_gets_one_export_error_line(
     runner: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
 ) -> None:
-    """Regression (P9-11): main()'s handler restore on a stdout a plugin formatter
+    """Regression: main()'s handler restore on a stdout a plugin formatter
     closed raises no ValueError traceback; the formatter's one 'Export error:' line
     and exit 1 stand."""
     (tmp_path / "p68close.py").write_text(_CLOSING_FORMATTER, encoding="utf-8")
@@ -1286,7 +1283,7 @@ def test_formatter_that_closes_stdout_gets_one_export_error_line(
 def test_handler_restore_on_a_closed_pipe_gives_no_traceback(
     runner: str, unbuffered: bool, tmp_path: Path
 ) -> None:
-    """Regression (P9-14): main()'s handler restore flushes stdout first; on a pipe
+    """Regression: main()'s handler restore flushes stdout first; on a pipe
     whose reader is gone that flush's BrokenPipeError is left to the shutdown flush to
     report (exit 120), with no traceback from main()'s finally. The read end is closed
     before the run, so the first flush gets EPIPE.
@@ -1326,9 +1323,9 @@ def test_handler_restore_on_a_closed_pipe_gives_no_traceback(
 def test_path_error_with_no_errno_writes_the_exception_text(
     runner: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Regression (P10-4, pass10-scope): both path cannot be read lines write
-    e.strerror or e, as _read_error does, so an OSError with no errno writes its
-    text, not None; one with a strerror keeps it."""
+    """Regression: both path cannot be read lines write e.strerror or e, as _read_error
+    does, so an OSError with no errno writes its text, not None; one with a strerror
+    keeps it."""
     module = _query_module(runner, monkeypatch)
     monkeypatch.chdir(tmp_path)
     (tmp_path / "a.md").write_text("**Claim (A):** a.\n", encoding="utf-8")
@@ -1358,10 +1355,10 @@ def test_path_error_with_no_errno_writes_the_exception_text(
 def test_unencodable_handler_name_counts_as_none_named(
     runner: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Regression (P10-8, pass10-scope): a PYTHONIOENCODING handler name that
-    codecs.lookup_error rejects with a ValueError (a lone surrogate raises
-    UnicodeEncodeError) counts as none named, as an unknown one does: stdout writes a
-    backslash escape and gets its 'strict' handler back."""
+    """Regression: a PYTHONIOENCODING handler name that codecs.lookup_error rejects with
+    a ValueError (a lone surrogate raises UnicodeEncodeError) counts as none named, as
+    an unknown one does: stdout writes a backslash escape and gets its 'strict' handler
+    back."""
     module = _query_module(runner, monkeypatch)
     monkeypatch.setenv("PYTHONIOENCODING", "utf-8:" + _FF)
     monkeypatch.chdir(tmp_path)
