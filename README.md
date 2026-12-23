@@ -1,4 +1,19 @@
-# proseDAG
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/header-dark.svg">
+    <img src="docs/assets/header-light.svg" alt="proseDAG" width="420">
+  </picture>
+</p>
+
+<p align="center">Check the structure of an argument or a design, written in Markdown</p>
+
+<p align="center">
+  <a href="#quickstart">Quickstart</a> &nbsp;·&nbsp;
+  <a href="#docs">Docs</a> &nbsp;·&nbsp;
+  <a href="docs/specification.md">Specification</a> &nbsp;·&nbsp;
+  <a href="CONTRIBUTING.md">Contributing</a> &nbsp;·&nbsp;
+  <a href="LICENSE">License</a>
+</p>
 
 Turns structured markdown documents into a directed acyclic graph (DAG) and runs graph analysis against their dependency structure: cycles, orphans, longest chain, ancestor/descendant blast radius, typed edge list, and citation index.
 
