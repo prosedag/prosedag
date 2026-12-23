@@ -32,7 +32,7 @@ Node declarations must appear inside a **`Strong` (bold)** inline AST span as th
   ```markdown
   **Decision (Storage Engine Choice) [@DEC-01]:** We select LMDB...
   ```
-  Both `@decision:storage-engine-choice` and `@DEC-01` resolve to the same node in the workspace symbol table.
+  Both `@decision:storage-engine-choice` and `@DEC-01` resolve to the same node in the workspace symbol table. Give each node its own alias: when two nodes declare one, a citation of it is ambiguous (`E_AMBIGUOUS_TARGET`), and `lint` reports `W_DUPLICATE_ALIAS` for the later declaration, cited or not. A run of `lint` on one file does not see the aliases of other files.
 
 ### F2 [qualified-declaration] — Qualified Node Declaration
 Types can be further classified with a bracketed qualifier preceding the topic:

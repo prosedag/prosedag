@@ -2793,11 +2793,11 @@ def test_lint_any_e_code_exits_1_without_strict_lint(
     and the summary are unchanged."""
     module = _query_module(runner, monkeypatch)
     if runner == "package":
-        import prosedag.linter as linter  # _cmd_lint imports lint from it when it runs
+        import prosedag.linter as linter  # _cmd_lint imports from it when it runs
     else:
         linter = module
     made_up = linter.LintWarning("E_MADE_UP", "made up", 1, "a.md")
-    monkeypatch.setattr(linter, "lint", lambda doc_path, config=None: [made_up])
+    monkeypatch.setattr(linter, "_finished_warnings", lambda documents: [made_up])
     monkeypatch.chdir(tmp_path)
     (tmp_path / "a.md").write_text("**Claim (A):** a.\n", encoding="utf-8")
     monkeypatch.setattr(sys, "argv", ["prosedag", "a.md", "lint"])

@@ -86,7 +86,7 @@ Each entry counts the examples in the file, besides the one in the spec.
 - [F8 [`ref-citation`] - Reference Citation](ref-citation.md) (16 more examples)
 - [S1 [`canonical-id`] - Canonical ID Construction](canonical-id.md) (12 more examples)
 - [S2 [`id-invariance`] - Invariance Guarantees](id-invariance.md) (3 more examples)
-- [S3 [`alias-resolution`] - Aliases](alias-resolution.md) (8 more examples)
+- [S3 [`alias-resolution`] - Aliases](alias-resolution.md) (11 more examples)
 - [S4 [`header-grammar`] - Node Declaration Header Grammar (Forms F1 [node-declaration] & F2 [qualified-declaration])](header-grammar.md) (54 more examples)
 - [S5 [`compiler-linter-split`] - Compiler vs. Linter Decoupling](compiler-linter-split.md) (74 more examples)
 - [S6 [`citation-grammar`] - Compound Citation Grammar (Forms F4 [untyped-citation], F5 [typed-citation] & F8 [ref-citation])](citation-grammar.md) (109 more examples)
