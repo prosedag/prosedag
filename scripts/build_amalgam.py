@@ -42,6 +42,8 @@ Usage:
 Commands:  check | cycles | chain | edges | ancestors <id> | descendants <id>
            | export [--format NAME] | refs | search <words> | lint
     python standalone/prosedag_cli.py diff <old> <new> [--json]
+
+mcp needs the installed package: in this script it only says so.
 \"\"\"
 from __future__ import annotations
 
@@ -93,6 +95,13 @@ def _transform_cli(src: str) -> str:
     # A missing anchor fails the build: the amalgam would otherwise import the
     # default parser from a package that need not be installed.
     src = _replace_once(src, old, new, "parser-dispatch transform (cli/query.py)")
+    # The server is not in the amalgam: there mcp is the line that says what it needs.
+    src = _replace_once(
+        src,
+        "    return serve(args.root, args.config)\n",
+        "    sys.exit(_MCP_NEEDS)  # this script has no server\n",
+        "mcp transform (cli/query.py)",
+    )
     # engine is not a module in the amalgam — call build() directly. A missing
     # anchor fails the build: compile() cannot catch the NameError it would leave.
     return _replace_once(

@@ -140,6 +140,7 @@ prosedag/
   sarif.py                sarif_log(findings, version): findings of check and lint as SARIF 2.1.0
   diff.py                 compare(old, new): what changed between two GraphIRs
   linter.py               lint: advisory warnings and hints (H_ codes) for the default grammar
+  mcp_server.py           `prosedag mcp`: the report functions of cli/query.py as MCP tools; not in the single-file script
   cli/
     __init__.py           Package marker (empty)
     query.py              CLI entry point — orchestration only
@@ -188,6 +189,9 @@ cli/query.py
               └── ir.py
         └── ir.py
   └── ir.py
+  └── mcp_server.py (only for `mcp`)
+        └── cli/query.py
+        └── mcp (external, the `mcp` extra)
 
 engine.py
   └── ir.py

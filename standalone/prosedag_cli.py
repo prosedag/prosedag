@@ -10,6 +10,8 @@ Usage:
 Commands:  check | cycles | chain | edges | ancestors <id> | descendants <id>
            | export [--format NAME] | refs | search <words> | lint
     python standalone/prosedag_cli.py diff <old> <new> [--json]
+
+mcp needs the installed package: in this script it only says so.
 """
 from __future__ import annotations
 
@@ -1036,10 +1038,13 @@ def _config_problems(user: dict[str, Any], types: Collection[str]) -> Iterator[s
 # main() clears it; a program that calls the library sees each once per process.
 _warned_config_lines: set[str] = set()
 
-def _load_config_file(path: Path) -> dict[str, Any]:
+def _load_config_file(
+    path: Path, read: Callable[[], str] | None = None
+) -> dict[str, Any]:
     """The config in the file *path*, merged, else ConfigError. Each problem of a
-    config that loads is one 'Warning:' line on stderr."""
-    raw = _read_config_file(path)
+    config that loads is one 'Warning:' line on stderr. *read* gives the text of a
+    file that the caller holds open; *path* then only names it."""
+    raw = _read_config_file(path, read)
     merged = _merge_file_config(raw, f"config file '{path}'")
     for problem in _config_problems(raw, merged["types"]):
         line = _one_line(f"Warning: {path}: {problem}")
@@ -1244,12 +1249,12 @@ def load_config(source: str | dict | None = None) -> dict[str, Any]:
         json.loads(_EMBEDDED_GRAPH_CONFIG), "embedded graph_config.json"
     )
 
-def _read_config_file(path: Path) -> Any:
+def _read_config_file(path: Path, read: Callable[[], str] | None = None) -> Any:
     """The JSON value in *path*, else ConfigError: 'cannot be read' for an OSError, the
     text _explicit_config_path gives, and 'invalid config file' for
     a file read but not decoded or parsed."""
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        return json.loads(read() if read else path.read_text(encoding="utf-8"))
     except OSError as e:
         raise ConfigError(f"config file cannot be read: '{path}': {e.strerror or e}") from e
     except _CONFIG_READ_ERRORS as e:
@@ -9538,6 +9543,46 @@ COMMANDS: list[dict[str, Any]] = [
         ],
     },
     {
+        "name": "mcp",
+        "description": (
+            "Serve the graph queries to an agent over the Model Context Protocol, on "
+            "stdin and stdout: tools check, search, ancestors, descendants, refs and "
+            "export (json or mermaid). Called as 'prosedag mcp ROOT', with no "
+            "<document> before it (write ./mcp for a document named mcp). The server "
+            "only reads, and reads no document outside ROOT. It needs Python 3.11 or "
+            "later and the 'mcp' extra, and is not in the standalone script: without "
+            "them, or with a ROOT that is no folder, or with a bad --config, exit 1 "
+            "with one line on stderr. --parser is a usage error (exit 2)."
+        ),
+        "positional_args": [
+            {
+                "name": "root",
+                "type": "string",
+                "required": True,
+                "description": "The folder that the server reads.",
+            },
+        ],
+        "flags": {
+            "--config": {
+                "type": "string",
+                "default": None,
+                "description": (
+                    "The global --config, written after mcp. It may lie outside ROOT."
+                ),
+            },
+        },
+        "output": {
+            "default": (
+                "Protocol messages on stdout. Each tool answers with one JSON object: "
+                "'result' is the JSON of the command with --json."
+            ),
+        },
+        "examples": [
+            "prosedag mcp docs/",
+            "prosedag mcp . --config graph_config.json",
+        ],
+    },
+    {
         "name": "lint",
         "description": (
             "Advisory near-miss scanner for the default grammar. A --parser other "
@@ -9717,7 +9762,7 @@ GLOBAL_FLAGS: dict[str, dict[str, Any]] = {
 
 NOTES = [
     "Bootstrap: 'prosedag --schema' prints this manifest. 'prosedag --schema <command>' prints one entry.",
-    "Usage: 'prosedag <document> [--config PATH] [--parser MODULE] <command> [command arguments]'. <document>, a Markdown file or a directory of them, is required except with --schema, --version or --help, and for diff, which is called as 'prosedag diff OLD NEW'.",
+    "Usage: 'prosedag <document> [--config PATH] [--parser MODULE] <command> [command arguments]'. <document>, a Markdown file or a directory of them, is required except with --schema, --version or --help, and for diff and mcp, which are called as 'prosedag diff OLD NEW' and 'prosedag mcp ROOT'.",
     "Node IDs use the format @type:slug (e.g. @argument:source-orthogonality). Aliases [@ALIAS] and file.md#@id targets resolve to that ID through one workspace-wide resolver.",
     "The 'nodes' field in check --json counts declared nodes only; edge endpoints that resolve to no declared node are not counted.",
     "Exit codes: 0 = success; 1 = a check / cycles failure, lint --strict-lint warnings, or an error (missing input path, a path or directory that cannot be read, a found path that is not a regular file, a file that is not UTF-8 text, a document with content nested 100 or more levels deep, missing or invalid --config, parser import failure, a --parser result that is not a GraphIR, lint with a --parser other than the default, check --strict-qualifiers or --strict-metadata with a --parser other than the default, export --format markdown with another parser, a refused output or a result it cannot make safely, an ancestors or descendants --relation that no edge has, diff of one file and one directory, unknown or unloadable export format, a third-party formatter that raises, a mermaid label or relation that cannot be written, node not found); 2 = usage error (argparse: no command, unknown argument, missing node ID; check --json with a --format other than json; export --format markdown of a folder without --out-dir, or --headers or --out-dir with another format or an empty folder name; or --schema followed by a word when no command name is given); 120 = stdout was closed before all output was written (for example by 'head'); the command's own exit code is lost.",
@@ -9770,6 +9815,19 @@ def _discover_files(root: Path) -> list[Path]:
         if not stat.S_ISREG(mode):
             raise OSError(0, "not a regular file", str(path))
     return found
+
+class _Documents:
+    """Looks at, finds and reads what _compile parses: all it does with a path. The
+    MCP server gives one that stays inside its root."""
+
+    def stat(self, target: Path) -> os.stat_result | None:
+        return _stat_found(target)  # not exists(): from Python 3.14 it hides an OSError
+
+    def discover(self, root: Path) -> list[Path]:
+        return _discover_files(root)
+
+    def read(self, path: str) -> str:
+        return _read_document(Path(path))
 
 def _src_loc(src: str, line: int, ir: GraphIR) -> str:
     """Human-readable provenance string for a ref site, a line break in the file or
@@ -9976,6 +10034,27 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     diff.add_argument("--json", dest="json_out", action="store_true", help="Output as JSON")
 
+    # mcp takes a folder and no document: _diff_argv() puts it in this shape too.
+    mcp = sub.add_parser(
+        "mcp",
+        prog=f"{p.prog} mcp",
+        description=(
+            "Serve the graph queries to an agent over the Model Context Protocol, on "
+            "stdin and stdout. The server only reads, and reads no document outside ROOT."
+        ),
+    )
+    mcp.add_argument("root", metavar="ROOT", help="The folder that the server reads")
+    mcp.add_argument(
+        "--config",
+        dest="mcp_config",
+        default=None,
+        metavar="CONFIG",
+        help=(
+            "The config file for every call; it may lie outside ROOT. Without it, "
+            "graph_config.json in ROOT, else the packaged config"
+        ),
+    )
+
     # lint (S5 [compiler-linter-split])
     lint_parser = sub.add_parser("lint")
     lint_parser.add_argument(
@@ -10101,7 +10180,12 @@ def _read_error(path: str, e: OSError | UnicodeDecodeError) -> str:
     return f"Error: cannot read '{_one_line(path)}': {e.strerror or e}"
 
 def _parse_document(
-    parser_mod: Any, path: str, config: Any, name: str, texts: list[str]
+    parser_mod: Any,
+    path: str,
+    config: Any,
+    name: str,
+    texts: list[str],
+    documents: _Documents,
 ) -> GraphIR:
     """The GraphIR of the document at *path*, parser_mod being the --parser module
     *name*. The default parser's document is read here, once, and its text appended
@@ -10115,25 +10199,29 @@ def _parse_document(
             sys.exit(_one_line(f"Error: --parser '{name}' did not return a GraphIR: {reason}"))
         return ir
     try:
-        text = _read_document(Path(path))
+        text = documents.read(path)
         texts.append(text)
         return _parse_text(text, path, config)
     except (OSError, UnicodeDecodeError) as e:
         sys.exit(_read_error(path, e))
 
 def _compile(
-    args: argparse.Namespace, loaded: tuple[Any, Any] | None = None
+    args: argparse.Namespace,
+    loaded: tuple[Any, Any] | None = None,
+    documents: _Documents | None = None,
 ) -> _Workspace:
     """The compiled args.document. loaded is (parser module, config) when the
-    caller compiles more than one path and has them already."""
+    caller compiles more than one path and has them already. documents finds and
+    reads the files; without it they are read as they are."""
     if loaded is None:
         # The config is loaded before the path is looked at, so an invalid
         # config is reported even for a missing path or a directory with no .md file.
         loaded = _load_parser(args), _parser_config(args)
     parser_mod, config = loaded
+    documents = documents or _Documents()
     target = Path(args.document)
     try:
-        found = _stat_found(target)  # not exists(): from Python 3.14 it hides an OSError
+        found = documents.stat(target)
     except OSError as e:  # a path the OS cannot inspect, e.g. a name too long
         # An OSError with no errno writes its text, as _read_error does.
         sys.exit(f"Error: path cannot be read: '{_one_line(str(target))}': {e.strerror or e}")
@@ -10143,17 +10231,22 @@ def _compile(
     texts: list[str] = []
     if stat.S_ISDIR(found.st_mode):
         try:
-            files = _discover_files(target)
+            files = documents.discover(target)
         except OSError as e:
             sys.exit(_read_error(e.filename, e))
         if not files:
             sys.exit(f"No .md files found under '{_one_line(str(target))}'")
         ir = merge(
-            [_parse_document(parser_mod, str(f), config, args.parser, texts) for f in files]
+            [
+                _parse_document(parser_mod, str(f), config, args.parser, texts, documents)
+                for f in files
+            ]
         )
     else:
         files = [target]
-        ir = _parse_document(parser_mod, args.document, config, args.parser, texts)
+        ir = _parse_document(
+            parser_mod, args.document, config, args.parser, texts, documents
+        )
 
     root_paths = root_relative_names(args.document, files)
     written_refs = {t: list(sites) for t, sites in _refs(ir).items()}
@@ -10706,62 +10799,61 @@ def _witness_text(witness: list[tuple[str, str]]) -> str:
     """A cycle witness as 'a -> b -> a', each name through _one_line."""
     return " -> ".join(_one_line(u) for u, _ in witness) + " -> " + _one_line(witness[0][0])
 
-def _print_check_json(
-    ws: _Workspace,
-    cycles: list[list[tuple[str, str]]],
-    orphans: list[str],
-    unknown_qualifiers: list[Any],
-    flow_cycles: list[list[tuple[str, str]]],
-    unknown_keys: list[Any],
-    invalid_values: list[Any],
-) -> None:
-    import json as _json
+@dataclass
+class _Checked:
+    """What check found, and whether that fails it."""
 
-    result = ws.result
-    print(
-        _json.dumps(
-            {
-                "files": len(ws.files),
-                "nodes": len(ws.ir.nodes),
-                "edges": len(ws.dag.edges),
-                # Information, never a finding: refs --json lists each site.
-                "citations": _citation_counts(_citations(ws)),
-                "cycles": cycles[0] if cycles else None,
-                # Flow cycles are information, never findings (S17 [causal-acyclicity]).
-                "flow_cycles": [[[u, v] for u, v in w] for w in flow_cycles],
-                "orphans": orphans,
-                "dangling_refs": {
-                    t: [[ln, s] for ln, s in sites]
-                    for t, sites in result.dangling_cites.items()
-                },
-                "dangling_edges": [[u, v, r] for u, v, r in result.dangling_edges],
-                "provenance_mismatches": [
-                    [nid, cf, af, loc]
-                    for nid, cf, af, loc in result.provenance_mismatches
-                ],
-                # The source stripped and the target as edges shows it, as binding
-                # keeps them.
-                "orphan_edges": [
-                    [u.strip(), v, r]
-                    for (u, _, r), v in zip(result.orphan_edges, _orphan_targets(ws), strict=True)
-                ],
-                "ambiguous_targets": result.ambiguous_targets,
-                "unknown_qualifiers": [
-                    [w.file, w.line, w.message] for w in unknown_qualifiers
-                ],
-                "unknown_metadata_keys": [[w.file, w.line, w.message] for w in unknown_keys],
-                "invalid_metadata_values": [
-                    [w.file, w.line, w.message] for w in invalid_values
-                ],
-                "findings": _check_findings(
-                    ws, cycles, orphans, unknown_qualifiers, unknown_keys, invalid_values
-                ),
-            },
-            # A --parser module's relation may be any hashable object: written as
-            # its str(), as the text report writes it.
-            default=str,
-        )
-    )
+    failed: bool
+    cycles: list[list[tuple[str, str]]]  # causal cycles
+    orphans: list[str]
+    unknown_qualifiers: list[Any]
+    flow_cycles: list[list[tuple[str, str]]]
+    unknown_keys: list[Any]
+    invalid_values: list[Any]
+
+def _check_report(ws: _Workspace, checked: _Checked) -> dict[str, Any]:
+    """The object of check --json. A --parser module's relation may be any hashable
+    object: it is written with default=str."""
+    cycles, orphans, result = checked.cycles, checked.orphans, ws.result
+    unknown_qualifiers, flow_cycles = checked.unknown_qualifiers, checked.flow_cycles
+    unknown_keys, invalid_values = checked.unknown_keys, checked.invalid_values
+    return {
+        "files": len(ws.files),
+        "nodes": len(ws.ir.nodes),
+        "edges": len(ws.dag.edges),
+        # Information, never a finding: refs --json lists each site.
+        "citations": _citation_counts(_citations(ws)),
+        "cycles": cycles[0] if cycles else None,
+        # Flow cycles are information, never findings (S17 [causal-acyclicity]).
+        "flow_cycles": [[[u, v] for u, v in w] for w in flow_cycles],
+        "orphans": orphans,
+        "dangling_refs": {
+            t: [[ln, s] for ln, s in sites]
+            for t, sites in result.dangling_cites.items()
+        },
+        "dangling_edges": [[u, v, r] for u, v, r in result.dangling_edges],
+        "provenance_mismatches": [
+            [nid, cf, af, loc]
+            for nid, cf, af, loc in result.provenance_mismatches
+        ],
+        # The source stripped and the target as edges shows it, as binding
+        # keeps them.
+        "orphan_edges": [
+            [u.strip(), v, r]
+            for (u, _, r), v in zip(result.orphan_edges, _orphan_targets(ws), strict=True)
+        ],
+        "ambiguous_targets": result.ambiguous_targets,
+        "unknown_qualifiers": [
+            [w.file, w.line, w.message] for w in unknown_qualifiers
+        ],
+        "unknown_metadata_keys": [[w.file, w.line, w.message] for w in unknown_keys],
+        "invalid_metadata_values": [
+            [w.file, w.line, w.message] for w in invalid_values
+        ],
+        "findings": _check_findings(
+            ws, cycles, orphans, unknown_qualifiers, unknown_keys, invalid_values
+        ),
+    }
 
 def _print_cycles_verdict(cycles: list[list[tuple[str, str]]]) -> None:
     """check's 'Cycles:' line; several causal cycles follow it, one line each."""
@@ -10774,16 +10866,11 @@ def _print_cycles_verdict(cycles: list[list[tuple[str, str]]]) -> None:
         for witness in cycles:
             print(f"  {_witness_text(witness)}")
 
-def _print_check_text(
-    ws: _Workspace,
-    cycles: list[list[tuple[str, str]]],
-    orphans: list[str],
-    unknown_qualifiers: list[Any],
-    flow_cycles: list[list[tuple[str, str]]],
-    unknown_keys: list[Any],
-    invalid_values: list[Any],
-) -> None:
-    result, n_files = ws.result, len(ws.files)
+def _print_check_text(ws: _Workspace, checked: _Checked) -> None:
+    cycles, orphans, result = checked.cycles, checked.orphans, ws.result
+    unknown_qualifiers, flow_cycles = checked.unknown_qualifiers, checked.flow_cycles
+    unknown_keys, invalid_values = checked.unknown_keys, checked.invalid_values
+    n_files = len(ws.files)
     label = f"Workspace Audit ({n_files} files, " if n_files > 1 else "Audit ("
     print(f"=== {label}{len(ws.ir.nodes)} nodes, {len(ws.dag.edges)} edges) ===")
     _print_cycles_verdict(cycles)
@@ -10863,7 +10950,7 @@ def _warn_if_no_nodes(ws: _Workspace) -> None:
             file=sys.stderr,
         )
 
-def _cmd_check(args: argparse.Namespace, ws: _Workspace) -> int:
+def _check(args: argparse.Namespace, ws: _Workspace) -> _Checked:
     cycles = ws.dag.cyclic_components()
     flow_cycles = ws.dag.flow_cycles()  # information only: never sets the exit code
     orphans = ws.dag.orphans()
@@ -10883,23 +10970,38 @@ def _cmd_check(args: argparse.Namespace, ws: _Workspace) -> int:
         or bool(unknown_keys)
         or bool(invalid_values)
     )
+    return _Checked(
+        failed,
+        cycles,
+        orphans,
+        unknown_qualifiers,
+        flow_cycles,
+        unknown_keys,
+        invalid_values,
+    )
+
+def _cmd_check(args: argparse.Namespace, ws: _Workspace) -> int:
+    checked = _check(args, ws)
 
     if args.format == "sarif":
         _print_sarif(
             _check_findings(
-                ws, cycles, orphans, unknown_qualifiers, unknown_keys, invalid_values
+                ws,
+                checked.cycles,
+                checked.orphans,
+                checked.unknown_qualifiers,
+                checked.unknown_keys,
+                checked.invalid_values,
             )
         )
     elif args.json_out or args.format == "json":
-        _print_check_json(
-            ws, cycles, orphans, unknown_qualifiers, flow_cycles, unknown_keys, invalid_values
-        )
+        import json as _json
+
+        print(_json.dumps(_check_report(ws, checked), default=str))
     else:
-        _print_check_text(
-            ws, cycles, orphans, unknown_qualifiers, flow_cycles, unknown_keys, invalid_values
-        )
+        _print_check_text(ws, checked)
     _warn_if_no_nodes(ws)
-    return 1 if failed else 0
+    return 1 if checked.failed else 0
 
 def _cmd_cycles(args: argparse.Namespace, ws: _Workspace) -> int:
     # Shows the same cycles as check: one per E_CYCLE finding (_cmd_check).
@@ -11001,12 +11103,16 @@ def _citation_counts(citations: list[dict[str, Any]]) -> dict[str, int]:
     resolved = sum(1 for c in citations if c["resolved"] is not None)
     return {"sites": len(citations), "resolved": resolved}
 
+def _refs_report(ws: _Workspace) -> dict[str, Any]:
+    """The object of refs --json."""
+    citations = _citations(ws)
+    return {**_citation_counts(citations), "citations": citations}
+
 def _cmd_refs(args: argparse.Namespace, ws: _Workspace) -> int:
     if args.json_out:
         import json as _json
 
-        citations = _citations(ws)
-        print(_json.dumps({**_citation_counts(citations), "citations": citations}))
+        print(_json.dumps(_refs_report(ws)))
         return 0
     # The target and the citing source are escaped, so each row stays one line.
     # A row whose key names no declared node keeps its written form, marked
@@ -11043,20 +11149,28 @@ def _hit_line(hit: SearchHit) -> str:
     parts = (hit.id, aliases, where, lead)
     return "  ".join(_one_line(part) for part in parts if part is not None)
 
-def _cmd_search(args: argparse.Namespace, ws: _Workspace) -> int:
-    total, hits = search_nodes(
+def _search(args: argparse.Namespace, ws: _Workspace) -> tuple[int, list[SearchHit]]:
+    return search_nodes(
         ws.ir,
         args.query,
         node_type=args.node_type,
         limit=args.limit,
         root_paths=ws.root_paths,
     )
+
+def _search_report(args: argparse.Namespace, ws: _Workspace) -> dict[str, Any]:
+    """The object of search --json."""
+    total, hits = _search(args, ws)
+    return {"query": args.query, "total": total, "hits": [asdict(hit) for hit in hits]}
+
+def _cmd_search(args: argparse.Namespace, ws: _Workspace) -> int:
     if args.json_out:
         import json as _json
 
-        found = [asdict(hit) for hit in hits]
-        print(_json.dumps({"query": args.query, "total": total, "hits": found}))
-    elif not hits:
+        print(_json.dumps(_search_report(args, ws)))
+        return 0
+    _, hits = _search(args, ws)
+    if not hits:
         print("No match.")
     else:
         for hit in hits:
@@ -11114,36 +11228,49 @@ def _reached_records(ir: GraphIR, reached: list[Reached]) -> list[dict[str, Any]
         )
     return records
 
+def _reach(
+    args: argparse.Namespace, ws: _Workspace, node_id: str
+) -> tuple[set[str] | None, list[Reached]]:
+    """The --relation filter, and the nodes that Graph.reach() finds from node_id."""
+    relations = _relation_filter(args, ws)
+    upstream = args.command == "ancestors"
+    reached = ws.dag.reach(node_id, upstream=upstream, depth=args.depth, relations=relations)
+    return relations, reached
+
+def _related_report(args: argparse.Namespace, ws: _Workspace) -> dict[str, Any]:
+    """The object of ancestors --json and descendants --json."""
+    node_id = _query_node(args, ws)
+    relations, reached = _reach(args, ws, node_id)
+    return {
+        "node": node_id,
+        "direction": args.command,
+        "depth": args.depth,
+        "relations": None if relations is None else sorted(relations),
+        "total": len(reached),
+        "nodes": _reached_records(ws.ir, reached),
+    }
+
 def _cmd_related(args: argparse.Namespace, ws: _Workspace) -> int:
     """ancestors and descendants. Without an option the list is Graph.ancestors() or
     descendants(), which hold the start node when it lies on a cycle; with one, it is
     Graph.reach(), which does not."""
-    upstream = args.command == "ancestors"
+    if args.json_out:
+        import json as _json
+
+        print(_json.dumps(_related_report(args, ws)))
+        return 0
     node_id = _query_node(args, ws)
-    if args.depth is None and args.relation is None and not args.json_out:
+    if args.depth is None and args.relation is None:
+        upstream = args.command == "ancestors"
         ids = ws.dag.ancestors(node_id) if upstream else ws.dag.descendants(node_id)
     else:
-        relations = _relation_filter(args, ws)
-        reached = ws.dag.reach(node_id, upstream=upstream, depth=args.depth, relations=relations)
-        if args.json_out:
-            import json as _json
-
-            result = {
-                "node": node_id,
-                "direction": args.command,
-                "depth": args.depth,
-                "relations": None if relations is None else sorted(relations),
-                "total": len(reached),
-                "nodes": _reached_records(ws.ir, reached),
-            }
-            print(_json.dumps(result))
-            return 0
-        ids = {found.node_id for found in reached}
+        ids = {found.node_id for found in _reach(args, ws, node_id)[1]}
     label = args.command.capitalize()
     print(f"{label} of {_one_line(args.node_id)}: {sorted(ids) or 'none'}")
     return 0
 
-def _cmd_export(args: argparse.Namespace, ws: _Workspace) -> int:
+def _export_output(args: argparse.Namespace, ws: _Workspace) -> str:
+    """What export writes, or its error line."""
 
     # Every 'Export error:' line is one line, the --format value included;
     # get_formatter writes its messages, an exception's text through
@@ -11159,8 +11286,7 @@ def _cmd_export(args: argparse.Namespace, ws: _Workspace) -> int:
             output = formatter(ws.ir)
         except MermaidLabelError as e:
             sys.exit(f"Export error: {_one_line(str(e))}")
-        print(output)
-        return 0
+        return output
     # Any exception from a plugin formatter is its error, its line one line. Its
     # output is turned into text here, so a str() that raises is that error too;
     # str.__str__ keeps a str subclass from a __str__ as print writes it, without
@@ -11173,7 +11299,10 @@ def _cmd_export(args: argparse.Namespace, ws: _Workspace) -> int:
             "Export error: "
             + _one_line(f"formatter '{args.format}' failed: " + _exception_text(e))
         )
-    print(output)
+    return output
+
+def _cmd_export(args: argparse.Namespace, ws: _Workspace) -> int:
+    print(_export_output(args, ws))
     return 0
 
 def _cmd_export_markdown(args: argparse.Namespace) -> int:
@@ -11289,14 +11418,15 @@ def _write_bytes(data: bytes) -> None:
 _NO_DOCUMENT = "\0"
 
 def _diff_argv(argv: list[str]) -> list[str]:
-    """argv, with a placeholder document before 'diff' when that is its first
-    argument that is no option: 'diff OLD NEW' has no document."""
+    """argv, with a placeholder document before 'diff' or 'mcp' when that is its
+    first argument that is no option: 'diff OLD NEW' and 'mcp ROOT' have no
+    document."""
     i = 0
     while i < len(argv) and argv[i].startswith("-"):
         # --config and --parser, abbreviated too, take the next argument.
         takes = len(argv[i]) > 2 and any(f.startswith(argv[i]) for f in ("--config", "--parser"))
         i += 2 if takes else 1
-    if argv[i : i + 1] != ["diff"]:
+    if argv[i : i + 1] not in (["diff"], ["mcp"]):
         return argv
     return [*argv[:i], _NO_DOCUMENT, *argv[i:]]
 
@@ -11312,11 +11442,9 @@ def _compile_version(
             raise
         sys.exit(f"{side}: {e.code}")
     except ValueError as e:
-        parser = "prosedag.parsers.markdown_parser"
-        if _is_error(e, DuplicateNodeError, "prosedag.ir"):
-            sys.exit(f"{side}: {e}")
-        if _is_error(e, ConfigError, parser) or _is_error(e, NestingLimitError, parser):
-            sys.exit(f"{side}: Error: {_one_line(str(e))}")
+        line = _error_line(e)
+        if line is not None:
+            sys.exit(f"{side}: {line}")
         raise
     if not ws.ir.nodes:
         print(f"Warning: {side}: no nodes found.", file=sys.stderr)
@@ -11543,8 +11671,33 @@ def _cmd_diff(args: argparse.Namespace) -> int:
         print("\n".join(_diff_text(report)))
     return 0
 
-# Graph commands, keyed by subparser name. `lint` does not compile the graph, and
-# `diff` compiles two.
+# --- MCP ---
+
+_MCP_NEEDS = (
+    "Error: the mcp command needs the installed package, Python 3.11 or later and the "
+    'mcp extra: pip install "prosedag[mcp] @ git+https://github.com/prosedag/prosedag"'
+)
+
+def _has_mcp_sdk() -> bool:
+    """True on Python 3.11 or later with version 2 of the MCP SDK, which has
+    mcp_types."""
+    if sys.version_info < (3, 11):
+        return False
+    try:
+        import mcp_types  # noqa: F401
+        from mcp.server import Server  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+def _cmd_mcp(args: argparse.Namespace) -> int:
+    if not _has_mcp_sdk():
+        sys.exit(_MCP_NEEDS)
+
+    sys.exit(_MCP_NEEDS)  # this script has no server
+
+# Graph commands, keyed by subparser name. `lint` does not compile the graph,
+# `diff` compiles two, and `mcp` serves them.
 _GRAPH_COMMANDS: dict[str, Callable[[argparse.Namespace, _Workspace], int]] = {
     "check": _cmd_check,
     "cycles": _cmd_cycles,
@@ -11580,6 +11733,16 @@ def _is_error(e: ValueError, cls: type[ValueError], module: str) -> bool:
     return isinstance(e, cls) or any(
         (c.__module__, c.__name__) == (module, cls.__name__) for c in type(e).__mro__
     )
+
+def _error_line(e: ValueError) -> str | None:
+    """The line that ends a run on *e*; None for an error that is not one of these."""
+    parser = "prosedag.parsers.markdown_parser"
+    if _is_error(e, ConfigError, parser) or _is_error(e, NestingLimitError, parser):
+        # One line, whatever the file name holds; the error keeps the raw name.
+        return f"Error: {_one_line(str(e))}"
+    if _is_error(e, DuplicateNodeError, "prosedag.ir"):
+        return str(e)
+    return None
 
 def _fatal_finding(e: ValueError) -> dict[str, Any] | None:
     """The finding of an error that stops the compilation and has a code of its own,
@@ -11642,14 +11805,9 @@ def main() -> None:
     try:
         _main()
     except ValueError as e:
-        if any(
-            _is_error(e, cls, "prosedag.parsers.markdown_parser")
-            for cls in (ConfigError, NestingLimitError)
-        ):
-            # One line, whatever the file name holds; the error keeps the raw name.
-            sys.exit(f"Error: {_one_line(str(e))}")
-        if _is_error(e, DuplicateNodeError, "prosedag.ir"):
-            sys.exit(str(e))
+        line = _error_line(e)
+        if line is not None:
+            sys.exit(line)
         raise
     except BrokenPipeError as e:
         # The reader of stdout is gone. With buffered output the shutdown flush
@@ -11672,6 +11830,26 @@ def main() -> None:
             with contextlib.suppress(OSError, ValueError):
                 reconfigure(errors=errors)
 
+def _no_document_args(
+    parser: argparse.ArgumentParser, args: argparse.Namespace
+) -> None:
+    """diff and mcp, which take no document: a usage error for one, and --config and
+    --parser written after the command."""
+    if args.command == "diff":
+        if args.document != _NO_DOCUMENT:
+            parser.error("diff takes no document before it: diff OLD NEW")
+        if args.diff_config is not None:
+            args.config = args.diff_config
+        if args.diff_parser is not None:
+            args.parser = args.diff_parser
+        return
+    if args.document != _NO_DOCUMENT:
+        parser.error("mcp takes no document before it: mcp ROOT")
+    if args.parser != _DEFAULT_PARSER:
+        parser.error("mcp takes no --parser")
+    if args.mcp_config is not None:
+        args.config = args.mcp_config
+
 def _main() -> None:
     if "--schema" in sys.argv:
         _print_schema()
@@ -11681,13 +11859,8 @@ def _main() -> None:
     args = parser.parse_args(_diff_argv(sys.argv[1:]))
     if args.command == "check" and args.json_out and args.format not in (None, "json"):
         parser.error(f"--json cannot be used with --format {args.format}")
-    if args.command == "diff":
-        if args.document != _NO_DOCUMENT:
-            parser.error("diff takes no document before it: diff OLD NEW")
-        if args.diff_config is not None:
-            args.config = args.diff_config
-        if args.diff_parser is not None:
-            args.parser = args.diff_parser
+    if args.command in ("diff", "mcp"):
+        _no_document_args(parser, args)
     # Checked here, before parser dispatch, so that neither --parser nor a
     # command that never loads the config can bypass it.
     if args.config is not None:
@@ -11703,6 +11876,8 @@ def _main() -> None:
         code = _cmd_lint(args)
     elif args.command == "diff":
         code = _cmd_diff(args)
+    elif args.command == "mcp":
+        code = _cmd_mcp(args)
     elif markdown:
         code = _cmd_export_markdown(args)
     else:

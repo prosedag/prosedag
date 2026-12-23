@@ -13,7 +13,11 @@ requires-python = ">=3.10"
 dependencies = ["markdown-it-py>=3.0"]  # disable("text_join") needs 3.0
 
 [project.optional-dependencies]
+# prosedag mcp. The SDK needs Python 3.11; on 3.10 the extra installs nothing.
+mcp = ["mcp>=2.4,<3; python_version >= '3.11'"]
 dev = [
+    # The server's tests run on 3.11 and later.
+    "mcp>=2.4,<3; python_version >= '3.11'",
     "pytest>=8.0",
     "mypy>=1.10",
     "ruff>=0.5",
@@ -90,3 +94,9 @@ warn_unused_ignores = true
 warn_no_return = true
 check_untyped_defs = true
 no_implicit_optional = true
+
+# mypy checks as Python 3.10, where the MCP SDK cannot be installed.
+[[tool.mypy.overrides]]
+module = ["anyio", "anyio.*", "mcp", "mcp.*", "mcp_types", "mcp_types.*"]
+ignore_missing_imports = true
+follow_imports = "skip"

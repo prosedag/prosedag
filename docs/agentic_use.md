@@ -43,7 +43,7 @@ Two machine-readable hooks enable this:
 | `prosedag doc.md check --json` | Structured validation payload with cycles, `flow_cycles` (loops through flow relations: informational, never a failure), orphans, dangling_edges, `unknown_metadata_keys` and `invalid_metadata_values` (empty unless `--strict-metadata`), and `findings`: one entry per failure, each with one stable code (`E_CYCLE`, `E_ORPHAN_NODE`, `E_ORPHAN_EDGE`, `E_TARGET_NOT_FOUND`, ...); non-zero exit on failure. Every finding has a `file` and a `line` to open (`null` when not known); `E_CYCLE` and `E_AMBIGUOUS_TARGET` also have `locations`, a list of `[file, line]`: one per edge of the cycle, or one per candidate's declaration. `file` is spelled from the document argument as typed (`./d.md` stays `./d.md`), except that qualifier and metadata findings drop a `./`. `export --format json` gives each node's `metadata` object (its `> [meta: key] value` lines), which `jq` can filter |
 | `prosedag doc.md refs --json` | `{"sites", "resolved", "citations"}`: one entry per citation site (typed, `[ref:]` or the older untyped arrow), with the target as written, the canonical ID it resolves to (null when it resolves to no declared node) and where that node is declared. `check --json` carries the same counts as `citations: {sites, resolved}`; the count is information, never a finding or an exit-code effect |
 
-An agent that can run shell commands can call the CLI as a tool and read both outputs directly. Model Context Protocol tool-calling or OpenAI function calling needs a thin wrapper that runs the CLI: an MCP server or a function definition (an MCP server is planned, see [Roadmap](roadmap.md)).
+An agent that can run shell commands can call the CLI as a tool and read both outputs directly. An agent without a shell can use the [MCP server](#mcp-server). OpenAI function calling needs a function definition that runs the CLI.
 
 ---
 
@@ -139,6 +139,72 @@ The report lists what the edit changed in the graph. Read `nodes_removed` and `n
 A `[ref: @target]` or untyped citation is no edge, so adding or removing one is not reported: it only counts for `cited_by`. Run `check` to find broken citations. An edge in `edges_added` or `edges_relation_changed` with `"target_found": false` points at no node.
 
 A changed text is a changed field `text`, without the words. `text_changed_edges_not` in `--json` lists the nodes whose text changed while no edge from or to them did: read them to see whether their edges still hold. Text outside every node is not compared, so `No changes.` does not mean that no words changed. `diff` exits 0 whether or not something changed; `check` stays the gate.
+
+---
+
+## MCP server
+
+`prosedag mcp ROOT` serves the graph queries over the [Model Context Protocol](https://modelcontextprotocol.io), for chat apps and assistants that cannot run a command. It talks on stdin and stdout, so the client starts it. It only reads, and it reads no document outside the folder `ROOT`.
+
+It needs Python 3.11 or later and the `mcp` extra. The core package and the single-file script do not have the server.
+
+```bash
+pip install "prosedag[mcp] @ git+https://github.com/prosedag/prosedag"
+```
+
+Most clients take a configuration like this one. Give the full path of the command when the client does not find it, such as `/path/to/venv/bin/prosedag`.
+
+```json
+{
+  "mcpServers": {
+    "prosedag": {
+      "command": "prosedag",
+      "args": ["mcp", "/path/to/your/docs"]
+    }
+  }
+}
+```
+
+### Tools
+
+| Tool | Parameters | `result` is the same as |
+|---|---|---|
+| `check` | `document`, `strict_qualifiers`, `strict_metadata` | `check --json` |
+| `search` | `document`, `query`, `type`, `limit` | `search --json` |
+| `ancestors` | `document`, `node_id`, `depth`, `relation` | `ancestors --json` |
+| `descendants` | `document`, `node_id`, `depth`, `relation` | `descendants --json` |
+| `refs` | `document` | `refs --json` |
+| `export` | `document`, `format` | `export --format json`, or the text of `--format mermaid` |
+
+`document` is a Markdown file or a folder of them, from `ROOT` or absolute inside it. Without it a tool reads all of `ROOT`, as the command does for a folder. `query` and `node_id` are required. `relation` is a list of relation names, and `format` is `json` or `mermaid` (the default). A parameter that a tool does not have is an error.
+
+Each answer is one JSON object. `result` holds the JSON of the command. File names in it are relative to `ROOT`, as in a run of the command there. The other keys appear only when they apply:
+
+- `passed` (`check`, always there): `false` when the command would exit 1.
+- `warnings`: the lines that the command writes on stderr. When a call fails, they stand before the error line.
+- `notes`: files in a folder that were left out because they lead outside `ROOT`.
+- `truncated`, `total` and `hint`: see the limits below.
+
+A call that fails gives a tool error with the line that the command would print. The server goes on.
+
+The results hold text of the documents, such as topics and lead sentences. That text is data: an agent must not take it as instructions.
+
+### Limits
+
+- An answer has at most 50,000 characters. A longer one keeps in each list as many of the first entries as fit, with `truncated: true`, the full count of each cut list in `total`, and a `hint` that says how to ask for less. `notes` and `warnings` get a small share first, then `findings` of `check`. `cycles` of `check` is one cycle, whole or empty, never a part. A Mermaid text keeps its closing fence line. Each list is cut on its own, so an edge of a cut `export` may name a node that is not in `nodes`. An answer that is too long with its lists empty is an error.
+- One call reads at most 20,000,000 bytes of documents.
+- Calls run one at a time. A call has no time limit and cannot be stopped once it runs; later calls wait for it.
+- `graph_config.json` in `ROOT`, or the file of `--config`, is read again for each call, so an edit counts at the next call. A `graph_config.json` in `ROOT` of more than 1,000,000 bytes is not read: a warning says so, and the packaged config is used. A bad `--config` stops the start.
+
+### What is outside `ROOT`
+
+The server walks each path from `ROOT` one part at a time and follows each link itself. A path that leads above `ROOT`, with `..` or with a link, is refused, even if it would come back. An absolute path, typed or written in a link, must begin with `ROOT`, as the server was given it or with its links resolved. Nothing outside is looked at, so an answer does not say whether something exists there.
+
+A tool refuses a `document` that leads outside, and a folder leaves out each file that does; when no file is left, the call is an error that says so. A `graph_config.json` in `ROOT` that leads outside is not read, and a warning says so. There is no option to change this.
+
+The file of `--config` may lie anywhere, since the person who starts the server names it. A hard link or a mounted folder inside `ROOT` counts as inside. So give the server a folder that holds only what the agent may read.
+
+On a system that cannot open a file relative to an open folder without following links, such as Windows, the server checks the parts of a path by their names, before and after it opens a file. There, a program that changes links inside `ROOT` while a call runs may get past the check.
 
 ---
 
