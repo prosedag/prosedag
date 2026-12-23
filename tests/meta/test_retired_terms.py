@@ -14,6 +14,9 @@ Worklist (every remaining occurrence, with its replacement):
 
 Opt-out: a line containing "retired-term-ok:" followed by a reason is skipped.
 
+CHANGELOG.md is read above its newest released heading only (changelog.py): a
+released entry may name what was renamed since.
+
 standalone/prosedag_cli.py is excluded (generated - regenerate it instead).
 """
 
@@ -21,10 +24,15 @@ from __future__ import annotations
 
 import functools
 import re
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from changelog import current_text  # noqa: E402
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _THIS_FILE = Path(__file__).resolve()
@@ -37,7 +45,7 @@ _SCAN_ROOTS: list[tuple[str, tuple[str, ...]]] = [
     ("scripts", ("build_amalgam.py",)),
     ("docs", ("**/*.md",)),
     ("skills", ("**/*.md",)),
-    (".", ("README.md", "AGENTS.md", "CONTRIBUTING.md")),
+    (".", ("README.md", "AGENTS.md", "CONTRIBUTING.md", "CHANGELOG.md")),
     ("samples", ("**/*.md", "**/*.json")),
 ]
 _EXCLUDED_PARTS = frozenset({"__pycache__", ".venv", ".pytest_cache"})
@@ -129,7 +137,7 @@ def _scan_files() -> list[Path]:
 
 @functools.cache
 def _read_lines(fpath: Path) -> tuple[str, ...]:
-    return tuple(fpath.read_text(encoding="utf-8").splitlines())
+    return tuple(current_text(fpath).splitlines())
 
 
 def _display(fpath: Path) -> str:
@@ -161,7 +169,7 @@ def test_discovery_is_non_empty() -> None:
     files = _scan_files()
     assert len(files) >= 40, f"Expected at least 40 files to scan, found {len(files)}"
     assert _REPO_ROOT / "skills" / "prosedag" / "SKILL.md" in files
-    for name in ("AGENTS.md", "CONTRIBUTING.md"):
+    for name in ("AGENTS.md", "CONTRIBUTING.md", "CHANGELOG.md"):
         assert _REPO_ROOT / name in files, f"{name} is not scanned"
 
 
@@ -186,6 +194,16 @@ def test_retired_terms_canary(tmp_path: Path) -> None:
     content_hits = _find_hits(re.compile(_term("content-node-set").pattern), [sample])
     assert [h.split(":")[1] for h in class_hits] == ["1"]
     assert [h.split(":")[1] for h in content_hits] == ["1"]
+
+
+def test_canary_changelog_terms_are_read_above_its_releases_only(tmp_path: Path) -> None:
+    doc = tmp_path / "CHANGELOG.md"
+    doc.write_text(
+        "## Unreleased\n\nProductionDAG\n\n## 0.1.0 - 2026-12-23\n\nProductionDAG\n",
+        encoding="utf-8",
+    )
+    hits = _find_hits(re.compile(_term("production-dag-class").pattern), [doc])
+    assert [h.split(":")[1] for h in hits] == ["3"]
 
 
 # ---------------------------------------------------------------------------

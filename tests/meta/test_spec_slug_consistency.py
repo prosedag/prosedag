@@ -24,16 +24,24 @@ Exempt from the spelled-out form only: a doc's references to its own sections
 (`_OWN_SECTIONS`, by file and number). The samples use
 `§` for their own sections, so only `section n` and `Form n.n` are checked there.
 
+CHANGELOG.md is read above its newest released heading only (changelog.py): a
+released entry may cite an ordinal that was renumbered since.
+
 standalone/prosedag_cli.py is excluded (generated), and so is this file (canary text).
 """
 
 from __future__ import annotations
 
 import re
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from changelog import current_text  # noqa: E402
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _THIS_FILE = Path(__file__).resolve()
@@ -50,6 +58,7 @@ _SCAN_GLOBS = (
     "README.md",
     "AGENTS.md",
     "CONTRIBUTING.md",
+    "CHANGELOG.md",
     "scripts/*.py",
     "samples/**/*.md",
 )
@@ -142,6 +151,7 @@ def test_discovery_is_non_empty() -> None:
         "README.md",
         "AGENTS.md",
         "CONTRIBUTING.md",
+        "CHANGELOG.md",
         "prosedag/linter.py",
         "skills/prosedag/SKILL.md",
         "scripts/conformance_reader.py",
@@ -168,7 +178,7 @@ def test_registry_is_well_formed() -> None:
     "path", _FILES, ids=lambda p: p.relative_to(_REPO_ROOT).as_posix()
 )
 def test_citations_match_registry(path: Path) -> None:
-    text = path.read_text(encoding="utf-8")
+    text = current_text(path)
     name = path.relative_to(_REPO_ROOT).as_posix()
     found = _violations(text, _REGISTRY, allow_bare=path == _SPEC, name=name)
     report = [f"{name}:{v.line}: {v.problem}" for v in found]
@@ -288,6 +298,16 @@ def test_canary_audit_rule_citations() -> None:
     assert problems("P2 [gate-soundness]") == ["unknown slug [gate-soundness]"]
     assert problems("R2 [control-flow]") == ["R2 [control-flow] should be R1 [control-flow]"]
     assert problems("R12 [audit-searchability] and P2 [`verdict-integrity`], case P1.") == []
+
+
+def test_canary_changelog_citations_are_read_above_its_releases_only(tmp_path: Path) -> None:
+    doc = tmp_path / "CHANGELOG.md"
+    doc.write_text(
+        "## Unreleased\n\nS10 [supersession]\n\n## 0.1.0 - 2026-12-23\n\nS10 [supersession]\n",
+        encoding="utf-8",
+    )
+    found = _violations(current_text(doc), _REGISTRY, allow_bare=False)
+    assert [v.line for v in found] == [3]
 
 
 def test_canary_definition_parses() -> None:
