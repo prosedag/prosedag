@@ -74,6 +74,14 @@ This returns only the exact downstream nodes — deterministic, a few lines inst
 
 Any `ancestors`, `descendants`, or `chain` query works the same way: the agent formulates the target node ID and issues the command; proseDAG returns the exact reachable set.
 
+On a large graph, `ancestors` and `descendants` take options that keep the answer short:
+
+```bash
+prosedag docs/ descendants @decision:legacy-session-store --depth 2 --json
+```
+
+`--depth N` stops after N steps. `--relation NAME`, which can be repeated, follows only edges with those relations, and the depth then counts only those steps. No relation is left out unless you ask: parents and children are joined by containment relations such as `contains`, so name them too if you want them. A name that no edge has is an error that lists the relations in the graph. `--json` gives `node`, `direction`, `depth`, `relations`, `total` and `nodes`, sorted by distance, then ID. Each entry has `id`, `type`, `topic`, `file`, `line`, `distance` and `via`, the `source`, `target` and `relation` of the last edge of a shortest path. An endpoint that no declaration names has `null` for `type`, `topic`, `file` and `line`. On a cycle, the list without options holds the start node itself; with any of these options it does not.
+
 When the agent knows what a node is about but not its ID, `search` finds it:
 
 ```bash

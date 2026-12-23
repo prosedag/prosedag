@@ -5320,10 +5320,24 @@ def _merged_by_line(warnings: list[LintWarning], guards: list[LintWarning]) -> l
 # ── 4. Engine ─────────────────────────────────────────────────────────────────
 from collections import deque
 from collections.abc import Iterator
+from collections.abc import Set as AbstractSet
+from dataclasses import dataclass
 
 # ---------------------------------------------------------------------------
 # DAG
 # ---------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class Reached:
+    """A node a traversal from a start node found (Graph.reach)."""
+
+    node_id: str
+    distance: int  # edges on a shortest path from the start node
+    via: tuple[str, str, str]  # the last edge of that path, as in the graph
+
+def _edge_order(edge: tuple[str, str, str]) -> tuple[str, str, str]:
+    """Edges by source, target and relation; a plugin's relation need not be a str."""
+    return edge[0], edge[1], f"{edge[2]}"
 
 class Graph:
     """A directed multigraph of typed edges.
@@ -5562,6 +5576,50 @@ class Graph:
                 visited.add(curr)
                 queue.extend(self.adj.get(curr, []))
         return visited
+
+    def relation_names(self) -> set[str]:
+        """The relations the edges have, each as text."""
+        return {f"{relation}" for _, _, relation in self.edges}
+
+    def reach(
+        self,
+        start: str,
+        *,
+        upstream: bool,
+        depth: int | None = None,
+        relations: AbstractSet[str] | None = None,
+    ) -> list[Reached]:
+        """The nodes reached from start, breadth-first, sorted by distance, then ID.
+
+        upstream follows edges from target to source (ancestors), else from source
+        to target (descendants). Only edges with a relation in relations (all when
+        None) are followed, and depth limits the number of those steps. via is the
+        smallest edge (_edge_order) that ends a shortest path. start is not listed,
+        even when a cycle leads back to it.
+        """
+        steps: dict[str, list[tuple[str, tuple[str, str, str]]]] = {}
+        for edge in self.edges:
+            source, target, relation = edge
+            if relations is None or f"{relation}" in relations:
+                near, far = (target, source) if upstream else (source, target)
+                steps.setdefault(near, []).append((far, edge))
+        seen = {start}
+        frontier = [start]
+        found: list[Reached] = []
+        distance = 0
+        while frontier and (depth is None or distance < depth):
+            distance += 1
+            level: dict[str, tuple[str, str, str]] = {}
+            for node in frontier:
+                for far, edge in steps.get(node, ()):
+                    if far in seen:
+                        continue
+                    if far not in level or _edge_order(edge) < _edge_order(level[far]):
+                        level[far] = edge
+            frontier = sorted(level)
+            seen.update(frontier)
+            found += [Reached(node, distance, level[node]) for node in frontier]
+        return found
 
     def orphans(self) -> list[str]:
         return [
@@ -6039,6 +6097,46 @@ _FINDING = (
     "per entry of 'candidates' (its declaration)."
 )
 
+# ancestors and descendants take the same options and write the same JSON.
+_RELATED_FLAGS = {
+    "--depth": {
+        "type": "integer",
+        "default": None,
+        "description": (
+            "Stop after this many steps, at least 1. With --relation, only the steps "
+            "over those relations count."
+        ),
+    },
+    "--relation": {
+        "type": "string",
+        "default": None,
+        "description": "Follow only edges with this relation. Repeatable.",
+    },
+    "--json": {
+        "type": "boolean",
+        "default": False,
+        "description": "One object with each node's distance and the edge that reached it.",
+    },
+}
+
+def _related_json(direction: str) -> dict:
+    """The --json shape of ancestors and descendants."""
+    return {
+        "node": "string: the canonical ID of <node_id>",
+        "direction": f"'{direction}'",
+        "depth": "int, or null without --depth",
+        "relations": "sorted list of the --relation names, or null without --relation",
+        "total": "int",
+        "nodes": (
+            "[{id, type, topic, file, line, distance, via: {source, target, relation}}], "
+            "sorted by distance, then id. distance is the number of edges on a shortest "
+            "path. via is the last edge of such a path, the smallest by source, target "
+            "and relation when there are several; source and target are as in the graph. "
+            "type, topic, file and line are null when the parser records none, as for a "
+            "node that is not declared."
+        ),
+    }
+
 COMMANDS: list[dict[str, Any]] = [
     {
         "name": "check",
@@ -6380,7 +6478,10 @@ COMMANDS: list[dict[str, Any]] = [
         "name": "ancestors",
         "description": (
             "All nodes that reach <node_id> upstream (BFS on incoming edges). "
-            "Exit 1 if <node_id> does not resolve to a declared node."
+            "Without options the list holds <node_id> itself when it lies on a cycle; "
+            "with --depth, --relation or --json it does not. "
+            "Exit 1 if <node_id> does not resolve to a declared node, or if a --relation "
+            "name is the relation of no edge."
         ),
         "positional_args": [
             {
@@ -6393,17 +6494,24 @@ COMMANDS: list[dict[str, Any]] = [
                 ),
             },
         ],
-        "flags": {},
+        "flags": _RELATED_FLAGS,
         "output": {
             "default": "Sorted list of ancestor node IDs, or 'none'.",
+            "json": _related_json("ancestors"),
         },
-        "examples": ["prosedag doc.md ancestors @argument:source-orthogonality"],
+        "examples": [
+            "prosedag doc.md ancestors @argument:source-orthogonality",
+            "prosedag docs/ ancestors @argument:source-orthogonality --depth 2 --relation supports --json",
+        ],
     },
     {
         "name": "descendants",
         "description": (
             "All nodes reachable downstream from <node_id> (BFS on outgoing edges). "
-            "Exit 1 if <node_id> does not resolve to a declared node."
+            "Without options the list holds <node_id> itself when it lies on a cycle; "
+            "with --depth, --relation or --json it does not. "
+            "Exit 1 if <node_id> does not resolve to a declared node, or if a --relation "
+            "name is the relation of no edge."
         ),
         "positional_args": [
             {
@@ -6416,11 +6524,15 @@ COMMANDS: list[dict[str, Any]] = [
                 ),
             },
         ],
-        "flags": {},
+        "flags": _RELATED_FLAGS,
         "output": {
             "default": "Sorted list of descendant node IDs, or 'none'.",
+            "json": _related_json("descendants"),
         },
-        "examples": ["prosedag doc.md descendants @claim:central-thesis"],
+        "examples": [
+            "prosedag doc.md descendants @claim:central-thesis",
+            "prosedag docs/ descendants @claim:central-thesis --depth 2 --relation supports --json",
+        ],
     },
     {
         "name": "export",
@@ -6630,7 +6742,7 @@ NOTES = [
     "Usage: 'prosedag <document> [--config PATH] [--parser MODULE] <command> [command arguments]'. <document>, a Markdown file or a directory of them, is required except with --schema, --version or --help.",
     "Node IDs use the format @type:slug (e.g. @argument:source-orthogonality). Aliases [@ALIAS] and file.md#@id targets resolve to that ID through one workspace-wide resolver.",
     "The 'nodes' field in check --json counts declared nodes only; edge endpoints that resolve to no declared node are not counted.",
-    "Exit codes: 0 = success; 1 = a check / cycles failure, lint --strict-lint warnings, or an error (missing input path, a path or directory that cannot be read, a found path that is not a regular file, a file that is not UTF-8 text, a document with content nested 100 or more levels deep, missing or invalid --config, parser import failure, a --parser result that is not a GraphIR, lint with a --parser other than the default, check --strict-qualifiers or --strict-metadata with a --parser other than the default, unknown or unloadable export format, a third-party formatter that raises, a mermaid label or relation that cannot be written, node not found); 2 = usage error (argparse: no command, unknown argument, missing node ID; or --schema followed by a word when no command name is given); 120 = stdout was closed before all output was written (for example by 'head'); the command's own exit code is lost.",
+    "Exit codes: 0 = success; 1 = a check / cycles failure, lint --strict-lint warnings, or an error (missing input path, a path or directory that cannot be read, a found path that is not a regular file, a file that is not UTF-8 text, a document with content nested 100 or more levels deep, missing or invalid --config, parser import failure, a --parser result that is not a GraphIR, lint with a --parser other than the default, check --strict-qualifiers or --strict-metadata with a --parser other than the default, an ancestors or descendants --relation that no edge has, unknown or unloadable export format, a third-party formatter that raises, a mermaid label or relation that cannot be written, node not found); 2 = usage error (argparse: no command, unknown argument, missing node ID; or --schema followed by a word when no command name is given); 120 = stdout was closed before all output was written (for example by 'head'); the command's own exit code is lost.",
     "Fatal, exit 1, message prefixed with the code: E_DUPLICATE_NODE_ID (two declarations produce one canonical ID, or an alias equals another node's canonical ID).",
     "Single-file variant: standalone/prosedag_cli.py — same parser and engine, no package install required.",
 ]
@@ -6815,11 +6927,26 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     search.add_argument("--json", dest="json_out", action="store_true", help="Output as JSON")
 
-    anc = sub.add_parser("ancestors")
-    anc.add_argument("node_id", help="Canonical ID (@type:slug) or alias (@ALIAS)")
-
-    des = sub.add_parser("descendants")
-    des.add_argument("node_id", help="Canonical ID (@type:slug) or alias (@ALIAS)")
+    for name in ("ancestors", "descendants"):
+        related = sub.add_parser(name)
+        related.add_argument("node_id", help="Canonical ID (@type:slug) or alias (@ALIAS)")
+        related.add_argument(
+            "--depth",
+            type=_positive_int,
+            default=None,
+            metavar="N",
+            help="Stop after N steps",
+        )
+        related.add_argument(
+            "--relation",
+            action="append",
+            default=None,
+            metavar="NAME",
+            help="Follow only edges with this relation; repeatable",
+        )
+        related.add_argument(
+            "--json", dest="json_out", action="store_true", help="Output as JSON"
+        )
 
     exp = sub.add_parser("export")
     exp.add_argument(
@@ -7886,14 +8013,75 @@ def _query_node(args: argparse.Namespace, ws: _Workspace) -> str:
         sys.exit(f"Error: node '{_one_line(args.node_id)}' not found in graph")
     return canonical_id
 
-def _cmd_ancestors(args: argparse.Namespace, ws: _Workspace) -> int:
-    found = ws.dag.ancestors(_query_node(args, ws))
-    print(f"Ancestors of {_one_line(args.node_id)}: {sorted(found) or 'none'}")
-    return 0
+def _relation_filter(args: argparse.Namespace, ws: _Workspace) -> set[str] | None:
+    """The --relation names, or None without the option; a name no edge has is an error."""
+    if args.relation is None:
+        return None
+    present = ws.dag.relation_names()
+    for name in args.relation:
+        if name not in present:
+            known = ", ".join(sorted(present)) or "none"
+            sys.exit(
+                _one_line(
+                    f"Error: no edge has the relation '{name}' (relations in the graph: {known})"
+                )
+            )
+    return set(args.relation)
 
-def _cmd_descendants(args: argparse.Namespace, ws: _Workspace) -> int:
-    found = ws.dag.descendants(_query_node(args, ws))
-    print(f"Descendants of {_one_line(args.node_id)}: {sorted(found) or 'none'}")
+def _node_record(node_id: str, attr: Any) -> dict[str, Any]:
+    """A node as JSON output names it: ID, type, topic, file and line, each None when
+    the parser records none, as for a node that is not declared."""
+    line = getattr(attr, "line", None)
+    return {
+        "id": node_id,
+        "type": _field_text(getattr(attr, "type", None)),
+        "topic": _field_text(getattr(attr, "topic", None)),
+        "file": _field_text(getattr(attr, "source_file", None)),
+        "line": line if _is_line(line) else None,
+    }
+
+def _reached_records(ir: GraphIR, reached: list[Reached]) -> list[dict[str, Any]]:
+    """One JSON entry per reached node: _node_record, its distance and its edge."""
+    declared = _declared_attrs(ir)
+    records = []
+    for found in reached:
+        source, target, relation = found.via
+        records.append(
+            {
+                **_node_record(found.node_id, declared.get(found.node_id)),
+                "distance": found.distance,
+                "via": {"source": source, "target": target, "relation": f"{relation}"},
+            }
+        )
+    return records
+
+def _cmd_related(args: argparse.Namespace, ws: _Workspace) -> int:
+    """ancestors and descendants. Without an option the list is Graph.ancestors() or
+    descendants(), which hold the start node when it lies on a cycle; with one, it is
+    Graph.reach(), which does not."""
+    upstream = args.command == "ancestors"
+    node_id = _query_node(args, ws)
+    if args.depth is None and args.relation is None and not args.json_out:
+        ids = ws.dag.ancestors(node_id) if upstream else ws.dag.descendants(node_id)
+    else:
+        relations = _relation_filter(args, ws)
+        reached = ws.dag.reach(node_id, upstream=upstream, depth=args.depth, relations=relations)
+        if args.json_out:
+            import json as _json
+
+            result = {
+                "node": node_id,
+                "direction": args.command,
+                "depth": args.depth,
+                "relations": None if relations is None else sorted(relations),
+                "total": len(reached),
+                "nodes": _reached_records(ws.ir, reached),
+            }
+            print(_json.dumps(result))
+            return 0
+        ids = {found.node_id for found in reached}
+    label = args.command.capitalize()
+    print(f"{label} of {_one_line(args.node_id)}: {sorted(ids) or 'none'}")
     return 0
 
 def _cmd_export(args: argparse.Namespace, ws: _Workspace) -> int:
@@ -7937,8 +8125,8 @@ _GRAPH_COMMANDS: dict[str, Callable[[argparse.Namespace, _Workspace], int]] = {
     "edges": _cmd_edges,
     "refs": _cmd_refs,
     "search": _cmd_search,
-    "ancestors": _cmd_ancestors,
-    "descendants": _cmd_descendants,
+    "ancestors": _cmd_related,
+    "descendants": _cmd_related,
     "export": _cmd_export,
 }
 

@@ -78,8 +78,8 @@ prosedag <document|directory> [--config PATH] [--parser MODULE] <command>
 | `edges` | All typed directed edges |
 | `refs [--json]` | Citation index — every `[ref: target]` reference (and every citation, typed or older untyped) with source and line; a target that resolves to no declared node ends in `[unresolved]`, and a row with N sites naming the wrong file or a file not compiled ends in `[N unresolved]`. `--json` lists each site with the declared node its target resolves to |
 | `search "<words>" [--type TYPE] [--limit N] [--json]` | Nodes that match the words, best first, over ID, aliases, topic and lead sentence; an exact ID or alias comes first. One line each: ID, aliases, `file:line`, lead sentence |
-| `ancestors <id>` | All nodes that reach `<id>` upstream |
-| `descendants <id>` | All nodes reachable downstream from `<id>` |
+| `ancestors <id> [--depth N] [--relation NAME] [--json]` | All nodes that reach `<id>` upstream. `--depth` stops after N steps, `--relation` (repeatable) follows only those relations, and `--json` gives each node's place, distance and the edge that reached it |
+| `descendants <id> [--depth N] [--relation NAME] [--json]` | All nodes reachable downstream from `<id>`, with the same options |
 | `export [--format FORMAT]` | Export graph: `mermaid` (default), `json`, or registered plugin |
 | `lint [--strict-lint]` | Advisory near-miss warnings for the default grammar (e.g. a misspelled type, a missing colon), and hints (`H_` codes: `H_UNTYPED_ARROW` for an arrow reference such as `[→ @a]`, with the `[ref: @a]` to write instead); the summary counts them apart (`N warning(s), M hint(s)`); `--strict-lint` exits 1 on any warning and ignores hints |
 
