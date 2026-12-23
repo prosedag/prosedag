@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-<p align="center">Check the structure of an argument or a design, written in Markdown</p>
+<p align="center">Turn structured Markdown into a dependency graph, and check it</p>
 
 <p align="center">
   <a href="#quickstart">Quickstart</a> &nbsp;·&nbsp;
