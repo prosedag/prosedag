@@ -1283,7 +1283,10 @@ def test_discovery_propagates_a_non_config_error(
 
 _UNDECODABLE_CONFIGS = {
     "int-digits": ('{"x": 1' + "0" * 5000 + "}", "Exceeds the limit"),  # ValueError
-    "deep": ("[" * 20000 + "]" * 20000, "recursion"),  # RecursionError
+    # Nesting json.loads cannot read: a RecursionError, whose text depends on the
+    # Python version and the stack size, so only the file name is checked. If a
+    # Python reads it, the list at the top level is rejected instead.
+    "deep": ("[" * 100_000 + "]" * 100_000, ""),
 }
 
 
@@ -1299,6 +1302,23 @@ def test_explicit_undecodable_config_raises(tmp_path: Path, name: str) -> None:
     assert message in str(exc.value)
 
 
+def test_config_recursion_error_keeps_its_reason(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A RecursionError of json.loads is a ConfigError with its text. Raised by hand:
+    the depth that raises it depends on the Python version and the stack size."""
+    config = tmp_path / "deep.json"
+    config.write_text("[]", encoding="utf-8")
+
+    def too_deep(text: str) -> Any:
+        raise RecursionError("too deep")
+
+    monkeypatch.setattr(markdown_parser.json, "loads", too_deep)
+    with pytest.raises(ConfigError) as exc:
+        load_config(str(config))
+    assert str(exc.value) == f"invalid config file '{config}': too deep"
+
+
 @pytest.mark.parametrize("name", list(_UNDECODABLE_CONFIGS))
 def test_discovered_undecodable_config_warns_and_falls_back(
     tmp_path: Path,
@@ -1306,13 +1326,14 @@ def test_discovered_undecodable_config_warns_and_falls_back(
     capsys: pytest.CaptureFixture[str],
     name: str,
 ) -> None:
-    """A discovered config json.loads cannot decode warns and falls back."""
+    """A discovered config json.loads cannot decode warns in one line and falls back."""
     monkeypatch.chdir(tmp_path)
     text, message = _UNDECODABLE_CONFIGS[name]
     (tmp_path / "graph_config.json").write_text(text, encoding="utf-8")
     cfg = load_config()
     err = capsys.readouterr().err
-    assert err.startswith("Warning: graph_config.json: ")
+    assert err.startswith("Warning: graph_config.json: invalid config file 'graph_config.json': ")
+    assert err.count("\n") == 1  # one line, no traceback
     assert message in err
     packaged = Path(markdown_parser.__file__).parent / "graph_config.json"
     assert cfg == load_config(str(packaged))
