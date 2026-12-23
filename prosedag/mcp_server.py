@@ -518,6 +518,9 @@ class _Tool:
     params: tuple[_Param, ...]
     run: _Run  # the result, and the other keys of the answer that are always there
     hint: str  # how to ask for less, after an answer that was cut
+    # From the result, what the error says in place of the hint when the answer does
+    # not fit with its lists empty; None when the hint is true there too.
+    too_long: Callable[[Any], str] | None = None
 
     def definition(self) -> Any:
         properties = {}
@@ -594,6 +597,16 @@ def _related_tool(name: str, description: str) -> _Tool:
     )
 
 
+def _node_too_long(result: Any) -> str:
+    """For show, whose node has fields that are never cut. It gives the place itself:
+    search would have to fit the same topic in its answer."""
+    node = result["node"]
+    return (
+        "The node's own fields, such as its topic or aliases, are too long for an "
+        f"answer. It is declared in '{_one_line(node['file'])}', line {node['line']}."
+    )
+
+
 _TOOLS = {
     tool.name: tool
     for tool in (
@@ -641,6 +654,34 @@ _TOOLS = {
             ),
             lambda args, ws: (query._search_report(args, ws), {}),
             "Ask for less with a smaller 'limit', a 'type' or a smaller 'document'.",
+        ),
+        _Tool(
+            "show",
+            "One node: its text, its edges and who cites it. 'text' holds the source "
+            "lines of the node as ranges with their first and last line numbers; the "
+            "text of a nested node is not in it, and 'children' gives its ID. "
+            "'edges_in' and 'edges_out' give the other node and where each edge is "
+            "written. 'cited_by' is each place that cites the node; a typed citation "
+            "is also an edge in 'edges_in'.",
+            (
+                _DOCUMENT,
+                _Param(
+                    "node_id",
+                    "string",
+                    "The node to show: its ID such as '@claim:latency', one of its "
+                    "aliases, or 'file.md#@id'. search finds the ID of a node.",
+                    required=True,
+                ),
+            ),
+            lambda args, ws: (query._show_report(args, ws), {}),
+            "The rest of a cut 'text' is in 'node.file' after the last 'end' given; if "
+            "'text' is empty, read from 'node.line', or from the start of its list "
+            "item, which can hold lines of the node before that line. A cut 'metadata' "
+            "is in the '[meta: ]' lines of that file. ancestors and descendants with "
+            "'depth' 1 give the nodes that share an edge with this one, and refs lists "
+            "citations with the node each resolves to. A smaller 'document', such as "
+            "'node.file', gives only the edges and citations of that document.",
+            _node_too_long,
         ),
         _related_tool(
             "ancestors",
@@ -702,9 +743,34 @@ def _dumps(value: Any) -> str:
     return _SURROGATE_RE.sub(lambda m: f"\\u{ord(m[0]):04x}", text)
 
 
+def _text_lines(spans: list[dict[str, Any]]) -> list[tuple[dict[str, Any], int, str]]:
+    """Each line of the ranges of show's 'text': (its range, its place in it, it)."""
+    return [
+        (span, n, line)
+        for span in spans
+        for n, line in enumerate(span["text"].split("\n"))
+    ]
+
+
+def _first_lines(spans: list[dict[str, Any]], count: int) -> list[dict[str, Any]]:
+    """The first count lines of the ranges; a range that is cut ends at its last."""
+    out = []
+    for span in spans:
+        lines = span["text"].split("\n")[:count]
+        if not lines:
+            break
+        count -= len(lines)
+        end = span["start"] + len(lines) - 1
+        out.append({**span, "end": end, "text": "\n".join(lines)})
+    return out
+
+
 def _cut(name: str, value: Any) -> tuple[list[Any], Callable[[int], Any]]:
     """(the whole entries of value, value with its first n of them). 'cycles' is one
-    witness, so one entry; a Mermaid text keeps the line that closes its fence."""
+    witness, so one entry; the 'text' of show is cut at lines, also inside a range; a
+    Mermaid text keeps the line that closes its fence."""
+    if name == "text":
+        return _text_lines(value), lambda n: _first_lines(value, n)
     if name == "cycles":
         return [value], lambda n: value if n else []
     if isinstance(value, str):
@@ -720,6 +786,11 @@ def _cut(name: str, value: Any) -> tuple[list[Any], Callable[[int], Any]]:
 
 def _cost(value: Any, entry: Any) -> int:
     """The characters that entry of value adds to an answer, its separator included."""
+    if isinstance(entry, tuple) and len(entry) == 3:  # a line of show's text
+        span, n, line = entry
+        if n:
+            return len(_dumps(line))  # without its quotes, with '\n'
+        return len(_dumps({**span, "text": line})) + 1  # it opens its range
     if isinstance(value, str):
         return len(_dumps(entry))  # without its quotes, with '\n'
     if isinstance(value, dict):
@@ -729,8 +800,9 @@ def _cost(value: Any, entry: Any) -> int:
 
 def _cuttable(answer: dict[str, Any]) -> dict[str, tuple[dict[str, Any], str]]:
     """Each part of answer that can be cut, by the name 'total' gives it: the map that
-    holds it and its key. 'citations' of check is two counts, and 'relations' is what
-    the call asked for: neither is a list of the result."""
+    holds it and its key. 'citations' of check is two counts, 'relations' is what the
+    call asked for, and 'node' of show is one node: none is a list of the result.
+    Of that node, 'metadata' can be cut."""
     result = answer["result"]
     found: dict[str, tuple[dict[str, Any], str]] = {
         key: (answer, key) for key in ("notes", "warnings") if key in answer
@@ -740,13 +812,21 @@ def _cuttable(answer: dict[str, Any]) -> dict[str, tuple[dict[str, Any], str]]:
         return found
     for key, value in result.items():
         counts = key == "citations" and isinstance(value, dict)
-        if isinstance(value, (list, dict)) and not counts and key != "relations":
+        if isinstance(value, (list, dict)) and not counts and key not in ("relations", "node"):
             found[key] = (result, key)
+    node = result.get("node")
+    if isinstance(node, dict) and node["metadata"]:  # a str for ancestors
+        found["metadata"] = (node, "metadata")
     return {name: (held, key) for name, (held, key) in found.items() if held[key]}
 
 
 def _fit(
-    result: Any, extra: dict[str, Any], notes: list[str], warnings: list[str], hint: str
+    result: Any,
+    extra: dict[str, Any],
+    notes: list[str],
+    warnings: list[str],
+    hint: str,
+    too_long: str | None = None,
 ) -> str:
     """The text of an answer, at most MAX_ANSWER_CHARS: a longer one has as many of
     the first entries of its lists as fit, and says so."""
@@ -774,6 +854,8 @@ def _fit(
         name: len(value.split("\n")) if isinstance(value, str) else len(value)
         for name, value in values.items()
     }
+    if "text" in total:  # its lines, not its ranges
+        total["text"] = len(cuts["text"][0])
     # The answer with every part empty says how much room the entries have.
     answer["total"] = total
     for name, (held, key) in parts.items():
@@ -782,7 +864,7 @@ def _fit(
     if free < 0:
         raise _CallError(
             f"Error: the answer is longer than {MAX_ANSWER_CHARS} characters even "
-            f"with its lists empty. {hint}"
+            f"with its lists empty. {too_long or hint}"
         )
     costs = {
         name: [_cost(values[name], entry) for entry in entries]
@@ -800,17 +882,16 @@ def _fit(
         return used
 
     # A small share for notes and warnings, which say what the result leaves out, then
-    # check's findings. Then an equal share each, the shortest first, so that what it
-    # leaves goes to the longer ones; then what is left, in order.
+    # check's findings or show's text. Then an equal share each, the shortest first, so
+    # that what it leaves goes to the longer ones; then what is left, in order.
     share = free // 10
     for name in ("notes", "warnings"):
         if name in costs:
             free -= take(name, share)
-    if "findings" in costs:
-        free -= take("findings", free)
-    others = sorted(
-        (n for n in values if n != "findings"), key=lambda n: sum(costs[n])
-    )
+    first = [n for n in ("findings", "text") if n in costs]
+    for name in first:
+        free -= take(name, free)
+    others = sorted((n for n in values if n not in first), key=lambda n: sum(costs[n]))
     for i, name in enumerate(others):
         free -= take(name, free // (len(others) - i))
     for name in values:
@@ -904,7 +985,8 @@ def _answer(
     hint = tool.hint
     if name == "export" and args.format == "json":
         hint += _CUT_JSON
-    return _fit(result, extra, notes, err.getvalue().splitlines(), hint)
+    too_long = tool.too_long(result) if tool.too_long else None
+    return _fit(result, extra, notes, err.getvalue().splitlines(), hint, too_long)
 
 
 def _warn_unused_config(document: str, documents: _InsideRoot) -> None:

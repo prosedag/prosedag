@@ -431,6 +431,65 @@ COMMANDS: list[dict[str, Any]] = [
         ],
     },
     {
+        "name": "show",
+        "description": (
+            "One node: its fields, its text, its direct edges and the citations of it. "
+            "The text is the source lines that belong to the node under the scope "
+            "rules, those of the blocks that its text digest reads (S15 [data-model]); "
+            "a nested node's lines are not repeated, its ID is listed. "
+            "Exit 1 if <node_id> does not resolve to a declared node."
+        ),
+        "positional_args": [
+            {
+                "name": "node_id",
+                "type": "string",
+                "required": True,
+                "description": (
+                    "Canonical ID, alias or file-qualified target "
+                    "(file.md#@id), resolved like a citation target."
+                ),
+            },
+        ],
+        "flags": {
+            "--json": {
+                "type": "boolean",
+                "default": False,
+                "description": "One object: the node, its text, edges and citations.",
+            },
+        },
+        "output": {
+            "default": (
+                "One line per fact, then each source line of the node with its line "
+                "number, the children, the edges in and out with where each is "
+                "written, and the citations; a section with nothing in it is left out."
+            ),
+            "json": {
+                "node": "{id, type, topic, qualifier, aliases, metadata, file, line}",
+                "text": (
+                    "list of {start, end, text}: line numbers from 1, both included, "
+                    "and the lines joined with line feeds; null with a --parser other "
+                    "than the default, which records no text"
+                ),
+                "children": "IDs of the direct children, in document order",
+                "edges_in": (
+                    "list of {relation, node: {id, type, topic, file, line}, file, "
+                    "line}, by the other node's ID, then relation: node is the source; "
+                    "type is null when no such node is declared; file and line are "
+                    "where the edge is first written, null for a containment edge"
+                ),
+                "edges_out": "as edges_in; node is the target",
+                "cited_by": (
+                    "the entries of refs --json whose 'resolved' is this node; a "
+                    "typed citation is also an edge in edges_in"
+                ),
+            },
+        },
+        "examples": [
+            "prosedag doc.md show @claim:central-thesis",
+            "prosedag docs/ show @SLA --json",
+        ],
+    },
+    {
         "name": "ancestors",
         "description": (
             "All nodes that reach <node_id> upstream (BFS on incoming edges). "
@@ -740,7 +799,7 @@ COMMANDS: list[dict[str, Any]] = [
         "name": "mcp",
         "description": (
             "Serve the graph queries to an agent over the Model Context Protocol, on "
-            "stdin and stdout: tools check, search, ancestors, descendants, refs and "
+            "stdin and stdout: tools check, search, show, ancestors, descendants, refs and "
             "export (json or mermaid). Called as 'prosedag mcp ROOT', with no "
             "<document> before it (write ./mcp for a document named mcp). The server "
             "only reads, and reads no document outside ROOT. It needs Python 3.11 or "
