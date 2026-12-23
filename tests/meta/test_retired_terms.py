@@ -37,7 +37,7 @@ _SCAN_ROOTS: list[tuple[str, tuple[str, ...]]] = [
     ("scripts", ("build_amalgam.py",)),
     ("docs", ("**/*.md",)),
     ("skills", ("**/*.md",)),
-    (".", ("README.md", "CLAUDE.md")),
+    (".", ("README.md", "AGENTS.md", "CONTRIBUTING.md")),
     ("samples", ("**/*.md", "**/*.json")),
 ]
 _EXCLUDED_PARTS = frozenset({"__pycache__", ".venv", ".pytest_cache"})
@@ -161,6 +161,8 @@ def test_discovery_is_non_empty() -> None:
     files = _scan_files()
     assert len(files) >= 40, f"Expected at least 40 files to scan, found {len(files)}"
     assert _REPO_ROOT / "skills" / "prosedag" / "SKILL.md" in files
+    for name in ("AGENTS.md", "CONTRIBUTING.md"):
+        assert _REPO_ROOT / name in files, f"{name} is not scanned"
 
 
 def test_registry_slugs_unique() -> None:

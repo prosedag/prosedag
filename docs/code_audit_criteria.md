@@ -221,7 +221,7 @@ The audit protocol verifies findings by text search. Code that defeats grep corr
 ---
 
 **R13 [`doc-guards`] - Each doc has a reader, a purpose and a guard.**
-*Applies to:* `README.md`, `docs/*.md` and `skills/prosedag/`. A proseDAG addition, not in the cspgen criteria.
+*Applies to:* `README.md`, `AGENTS.md`, `CONTRIBUTING.md`, `docs/*.md` and `skills/prosedag/`. A proseDAG addition, not in the cspgen criteria.
 Each user-facing doc has a reader, a purpose and a guard: a named meta test that fails when the doc drifts from the code, or "reviewed by hand". The [Docs register](#docs-register) lists them; a new doc gets its row in the same change, and a doc with no reader or purpose is merged, generated, reduced to a pointer or deleted. A review checks a doc's prose claims - paths, names, commands, counts, behaviour - against the code, not only its examples. A false claim that misleads silently (a reader who acts on it gets a wrong result and no error) is **SIGNIFICANT**; one that fails loudly when acted on (a stale path, name or count: file not found, unknown command) is MINOR.
 
 ### Docs register
@@ -230,7 +230,9 @@ Every row is also scanned by `tests/meta/test_doc_examples.py` (fenced `markdown
 
 | Doc | Reader | Purpose | Guard |
 |---|---|---|---|
-| `README.md` | first-time user | what it is, install, quickstart, CLI table, doc index | `tests/meta/test_docs_guards.py` (backticked paths and calls exist; shell CLI lines match the manifest; the CLI table lists every manifest command; the Docs index links every doc); `tests/test_samples.py::test_quoted_cli_output_matches_real_output` (the Quickstart's quoted `check` output is real); `tests/meta/test_packaging.py::test_markdown_it_py_pinned_to_3` (install line pins markdown-it-py 3); prose reviewed by hand |
+| `README.md` | first-time user | what it is, install, quickstart, CLI table, doc index | `tests/meta/test_docs_guards.py` (backticked paths and calls exist; shell CLI lines match the manifest; the CLI table lists every manifest command; the Docs index links every doc; links name files that exist); `tests/test_samples.py::test_quoted_cli_output_matches_real_output` (the Quickstart's quoted `check` output is real); `tests/meta/test_packaging.py::test_markdown_it_py_pinned_to_3` (install line pins markdown-it-py 3); prose reviewed by hand |
+| `AGENTS.md` | contributor, person or AI agent | the rules for a change | `tests/meta/test_docs_guards.py` (backticked paths and calls exist; shell CLI lines match the manifest; the check commands are the CI workflow's `run:` commands, the install step aside; links name files that exist); prose reviewed by hand |
+| `CONTRIBUTING.md` | first-time contributor | welcome, how to report a bug, pointer to `AGENTS.md` | `tests/meta/test_docs_guards.py` (backticked paths and calls exist; shell CLI lines match the manifest; links name files that exist); prose reviewed by hand |
 | `docs/getting_started.md` | new user | own vocabulary in 5 steps | `tests/meta/test_docs_guards.py` (backticked paths and calls exist; shell CLI lines match the manifest); `tests/meta/test_packaging.py::test_markdown_it_py_pinned_to_3` (install line pins markdown-it-py 3); `tests/test_samples.py::test_quoted_cli_output_matches_real_output` (output quoted as `# ` lines under a `prosedag` command is real); prose reviewed by hand |
 | `docs/syntax_reference.md` | author | every spec form, IDs, config keys by pointer, isolation | `tests/meta/test_docs_guards.py` (every spec form, with its slug; backticked paths and calls exist; shell CLI lines match the manifest); prose reviewed by hand |
 | `docs/syntax_guide.md` | author designing an ontology | walkthrough and authoring rules; forms by pointer to the reference | `tests/meta/test_docs_guards.py` (backticked paths and calls exist; shell CLI lines match the manifest); `tests/test_samples.py::test_quoted_cli_output_matches_real_output` (output quoted as `# ` lines under a `prosedag` command is real); prose reviewed by hand |
@@ -318,12 +320,12 @@ For a fixed input and config, every command's stdout must be identical across pr
 | P8 determinism | `tests/test_cli_os_boundaries.py::test_output_is_seed_independent` (`chain`, `check`, `cycles`, `edges`, `refs`, `export` and `lint` under several `PYTHONHASHSEED` values, both runners; `ancestors` and `descendants` not covered) | Enforced for the commands it runs |
 | R12 rule / spec slug citations | `tests/meta/test_spec_slug_consistency.py` | Enforced |
 | R12 retired identifiers and terms | `tests/meta/test_retired_terms.py` | Enforced |
-| R12 no path into the folder that `.gitignore` keeps out of the repo | `tests/meta/test_public_references.py` | Enforced |
+| R12 nothing that leads nowhere: no path into the folder that `.gitignore` keeps out of the repo, and no ID that no tracked file defines (the shapes the test reads) | `tests/meta/test_public_references.py` | Enforced |
 | P2 exit code matches listed findings | `tests/meta/test_spec_conformance.py`: `run_example`'s exit-code check (every conformance example, both runners) and `test_check_exit_code_canary`, with `test_every_check_category_has_an_example_of_its_own` (each category the format can express has an example with that category alone); `tests/test_cli_contract.py::test_check_strict_metadata_exits_1_for_either_kind_alone` | Enforced (the conformance format passes no `--strict-*` flag) |
 | P2 / P4 doc examples parse | `tests/meta/test_doc_examples.py` | Enforced |
 | P4 / P7 diagnostic code parity | `tests/meta/test_diagnostic_code_parity.py` | Enforced |
 | R7 config schema and coherence | `tests/meta/test_config_schema.py` | Enforced |
-| R13 docs register | `tests/meta/test_docs_guards.py` (codes in the annotation guide and the skill, forms in the syntax reference and the skill's cheatsheet, the skill's `references/` paths, backticked paths and calls, shell CLI lines, the README CLI table and Docs index, the architecture tree and `Graph` listing, the extension guide's IR listing, the S11 example config, the spec's ebnf rules defined once and quoted as defined); the other tests each register row names; the register rows marked "reviewed by hand" | Enforced for the guarded claims; other prose claims by review |
+| R13 docs register | `tests/meta/test_docs_guards.py` (codes in the annotation guide and the skill, forms in the syntax reference and the skill's cheatsheet, the skill's `references/` paths, backticked paths and calls, shell CLI lines, the README CLI table and Docs index, the architecture tree and `Graph` listing, the extension guide's IR listing, the S11 example config, the spec's ebnf rules defined once and quoted as defined, the check commands in `AGENTS.md` against the CI workflow, the links of the three root docs); the other tests each register row names; the register rows marked "reviewed by hand" | Enforced for the guarded claims; other prose claims by review |
 
 ---
 

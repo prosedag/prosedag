@@ -1,5 +1,6 @@
 """
-Meta-test: every Markdown example in README, docs, the spec and skills actually parses.
+Meta-test: every Markdown example in the root docs (README, AGENTS.md,
+CONTRIBUTING.md), docs/, the spec and skills actually parses.
 
 P2 [verdict-integrity] / P4 [compiler-linter-parity]: an example that the parser
 silently ignores teaches syntax that produces an empty graph which still passes
@@ -31,7 +32,7 @@ from prosedag.parsers.markdown_parser import load_config, parse
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 # docs/*.md includes the canonical spec (docs/specification.md).
 _DOC_FILES = sorted(
-    [_REPO_ROOT / "README.md", *(_REPO_ROOT / "docs").glob("*.md"), *(_REPO_ROOT / "skills").glob("**/*.md")]
+    [*(_REPO_ROOT / n for n in ("README.md", "AGENTS.md", "CONTRIBUTING.md")), *(_REPO_ROOT / "docs").glob("*.md"), *(_REPO_ROOT / "skills").glob("**/*.md")]
 )
 
 sys.path.insert(0, str(_REPO_ROOT / "scripts"))
@@ -170,6 +171,8 @@ def test_discovery_is_non_empty() -> None:
     examples = _all_examples()
     assert len(examples) >= 10, f"Expected >= 10 doc examples, found {len(examples)}"
     assert _REPO_ROOT / "skills" / "prosedag" / "SKILL.md" in _DOC_FILES
+    for name in ("AGENTS.md", "CONTRIBUTING.md"):
+        assert _REPO_ROOT / name in _DOC_FILES, f"{name} is not scanned"
 
 
 def test_doc_examples_canary(tmp_path: Path) -> None:

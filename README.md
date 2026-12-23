@@ -31,7 +31,7 @@ python standalone/prosedag_cli.py samples/argument.md check
 
 Python 3.10+.
 
-> **Contributors:** run `python scripts/build_amalgam.py` after modifying package source to regenerate `standalone/prosedag_cli.py`.
+> **Contributors:** see [CONTRIBUTING.md](CONTRIBUTING.md), and run `python scripts/build_amalgam.py` after modifying package source to regenerate `standalone/prosedag_cli.py`.
 
 ## Quickstart
 
