@@ -123,6 +123,24 @@ It ranks the nodes by the words of the query over ID, aliases, topic and lead se
 
 ---
 
+## Reading one node
+
+`show` gives what an agent needs to read one node, so it need not open the file and work out where the node ends:
+
+```bash
+prosedag docs/ show @decision:session-store --json
+```
+
+The ID can be an alias or `file.md#@id`, as for `ancestors`. `--json` gives:
+
+- `node`: `id`, `type`, `topic`, `qualifier`, `aliases`, `metadata`, `file` and `line`.
+- `text`: the source lines of the node as a list of `{start, end, text}`, with line numbers from 1. These are the blocks that the scope rules give the node, which are those of its text digest (S15 [data-model]). Container markers, citations, `[edge: ]` and `[meta: ]` lines and comments are there as written. The text of a nested node is not repeated, so a node can have more than one range. With a `--parser` other than the default, `text` is `null`.
+- `children`: the IDs of the direct children. Run `show` on one to read it.
+- `edges_in` and `edges_out`: each with `relation`, `node` (the other end) and the `file` and `line` where the edge is written. A containment edge is written nowhere, so both are `null`.
+- `cited_by`: the entries of `refs --json` that resolve to this node. A typed citation is an edge too, so it is in both `edges_in` and `cited_by`.
+
+---
+
 ## Checking what an edit did
 
 `check` says whether a document is sound, not whether an edit kept what it had. To see that, keep a copy before the edit and compare:
@@ -171,6 +189,7 @@ Most clients take a configuration like this one. Give the full path of the comma
 |---|---|---|
 | `check` | `document`, `strict_qualifiers`, `strict_metadata` | `check --json` |
 | `search` | `document`, `query`, `type`, `limit` | `search --json` |
+| `show` | `document`, `node_id` | `show --json` |
 | `ancestors` | `document`, `node_id`, `depth`, `relation` | `ancestors --json` |
 | `descendants` | `document`, `node_id`, `depth`, `relation` | `descendants --json` |
 | `refs` | `document` | `refs --json` |
@@ -191,7 +210,7 @@ The results hold text of the documents, such as topics and lead sentences. That 
 
 ### Limits
 
-- An answer has at most 50,000 characters. A longer one keeps in each list as many of the first entries as fit, with `truncated: true`, the full count of each cut list in `total`, and a `hint` that says how to ask for less. `notes` and `warnings` get a small share first, then `findings` of `check`. `cycles` of `check` is one cycle, whole or empty, never a part. A Mermaid text keeps its closing fence line. Each list is cut on its own, so an edge of a cut `export` may name a node that is not in `nodes`. An answer that is too long with its lists empty is an error.
+- An answer has at most 50,000 characters. A longer one keeps in each list as many of the first entries as fit, with `truncated: true`, the full count of each cut list in `total`, and a `hint` that says how to ask for less. `notes` and `warnings` get a small share first, then `findings` of `check` or `text` of `show`. `text` is cut at whole lines, also inside a range, whose `end` then names the last line that is there; `total` counts all its lines. Of the `node` of `show`, only `metadata` is cut, at whole entries; a `node` whose other fields do not fit is an error that says where it is declared. `cycles` of `check` is one cycle, whole or empty, never a part. A Mermaid text keeps its closing fence line. Each list is cut on its own, so an edge of a cut `export` may name a node that is not in `nodes`. An answer that is too long with its lists empty is an error.
 - One call reads at most 20,000,000 bytes of documents.
 - Calls run one at a time. A call has no time limit and cannot be stopped once it runs; later calls wait for it.
 - `graph_config.json` in `ROOT`, or the file of `--config`, is read again for each call, so an edit counts at the next call. A `graph_config.json` in `ROOT` of more than 1,000,000 bytes is not read: a warning says so, and the packaged config is used. A bad `--config` stops the start. Only the one in `ROOT` is found: without `--config`, a warning names a `graph_config.json` in the folder of the `document` that is not used.

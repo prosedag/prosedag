@@ -40,7 +40,7 @@ Usage:
     python standalone/prosedag_cli.py <document> [--config PATH] [--parser MODULE] <command>
 
 Commands:  check | cycles | chain | edges | ancestors <id> | descendants <id>
-           | export [--format NAME] | refs | search <words> | lint
+           | export [--format NAME] | refs | search <words> | show <id> | lint
     python standalone/prosedag_cli.py diff <old> <new> [--json]
 
 mcp needs the installed package: in this script it only says so.

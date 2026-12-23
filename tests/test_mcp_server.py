@@ -164,6 +164,7 @@ def _calls(document: str, node: str) -> list[tuple[str, dict, list[str]]]:
         ("export", {}, ["export"]),
         ("export", {"format": "json"}, ["export", "--format", "json"]),
     ]
+    calls.append(("show", {"node_id": node}, ["show", node, "--json"]))
     for tool in ("ancestors", "descendants"):
         calls += [
             (tool, {"node_id": node}, [tool, node, "--json"]),
@@ -950,7 +951,7 @@ def test_more_bytes_than_the_limit_are_an_error(
         (
             "nope",
             {},
-            "Error: unknown tool 'nope' (tools: check, search, ancestors, descendants, refs, export)",
+            "Error: unknown tool 'nope' (tools: check, search, show, ancestors, descendants, refs, export)",
         ),
         (
             "refs",
@@ -1340,7 +1341,7 @@ def test_the_tools_are_listed_as_read_only_with_closed_schemas(
     listed, instructions = anyio.run(run)
     assert not instructions
     assert [t.name for t in listed.tools] == [
-        "check", "search", "ancestors", "descendants", "refs", "export"
+        "check", "search", "show", "ancestors", "descendants", "refs", "export"
     ]
     for tool in listed.tools:
         assert tool.annotations.read_only_hint is True
@@ -1558,3 +1559,163 @@ def test_an_invalid_config_stops_the_start_with_the_cli_line(root: Path) -> None
     _write(root, "bad.json", "{")
     cli = _run_package("--config", "bad.json", "a.md", "check", cwd=root)
     _one_line_exit(_run_package("mcp", ".", "--config", "bad.json", cwd=root), cli.stderr.strip())
+
+
+# ---------------------------------------------------------------------------
+# show
+# ---------------------------------------------------------------------------
+
+
+def _shown(serve: Callable[..., Caller], root: Path, node: str) -> tuple[dict, dict]:
+    """The server's answer and the command's object for a cut node of a.md."""
+    answer, failed = serve(root)("show", document="a.md", node_id=node)
+    assert not failed, answer
+    full = json.loads(_cli(root, "a.md", "show", node, "--json")[1])
+    assert answer["truncated"] is True
+    assert answer["result"]["node"] == full["node"]
+    assert "if 'text' is empty, read from 'node.line'" in answer["hint"]
+    return answer, full
+
+
+@needs_sdk
+def test_a_long_text_of_show_is_cut_at_whole_lines_inside_a_range(
+    serve: Callable[..., Caller], root: Path
+) -> None:
+    from prosedag import mcp_server
+
+    # One range of 3 lines, then, after a child, one of 4000.
+    _write(
+        root,
+        "a.md",
+        "## **Claim (A):** a.\n\nmore\n\n- **Claim (B):** b.\n\n"
+        + "".join(f'words "quoted" é of line {n}\n' for n in range(4000)),
+    )
+    answer, full = _shown(serve, root, "@claim:a")
+    text = answer["result"]["text"]
+    first, cut = full["text"]
+    assert text[0] == first
+    kept = text[1]["text"].split("\n")
+    assert kept == cut["text"].split("\n")[: len(kept)]
+    assert (text[1]["start"], text[1]["end"]) == (7, 7 + len(kept) - 1)
+    # The text comes first: a short list gets only what the last whole line leaves.
+    assert answer["total"].pop("text") == 3 + 4000
+    assert set(answer["total"]) <= {"children", "edges_out"}
+    size = len(json.dumps(answer, separators=(",", ":"), ensure_ascii=False))
+    assert size > mcp_server.MAX_ANSWER_CHARS - 200
+
+
+@needs_sdk
+def test_show_of_one_huge_line_keeps_no_part_of_it(
+    serve: Callable[..., Caller], root: Path
+) -> None:
+    _write(root, "a.md", "**Claim (A):** " + "word " * 20_000 + "\n")
+    answer, _ = _shown(serve, root, "@claim:a")
+    assert answer["result"]["text"] == [] and answer["total"] == {"text": 1}
+
+
+@needs_sdk
+def test_show_s_text_gets_the_room_before_many_citations(
+    serve: Callable[..., Caller], root: Path
+) -> None:
+    _write(
+        root,
+        "a.md",
+        "**Claim (A):** a.\n\n"
+        + "".join(f"**Claim (N{n}):** n [-> @claim:a (supports)].\n\n" for n in range(900)),
+    )
+    answer, full = _shown(serve, root, "@claim:a")
+    result = answer["result"]
+    assert result["text"] == full["text"]
+    assert answer["total"] == {"edges_in": 900, "cited_by": 900}
+    for key in answer["total"]:
+        assert 0 < len(result[key]) < 900
+        assert result[key] == full[key][: len(result[key])]
+
+
+@needs_sdk
+def test_show_s_text_gets_more_than_an_equal_share(
+    serve: Callable[..., Caller], root: Path
+) -> None:
+    _write(
+        root,
+        "a.md",
+        "**Claim (A):** a.\n\n"
+        + "more words of the claim\n" * 1000
+        + "\n"
+        + "".join(f"**Claim (N{n}):** n [-> @claim:a (supports)].\n\n" for n in range(900)),
+    )
+    answer, full = _shown(serve, root, "@claim:a")
+    assert answer["result"]["text"] == full["text"]
+    assert len(json.dumps(full["text"])) > 50_000 // 3  # edges_in, cited_by and text
+
+
+@needs_sdk
+def test_much_metadata_of_show_is_cut_at_whole_entries(
+    serve: Callable[..., Caller], root: Path
+) -> None:
+    _write(
+        root,
+        "a.md",
+        "**Claim (A):** a.\n\n" + "".join(f"> [meta: k{n}] {'v' * 200}\n" for n in range(300)),
+    )
+    answer, failed = serve(root)("show", document="a.md", node_id="@claim:a")
+    assert not failed, answer
+    full = json.loads(_cli(root, "a.md", "show", "@claim:a", "--json")[1])
+    assert answer["total"] == {"text": 302, "metadata": 300}
+    kept = answer["result"]["node"].pop("metadata")
+    whole = full["node"].pop("metadata")
+    assert list(kept.items()) == list(whole.items())[: len(kept)]
+    assert answer["result"]["node"] == full["node"]
+    assert "'[meta: ]' lines" in answer["hint"]
+
+
+@needs_sdk
+def test_a_node_of_show_too_long_for_an_answer_says_where_it_is(
+    serve: Callable[..., Caller], root: Path
+) -> None:
+    _write(root, "a.md", "# T\n\n**Claim (" + "word " * 12_000 + "end):** a.\n")
+    node = json.loads(_cli(root, "a.md", "export", "--format", "json")[1])["nodes"][0]
+    assert serve(root)("show", document="a.md", node_id=node) == (
+        "Error: the answer is longer than 50000 characters even with its lists "
+        "empty. The node's own fields, such as its topic or aliases, are too long "
+        "for an answer. It is declared in 'a.md', line 3.",
+        True,
+    )
+
+
+@needs_sdk
+def test_show_of_many_ranges_stays_within_the_limit(
+    serve: Callable[..., Caller], root: Path
+) -> None:
+    from prosedag import mcp_server
+
+    # Each paragraph after a child is a range of its own.
+    blocks = "".join(f"- **Claim (N{n}):** n.\n\nback\n\n" for n in range(2000))
+    _write(root, "a.md", "## **Claim (A):** a.\n\n" + blocks)
+    answer, full = _shown(serve, root, "@claim:a")
+    text = answer["result"]["text"]
+    assert 500 < len(text) < len(full["text"]) and text == full["text"][: len(text)]
+    size = len(json.dumps(answer, separators=(",", ":"), ensure_ascii=False))
+    assert size <= mcp_server.MAX_ANSWER_CHARS
+
+
+@needs_sdk
+def test_the_metadata_of_show_gives_way_to_its_text(
+    serve: Callable[..., Caller], root: Path
+) -> None:
+    value = "v" * 200
+    _write(
+        root,
+        "a.md",
+        "**Claim (A):** a.\n\n"
+        + "".join(f"> [meta: k{n}] {value}\n" for n in range(300))
+        + "\nend\n",
+    )
+    answer, failed = serve(root)("show", document="a.md", node_id="@claim:a")
+    assert not failed
+    # Neither fits whole, and nearly all of the room goes to the text.
+    text, metadata = answer["result"]["text"], answer["result"]["node"]["metadata"]
+    assert len(text[0]["text"]) > 40_000
+    assert len(json.dumps(metadata)) < 5_000
+    assert answer["total"] == {"text": 304, "metadata": 300}
+

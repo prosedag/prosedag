@@ -8,7 +8,7 @@ Usage:
     python standalone/prosedag_cli.py <document> [--config PATH] [--parser MODULE] <command>
 
 Commands:  check | cycles | chain | edges | ancestors <id> | descendants <id>
-           | export [--format NAME] | refs | search <words> | lint
+           | export [--format NAME] | refs | search <words> | show <id> | lint
     python standalone/prosedag_cli.py diff <old> <new> [--json]
 
 mcp needs the installed package: in this script it only says so.
@@ -2966,6 +2966,8 @@ class _DocumentWalker:
         self.value_lines: dict[int, set[int]] = {}
         # Each node's text, one string per block (S15 [data-model], *Text digest*).
         self.text_blocks: dict[str, list[str]] = {}
+        # The token map of each of those blocks, one with no digest part too.
+        self.block_maps: dict[str, list[list[int]]] = {}
 
     def _local_symbol_table(self) -> dict[str, str]:
         # Phase 1: local symbol table, used only by the Explicit Supersession Rule
@@ -3044,8 +3046,18 @@ class _DocumentWalker:
         for a in aliases:
             self.ir.attrs[a] = attr
 
-    def record_citations(self, tok: Token, line: int, skip: Collection[int] = ()) -> None:
-        """Record the typed and untyped citations of an inline (S6 [citation-grammar]).
+    def _add_map(self, owner: str, block: Token) -> None:
+        """Note the lines of a block of the node owner: its first and the one after
+        its last, both from 0, as markdown-it gives them."""
+        if block.map:
+            self.block_maps.setdefault(owner, []).append(block.map)
+
+    def record_citations(
+        self, tok: Token, block: Token, line: int, skip: Collection[int] = ()
+    ) -> None:
+        """Record the typed and untyped citations of an inline (S6 [citation-grammar]),
+        and the text and lines of the block that *block* opens (the map of a setext
+        heading's inline leaves its underline out, so the block's is noted).
 
         The source is the current scope, so it must run after the scope has
         been updated for the block that holds the inline. A citation that starts on a
@@ -3071,6 +3083,7 @@ class _DocumentWalker:
                     self.scope.record_explicit_edge(src, self.resolve(tgt))
                     self.citation_sources[line + offset] = owner
         if owner:
+            self._add_map(owner, block)
             forms = self.form_lines.get(id(tok), ())
             starts = {
                 start for _, targets, start in clauses if targets and lines[start] not in forms
@@ -3103,6 +3116,7 @@ class _DocumentWalker:
         if not owner:
             return i + 1
         tok = self.tokens[i]
+        self._add_map(owner, tok)
         text = tok.content
         # One block in the form of _add_text, written without a list of parts.
         if tok.type != "html_block":
@@ -3188,7 +3202,7 @@ class _DocumentWalker:
             self._record_closure(line, closed, in_list=False)
         # A heading's citations count like a paragraph's, from its scope.
         if inline_tok is not None and inline_tok.type == "inline":
-            self.record_citations(inline_tok, line)
+            self.record_citations(inline_tok, tok, line)
         return i + 2
 
     def _record_closure(self, line: int, frames: list[_StackFrame], in_list: bool) -> None:
@@ -3324,7 +3338,9 @@ class _DocumentWalker:
             self.form_lines[id(tok)] = {n for n, _ in (*edge_lines, *meta_lines)}
         # An edge line holds no `[->` citation, so this only sees the prose; a valid F7
         # line is value text, so its citations are not recorded.
-        self.record_citations(tok, self._line(i), {n for n, _ in meta_lines})
+        self.record_citations(
+            tok, self.tokens[i - 1], self._line(i), {n for n, _ in meta_lines}
+        )
         return i + 1
 
     def _finish(self) -> GraphIR:
@@ -3431,6 +3447,34 @@ def walk_document(
     return _DocumentWalker(
         doc_path, tokens, md_env, raw_text, known_types, containment_rules, lenient
     )
+
+# A line that holds nothing but white space and quote markers.
+_BETWEEN_BLOCKS_RE = re.compile(r"[ \t>]*")
+
+def node_lines(text: str, cfg: dict[str, Any]) -> dict[str, list[tuple[int, int, str]]]:
+    """Each node of *text* that has a block → the lines of its blocks, as ranges
+    (first line, last line, the lines joined with line feeds), counted from 1, in
+    document order (cfg as for _parse_text).
+
+    The blocks are those of the node's text digest (S15 [data-model], *Text
+    digest*), one with no digest part too, as the walker of parse() gives them.
+    Blocks with only blank lines or lines of quote markers between them are one range.
+    """
+    walker = walk_document(text, "", cfg)
+    walker.walk_tokens()
+    lines = walker.src_lines
+    found: dict[str, list[tuple[int, int, str]]] = {}
+    for nid, maps in walker.block_maps.items():
+        spans: list[list[int]] = []
+        for start, end in maps:
+            if spans and all(
+                _BETWEEN_BLOCKS_RE.fullmatch(line) for line in lines[spans[-1][1] : start]
+            ):
+                spans[-1][1] = end
+            else:
+                spans.append([start, end])
+        found[nid] = [(a + 1, b, "\n".join(lines[a:b])) for a, b in spans]
+    return found
 
 def lint_facts(text: str, config: str | dict | None = None) -> LintFacts:
     """The F7 [metadata-line] lines, the untyped headings' closures, the typed
@@ -9239,6 +9283,65 @@ COMMANDS: list[dict[str, Any]] = [
         ],
     },
     {
+        "name": "show",
+        "description": (
+            "One node: its fields, its text, its direct edges and the citations of it. "
+            "The text is the source lines that belong to the node under the scope "
+            "rules, those of the blocks that its text digest reads (S15 [data-model]); "
+            "a nested node's lines are not repeated, its ID is listed. "
+            "Exit 1 if <node_id> does not resolve to a declared node."
+        ),
+        "positional_args": [
+            {
+                "name": "node_id",
+                "type": "string",
+                "required": True,
+                "description": (
+                    "Canonical ID, alias or file-qualified target "
+                    "(file.md#@id), resolved like a citation target."
+                ),
+            },
+        ],
+        "flags": {
+            "--json": {
+                "type": "boolean",
+                "default": False,
+                "description": "One object: the node, its text, edges and citations.",
+            },
+        },
+        "output": {
+            "default": (
+                "One line per fact, then each source line of the node with its line "
+                "number, the children, the edges in and out with where each is "
+                "written, and the citations; a section with nothing in it is left out."
+            ),
+            "json": {
+                "node": "{id, type, topic, qualifier, aliases, metadata, file, line}",
+                "text": (
+                    "list of {start, end, text}: line numbers from 1, both included, "
+                    "and the lines joined with line feeds; null with a --parser other "
+                    "than the default, which records no text"
+                ),
+                "children": "IDs of the direct children, in document order",
+                "edges_in": (
+                    "list of {relation, node: {id, type, topic, file, line}, file, "
+                    "line}, by the other node's ID, then relation: node is the source; "
+                    "type is null when no such node is declared; file and line are "
+                    "where the edge is first written, null for a containment edge"
+                ),
+                "edges_out": "as edges_in; node is the target",
+                "cited_by": (
+                    "the entries of refs --json whose 'resolved' is this node; a "
+                    "typed citation is also an edge in edges_in"
+                ),
+            },
+        },
+        "examples": [
+            "prosedag doc.md show @claim:central-thesis",
+            "prosedag docs/ show @SLA --json",
+        ],
+    },
+    {
         "name": "ancestors",
         "description": (
             "All nodes that reach <node_id> upstream (BFS on incoming edges). "
@@ -9548,7 +9651,7 @@ COMMANDS: list[dict[str, Any]] = [
         "name": "mcp",
         "description": (
             "Serve the graph queries to an agent over the Model Context Protocol, on "
-            "stdin and stdout: tools check, search, ancestors, descendants, refs and "
+            "stdin and stdout: tools check, search, show, ancestors, descendants, refs and "
             "export (json or mermaid). Called as 'prosedag mcp ROOT', with no "
             "<document> before it (write ./mcp for a document named mcp). The server "
             "only reads, and reads no document outside ROOT. It needs Python 3.11 or "
@@ -9784,6 +9887,7 @@ import subprocess
 import sys
 from collections import Counter
 from collections.abc import Callable, Collection, Mapping
+from collections.abc import Set as AbstractSet
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -10012,6 +10116,12 @@ def _build_parser() -> argparse.ArgumentParser:
         related.add_argument(
             "--json", dest="json_out", action="store_true", help="Output as JSON"
         )
+
+    show = sub.add_parser("show")
+    show.add_argument("node_id", help="Canonical ID (@type:slug) or alias (@ALIAS)")
+    show.add_argument(
+        "--json", dest="json_out", action="store_true", help="Output as JSON"
+    )
 
     exp = sub.add_parser("export")
     exp.add_argument(
@@ -11343,6 +11453,140 @@ def _cmd_related(args: argparse.Namespace, ws: _Workspace) -> int:
     print(f"{label} of {_one_line(args.node_id)}: {sorted(ids) or 'none'}")
     return 0
 
+# --- SHOW ---
+
+def _node_text(args: argparse.Namespace, ws: _Workspace, nid: str, file: str) -> Any:
+    """The text of the node nid, which *file* declares, as {start, end, text}
+    ranges; None with a --parser module, which records none."""
+    if args.parser != _DEFAULT_PARSER:
+        return None
+    texts = dict(zip(ws.root_paths, ws.texts, strict=True))  # both in file order
+    return [
+        {"start": start, "end": end, "text": lines}
+        for start, end, lines in node_lines(texts[file], ws.config)[nid]
+    ]
+
+def _show_report(args: argparse.Namespace, ws: _Workspace) -> dict[str, Any]:
+    """The object of show --json. A value that a --parser module does not record
+    is None."""
+    nid = _query_node(args, ws)
+    declared = _declared_attrs(ws.ir)
+    attr = declared.get(nid)
+    record = _node_record(nid, attr)
+    metadata = getattr(attr, "metadata", None)
+    children = getattr(attr, "children_ids", None)
+    node = {
+        "id": nid,
+        "type": record["type"],
+        "topic": record["topic"],
+        "qualifier": _field_text(getattr(attr, "qualifier", None)),
+        "aliases": None if attr is None else _alias_list(getattr(attr, "aliases", None)),
+        "metadata": {f"{key}": f"{value}" for key, value in metadata.items()}
+        if isinstance(metadata, Mapping)
+        else None,
+        "file": record["file"],
+        "line": record["line"],
+    }
+    places = _Places(ws)
+
+    def edges(end: int) -> list[dict[str, Any]]:
+        """The edges that have the node at *end* (0 source, 1 target), by the
+        other node's ID, then relation."""
+        found: list[dict[str, Any]] = []
+        for edge in ws.ir.edges:
+            if edge[end] != nid:
+                continue
+            other = edge[1 - end]
+            file, line = places.edge(edge)
+            found.append(
+                {
+                    "relation": f"{edge[2]}",
+                    "node": _node_record(other, declared.get(other)),
+                    "file": None if line is None else file,
+                    "line": line,
+                }
+            )
+        found.sort(key=lambda e: (e["node"]["id"], e["relation"]))
+        return found
+
+    return {
+        "node": node,
+        "text": _node_text(args, ws, nid, record["file"]),
+        # Only a collection: a str would give its letters.
+        "children": _alias_list(children)
+        if isinstance(children, (list, tuple, AbstractSet))
+        else [],
+        "edges_in": edges(1),
+        "edges_out": edges(0),
+        "cited_by": [c for c in _citations(ws) if c["resolved"] == nid],
+    }
+
+def _where(file: object, line: object) -> str:
+    """'file:line', or what is known of it."""
+    if file is None:
+        return "" if line is None else f"line {line}"
+    name = _one_line(f"{file}")
+    return name if line is None else f"{name}:{line}"
+
+def _show_text(report: dict[str, Any]) -> list[str]:
+    """The lines of show: one per fact and per source line; a section with nothing
+    in it is left out."""
+    node = report["node"]
+    facts = [
+        ("id", node["id"]),
+        ("type", node["type"]),
+        ("topic", node["topic"]),
+        ("qualifier", node["qualifier"]),
+        ("aliases", ", ".join(node["aliases"] or ())),
+        *((f"metadata {key}", value) for key, value in (node["metadata"] or {}).items()),
+        ("declared", _where(node["file"], node["line"])),
+    ]
+    out = [_one_line(f"{name}: {value}") for name, value in facts if value]
+    text = report["text"]
+    if text is None:
+        out.append("text: none, this --parser records no text")
+    else:
+        out.append("text:")
+        width = len(str(text[-1]["end"]))
+        for span in text:
+            for line, source in enumerate(span["text"].split("\n"), span["start"]):
+                out.append(f"  {line:>{width}}  {_one_line(source)}".rstrip(" "))
+
+    def section(title: str, rows: list[str]) -> None:
+        if rows:
+            out.append(f"{title}:")
+            out.extend(f"  {row}".rstrip() for row in rows)
+
+    def edge(source: str, entry: dict[str, Any], target: str) -> str:
+        arrow = f"--({_rel_text(entry['relation'])})-->"
+        where = _where(entry["file"], entry["line"])
+        return f"{_one_line(source)} {arrow} {_one_line(target)}  {where}"
+
+    section("children", [_one_line(child) for child in report["children"]])
+    nid = node["id"]
+    section("edges in", [edge(e["node"]["id"], e, nid) for e in report["edges_in"]])
+    section("edges out", [edge(nid, e, e["node"]["id"]) for e in report["edges_out"]])
+    section(
+        "cited by",
+        [
+            f"{_where(c['file'], c['line'])}  "
+            f"{_one_line(c['source'])} cites {_one_line(c['target'])}"
+            for c in report["cited_by"]
+        ],
+    )
+    return out
+
+def _cmd_show(args: argparse.Namespace, ws: _Workspace) -> int:
+    report = _show_report(args, ws)
+    if args.json_out:
+        import json as _json
+
+        # str: a plugin's source_file may be a Path.
+        print(_json.dumps(report, default=str))
+    else:
+        print("\n".join(_show_text(report)))
+    return 0
+
 def _export_output(args: argparse.Namespace, ws: _Workspace) -> str:
     """What export writes, or its error line."""
 
@@ -11787,6 +12031,7 @@ _GRAPH_COMMANDS: dict[str, Callable[[argparse.Namespace, _Workspace], int]] = {
     "edges": _cmd_edges,
     "refs": _cmd_refs,
     "search": _cmd_search,
+    "show": _cmd_show,
     "ancestors": _cmd_related,
     "descendants": _cmd_related,
     "export": _cmd_export,

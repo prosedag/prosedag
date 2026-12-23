@@ -2271,6 +2271,8 @@ class _DocumentWalker:
         self.value_lines: dict[int, set[int]] = {}
         # Each node's text, one string per block (S15 [data-model], *Text digest*).
         self.text_blocks: dict[str, list[str]] = {}
+        # The token map of each of those blocks, one with no digest part too.
+        self.block_maps: dict[str, list[list[int]]] = {}
 
     def _local_symbol_table(self) -> dict[str, str]:
         # Phase 1: local symbol table, used only by the Explicit Supersession Rule
@@ -2349,8 +2351,18 @@ class _DocumentWalker:
         for a in aliases:
             self.ir.attrs[a] = attr
 
-    def record_citations(self, tok: Token, line: int, skip: Collection[int] = ()) -> None:
-        """Record the typed and untyped citations of an inline (S6 [citation-grammar]).
+    def _add_map(self, owner: str, block: Token) -> None:
+        """Note the lines of a block of the node owner: its first and the one after
+        its last, both from 0, as markdown-it gives them."""
+        if block.map:
+            self.block_maps.setdefault(owner, []).append(block.map)
+
+    def record_citations(
+        self, tok: Token, block: Token, line: int, skip: Collection[int] = ()
+    ) -> None:
+        """Record the typed and untyped citations of an inline (S6 [citation-grammar]),
+        and the text and lines of the block that *block* opens (the map of a setext
+        heading's inline leaves its underline out, so the block's is noted).
 
         The source is the current scope, so it must run after the scope has
         been updated for the block that holds the inline. A citation that starts on a
@@ -2376,6 +2388,7 @@ class _DocumentWalker:
                     self.scope.record_explicit_edge(src, self.resolve(tgt))
                     self.citation_sources[line + offset] = owner
         if owner:
+            self._add_map(owner, block)
             forms = self.form_lines.get(id(tok), ())
             starts = {
                 start for _, targets, start in clauses if targets and lines[start] not in forms
@@ -2408,6 +2421,7 @@ class _DocumentWalker:
         if not owner:
             return i + 1
         tok = self.tokens[i]
+        self._add_map(owner, tok)
         text = tok.content
         # One block in the form of _add_text, written without a list of parts.
         if tok.type != "html_block":
@@ -2493,7 +2507,7 @@ class _DocumentWalker:
             self._record_closure(line, closed, in_list=False)
         # A heading's citations count like a paragraph's, from its scope.
         if inline_tok is not None and inline_tok.type == "inline":
-            self.record_citations(inline_tok, line)
+            self.record_citations(inline_tok, tok, line)
         return i + 2
 
     def _record_closure(self, line: int, frames: list[_StackFrame], in_list: bool) -> None:
@@ -2629,7 +2643,9 @@ class _DocumentWalker:
             self.form_lines[id(tok)] = {n for n, _ in (*edge_lines, *meta_lines)}
         # An edge line holds no `[->` citation, so this only sees the prose; a valid F7
         # line is value text, so its citations are not recorded.
-        self.record_citations(tok, self._line(i), {n for n, _ in meta_lines})
+        self.record_citations(
+            tok, self.tokens[i - 1], self._line(i), {n for n, _ in meta_lines}
+        )
         return i + 1
 
     def _finish(self) -> GraphIR:
@@ -2742,6 +2758,36 @@ def walk_document(
     return _DocumentWalker(
         doc_path, tokens, md_env, raw_text, known_types, containment_rules, lenient
     )
+
+
+# A line that holds nothing but white space and quote markers.
+_BETWEEN_BLOCKS_RE = re.compile(r"[ \t>]*")
+
+
+def node_lines(text: str, cfg: dict[str, Any]) -> dict[str, list[tuple[int, int, str]]]:
+    """Each node of *text* that has a block → the lines of its blocks, as ranges
+    (first line, last line, the lines joined with line feeds), counted from 1, in
+    document order (cfg as for _parse_text).
+
+    The blocks are those of the node's text digest (S15 [data-model], *Text
+    digest*), one with no digest part too, as the walker of parse() gives them.
+    Blocks with only blank lines or lines of quote markers between them are one range.
+    """
+    walker = walk_document(text, "", cfg)
+    walker.walk_tokens()
+    lines = walker.src_lines
+    found: dict[str, list[tuple[int, int, str]]] = {}
+    for nid, maps in walker.block_maps.items():
+        spans: list[list[int]] = []
+        for start, end in maps:
+            if spans and all(
+                _BETWEEN_BLOCKS_RE.fullmatch(line) for line in lines[spans[-1][1] : start]
+            ):
+                spans[-1][1] = end
+            else:
+                spans.append([start, end])
+        found[nid] = [(a + 1, b, "\n".join(lines[a:b])) for a, b in spans]
+    return found
 
 
 def lint_facts(text: str, config: str | dict | None = None) -> LintFacts:

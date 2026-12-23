@@ -95,6 +95,7 @@ prosedag mcp ROOT [--config PATH]
 | `edges` | All typed directed edges |
 | `refs [--json]` | Citation index — every `[ref: target]` reference (and every citation, typed or older untyped) with source and line; a target that resolves to no declared node ends in `[unresolved]`, and a row with N sites naming the wrong file or a file not compiled ends in `[N unresolved]`. `--json` lists each site with the declared node its target resolves to |
 | `search "<words>" [--type TYPE] [--limit N] [--json]` | Nodes that match the words, best first, over ID, aliases, topic and lead sentence; an exact ID or alias comes first. One line each: ID, aliases, `file:line`, lead sentence |
+| `show <id> [--json]` | One node: its text as the source lines that are its own, with line numbers, its children, its edges in and out with where each is written, and every place that cites it |
 | `ancestors <id> [--depth N] [--relation NAME] [--json]` | All nodes that reach `<id>` upstream. `--depth` stops after N steps, `--relation` (repeatable) follows only those relations, and `--json` gives each node's place, distance and the edge that reached it |
 | `descendants <id> [--depth N] [--relation NAME] [--json]` | All nodes reachable downstream from `<id>`, with the same options |
 | `export [--format FORMAT]` | Export graph: `mermaid` (default), `json`, or registered plugin. `markdown` writes the documents as [plain Markdown](docs/agentic_use.md#clean-markdown-export) without the proseDAG syntax (`--headers keep\|drop`, `--out-dir DIR`) |

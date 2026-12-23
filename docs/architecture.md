@@ -148,7 +148,7 @@ prosedag/
   parsers/
     __init__.py           Package marker (empty)
     graph_config.json     Packaged parser ontology (types, qualifiers, relations, containment_defaults)
-    markdown_parser.py    Default parser: CommonMark AST → GraphIR
+    markdown_parser.py    Default parser: CommonMark AST → GraphIR; node_lines(): each node's source lines, for show
     markdown_clean.py     Source spans of the syntax, for export --format markdown
   formatters/
     __init__.py           get_formatter() resolver (three-tier discovery)

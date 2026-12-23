@@ -4,7 +4,7 @@ Usage:
   python -m prosedag.cli.query <document> [--config PATH] [--parser MODULE] <command>
 
 Commands:  check | cycles | chain | edges | ancestors <id> | descendants <id>
-           | export [--format NAME] | refs | search <words> | lint
+           | export [--format NAME] | refs | search <words> | show <id> | lint
        python -m prosedag.cli.query diff <old> <new> [--json]
        python -m prosedag.cli.query mcp <root> [--config PATH]
 
@@ -27,6 +27,7 @@ import subprocess
 import sys
 from collections import Counter
 from collections.abc import Callable, Collection, Mapping
+from collections.abc import Set as AbstractSet
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -74,9 +75,16 @@ from prosedag.parsers.markdown_parser import (
     _stat_found,
     _warned_config_lines,
     load_config,
+    node_lines,
 )
 from prosedag.sarif import sarif_log
-from prosedag.search import SearchHit, _field_text, query_words, search_nodes
+from prosedag.search import (
+    SearchHit,
+    _alias_list,
+    _field_text,
+    query_words,
+    search_nodes,
+)
 
 _EXCLUDE_DIRS = frozenset(
     {".git", ".venv", "venv", "node_modules", "dist", "build", "__pycache__"}
@@ -316,6 +324,12 @@ def _build_parser() -> argparse.ArgumentParser:
         related.add_argument(
             "--json", dest="json_out", action="store_true", help="Output as JSON"
         )
+
+    show = sub.add_parser("show")
+    show.add_argument("node_id", help="Canonical ID (@type:slug) or alias (@ALIAS)")
+    show.add_argument(
+        "--json", dest="json_out", action="store_true", help="Output as JSON"
+    )
 
     exp = sub.add_parser("export")
     exp.add_argument(
@@ -1713,6 +1727,146 @@ def _cmd_related(args: argparse.Namespace, ws: _Workspace) -> int:
     return 0
 
 
+# --- SHOW ---
+
+
+def _node_text(args: argparse.Namespace, ws: _Workspace, nid: str, file: str) -> Any:
+    """The text of the node nid, which *file* declares, as {start, end, text}
+    ranges; None with a --parser module, which records none."""
+    if args.parser != _DEFAULT_PARSER:
+        return None
+    texts = dict(zip(ws.root_paths, ws.texts, strict=True))  # both in file order
+    return [
+        {"start": start, "end": end, "text": lines}
+        for start, end, lines in node_lines(texts[file], ws.config)[nid]
+    ]
+
+
+def _show_report(args: argparse.Namespace, ws: _Workspace) -> dict[str, Any]:
+    """The object of show --json. A value that a --parser module does not record
+    is None."""
+    nid = _query_node(args, ws)
+    declared = _declared_attrs(ws.ir)
+    attr = declared.get(nid)
+    record = _node_record(nid, attr)
+    metadata = getattr(attr, "metadata", None)
+    children = getattr(attr, "children_ids", None)
+    node = {
+        "id": nid,
+        "type": record["type"],
+        "topic": record["topic"],
+        "qualifier": _field_text(getattr(attr, "qualifier", None)),
+        "aliases": None if attr is None else _alias_list(getattr(attr, "aliases", None)),
+        "metadata": {f"{key}": f"{value}" for key, value in metadata.items()}
+        if isinstance(metadata, Mapping)
+        else None,
+        "file": record["file"],
+        "line": record["line"],
+    }
+    places = _Places(ws)
+
+    def edges(end: int) -> list[dict[str, Any]]:
+        """The edges that have the node at *end* (0 source, 1 target), by the
+        other node's ID, then relation."""
+        found: list[dict[str, Any]] = []
+        for edge in ws.ir.edges:
+            if edge[end] != nid:
+                continue
+            other = edge[1 - end]
+            file, line = places.edge(edge)
+            found.append(
+                {
+                    "relation": f"{edge[2]}",
+                    "node": _node_record(other, declared.get(other)),
+                    "file": None if line is None else file,
+                    "line": line,
+                }
+            )
+        found.sort(key=lambda e: (e["node"]["id"], e["relation"]))
+        return found
+
+    return {
+        "node": node,
+        "text": _node_text(args, ws, nid, record["file"]),
+        # Only a collection: a str would give its letters.
+        "children": _alias_list(children)
+        if isinstance(children, (list, tuple, AbstractSet))
+        else [],
+        "edges_in": edges(1),
+        "edges_out": edges(0),
+        "cited_by": [c for c in _citations(ws) if c["resolved"] == nid],
+    }
+
+
+def _where(file: object, line: object) -> str:
+    """'file:line', or what is known of it."""
+    if file is None:
+        return "" if line is None else f"line {line}"
+    name = _one_line(f"{file}")
+    return name if line is None else f"{name}:{line}"
+
+
+def _show_text(report: dict[str, Any]) -> list[str]:
+    """The lines of show: one per fact and per source line; a section with nothing
+    in it is left out."""
+    node = report["node"]
+    facts = [
+        ("id", node["id"]),
+        ("type", node["type"]),
+        ("topic", node["topic"]),
+        ("qualifier", node["qualifier"]),
+        ("aliases", ", ".join(node["aliases"] or ())),
+        *((f"metadata {key}", value) for key, value in (node["metadata"] or {}).items()),
+        ("declared", _where(node["file"], node["line"])),
+    ]
+    out = [_one_line(f"{name}: {value}") for name, value in facts if value]
+    text = report["text"]
+    if text is None:
+        out.append("text: none, this --parser records no text")
+    else:
+        out.append("text:")
+        width = len(str(text[-1]["end"]))
+        for span in text:
+            for line, source in enumerate(span["text"].split("\n"), span["start"]):
+                out.append(f"  {line:>{width}}  {_one_line(source)}".rstrip(" "))
+
+    def section(title: str, rows: list[str]) -> None:
+        if rows:
+            out.append(f"{title}:")
+            out.extend(f"  {row}".rstrip() for row in rows)
+
+    def edge(source: str, entry: dict[str, Any], target: str) -> str:
+        arrow = f"--({_rel_text(entry['relation'])})-->"
+        where = _where(entry["file"], entry["line"])
+        return f"{_one_line(source)} {arrow} {_one_line(target)}  {where}"
+
+    section("children", [_one_line(child) for child in report["children"]])
+    nid = node["id"]
+    section("edges in", [edge(e["node"]["id"], e, nid) for e in report["edges_in"]])
+    section("edges out", [edge(nid, e, e["node"]["id"]) for e in report["edges_out"]])
+    section(
+        "cited by",
+        [
+            f"{_where(c['file'], c['line'])}  "
+            f"{_one_line(c['source'])} cites {_one_line(c['target'])}"
+            for c in report["cited_by"]
+        ],
+    )
+    return out
+
+
+def _cmd_show(args: argparse.Namespace, ws: _Workspace) -> int:
+    report = _show_report(args, ws)
+    if args.json_out:
+        import json as _json
+
+        # str: a plugin's source_file may be a Path.
+        print(_json.dumps(report, default=str))
+    else:
+        print("\n".join(_show_text(report)))
+    return 0
+
+
 def _export_output(args: argparse.Namespace, ws: _Workspace) -> str:
     """What export writes, or its error line."""
     from prosedag.formatters import _exception_text, get_formatter, is_builtin_formatter
@@ -2182,6 +2336,7 @@ _GRAPH_COMMANDS: dict[str, Callable[[argparse.Namespace, _Workspace], int]] = {
     "edges": _cmd_edges,
     "refs": _cmd_refs,
     "search": _cmd_search,
+    "show": _cmd_show,
     "ancestors": _cmd_related,
     "descendants": _cmd_related,
     "export": _cmd_export,
