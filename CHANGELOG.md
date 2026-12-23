@@ -2,16 +2,41 @@
 
 ## Unreleased
 
-- `lint`'s advice for a `[meta: ...]` or `[edge: ...]` line in a heading asks for a blank line above the quoted line in three more cases: the heading is outside the blockquote above it, the line is not the heading's first, or an HTML block or an open code fence in a deeper blockquote would take it ([#171](https://github.com/prosedag/prosedag/issues/171)).
-- `lint` reports `W_HEADER_NOT_FIRST` also for a declaration after a label in a table cell when an earlier cell of the row holds words, as in `| Limits | (c) **Constraint (Limit):** five. |`. A `lint --strict-lint` run that passed before can now exit 1 ([#181](https://github.com/prosedag/prosedag/issues/181)).
+## 0.3.0 - 2026-12-24
+
+This version helps an agent or a reader to work on one node at a time: `show` gives a node with its text and links, an MCP server gives the same queries to chat apps, and `diff` now sees changed text. One rare case of the language changes, see below.
+
+### New commands and outputs
+
+- A new command, `show <id>`, gives one node: its text as the source lines that are its own, with line numbers, its children, its edges in and out with where each is written, and every place that cites it. It takes `--json` ([#202](https://github.com/prosedag/prosedag/issues/202)).
+- A new command, `prosedag mcp ROOT`, serves `check`, `search`, `show`, `ancestors`, `descendants`, `refs` and `export` to agents over the Model Context Protocol. It only reads, refuses documents outside `ROOT`, and limits the size of each answer. It needs Python 3.11 or later and the new `mcp` extra; the single-file script does not have it ([#164](https://github.com/prosedag/prosedag/issues/164)).
 - `diff` reports a node whose text changed, as the changed field `text`, without the words. A new section, "Text changed, edges not" (`text_changed_edges_not` in `--json`), lists the nodes whose edges may be out of date. The entry for `text` in `nodes_changed` has no `old` and `new`. Citations, `[edge: ...]` and `[meta: ...]` lines, HTML comments and line wraps are no change of text ([#188](https://github.com/prosedag/prosedag/issues/188)).
 - Each node of `export --format json` has a `text_digest`, a short digest of its text, or `null` with a `--parser` that records none. `diff` says how many texts it could not compare ([#188](https://github.com/prosedag/prosedag/issues/188)).
-- A new command, `prosedag mcp ROOT`, serves `check`, `search`, `ancestors`, `descendants`, `refs` and `export` to agents over the Model Context Protocol. It only reads, refuses documents outside `ROOT`, and limits the size of each answer. It needs Python 3.11 or later and the new `mcp` extra; the single-file script does not have it ([#164](https://github.com/prosedag/prosedag/issues/164)).
-- Because `mcp` is now a command, a document named `mcp` that stands before any other argument is written `./mcp` ([#164](https://github.com/prosedag/prosedag/issues/164)).
+
+### Checks and guide
+
 - A command that runs without `--config` writes one warning on stderr when the document's folder holds a `graph_config.json` that is not used, since only the current directory is searched. It names the file and the `--config` to pass. `prosedag mcp` gives it in `warnings`. Which config applies, the results and the exit codes do not change ([#201](https://github.com/prosedag/prosedag/issues/201)).
-- A line feed or carriage return that a character reference (`&#10;`, `&NewLine;`, `&#13;`) writes into a declaration header is one space, like a real line break there, so a topic always fits on one line. The ID stays the same, except for a topic with no ASCII letter or digit, whose ID is a hash of the topic. A header with such a character between its parts, as in `**Claim&#10;(A):**`, now declares a node ([#195](https://github.com/prosedag/prosedag/issues/195)).
-- A new command, `show <id>`, gives one node: its text as the source lines that are its own, with line numbers, its children, its edges in and out with where each is written, and every place that cites it. It takes `--json`, and `prosedag mcp` has it as a tool ([#202](https://github.com/prosedag/prosedag/issues/202)).
+- `lint` reports `W_HEADER_NOT_FIRST` also for a declaration after a label in a table cell when an earlier cell of the row holds words, as in `| Limits | (c) **Constraint (Limit):** five. |`. A `lint --strict-lint` run that passed before can now exit 1 ([#181](https://github.com/prosedag/prosedag/issues/181)).
+- `lint`'s advice for a `[meta: ...]` or `[edge: ...]` line in a heading asks for a blank line above the quoted line in three more cases: the heading is outside the blockquote above it, the line is not the heading's first, or an HTML block or an open code fence in a deeper blockquote would take it ([#171](https://github.com/prosedag/prosedag/issues/171)).
 - The skill and the agent guide give one path through the commands for reading and changing an annotated workspace, and the skill has a fix for each code that the tool reports. Some older fixes left the code in place or could lose an edge; they are corrected ([#203](https://github.com/prosedag/prosedag/issues/203)).
+
+### Change of the language
+
+- A line feed or carriage return that a character reference (`&#10;`, `&NewLine;`, `&#13;`) writes into a declaration header is one space, like a real line break there, so a topic always fits on one line. The ID stays the same, except for a topic with no ASCII letter or digit, whose ID is a hash of the topic. A header with such a character between its parts, as in `**Claim&#10;(A):**`, now declares a node ([#195](https://github.com/prosedag/prosedag/issues/195)).
+
+### What changes for existing use
+
+- Because `mcp` is now a command, a document named `mcp` that stands before any other argument is written `./mcp` ([#164](https://github.com/prosedag/prosedag/issues/164)).
+- `lint --strict-lint` can now exit 1 on a document with a declaration after a label in a table cell ([#181](https://github.com/prosedag/prosedag/issues/181)).
+- Each node in `export --format json` has the new key `text_digest`, and `diff` lists nodes that it did not list before, since it compares text ([#188](https://github.com/prosedag/prosedag/issues/188)).
+- A command can write one more line on stderr, for a config that is not used ([#201](https://github.com/prosedag/prosedag/issues/201)).
+
+### Known limits
+
+- The MCP server is tested on Linux only. A call has no time limit.
+- `diff` does not report a change of `[ref: ...]` citations only, or of text outside every node.
+- `export --format markdown` works with the default parser only, and refuses some rare layouts, such as a header with a tab between its parts ([#207](https://github.com/prosedag/prosedag/issues/207)).
+- No measurement yet shows how much the graph helps an agent or a reader.
 
 ## 0.2.0 - 2026-12-23
 
