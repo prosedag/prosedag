@@ -39,7 +39,7 @@ Apply this document when you are asked to audit a module, review a change, or ve
 
 **Scope:** Apply R1-R12 to every Python file in the repository except `standalone/prosedag_cli.py`, which is generated - audit its sources in `prosedag/` instead, and apply only P6 to the generated file. Apply P1-P8 additionally where each rule's *Applies to* line says.
 
-**Conflict handling:** If applying a rule would add unnecessary complexity or violate a stated non-goal in `docs/roadmap.md` (small core, stdlib + markdown-it-py only), stop. Name the conflict explicitly and ask before forcing a refactor.
+**Conflict handling:** If applying a rule would add unnecessary complexity or go against what `docs/roadmap.md` says does not change or stays out (few dependencies, one engine with thin outputs), stop. Name the conflict explicitly and ask before forcing a refactor.
 
 **Relationship to the test suite:** `tests/meta/` enforces a subset of these rules mechanically (see [Enforcement status](#enforcement-status)). Open defects found by an audit may be recorded as `xfail(strict=True)` tests in `tests/test_known_bugs.py`; if an audit finds a new violation class, a corresponding regression or meta test should follow.
 
@@ -242,7 +242,7 @@ Every row is also scanned by `tests/meta/test_doc_examples.py` (fenced `markdown
 | `docs/architecture.md` | contributor | layers, contracts, defensive design | `tests/meta/test_docs_guards.py` (the file tree vs `prosedag/`; the `Graph` listing vs `engine.Graph`; backticked paths and calls exist; shell CLI lines match the manifest); `tests/test_engine_graph.py::test_bind_targets_returns_a_copy_and_leaves_its_input_unchanged` (`bind_targets` returns a copy and leaves its input unchanged); prose reviewed by hand |
 | `docs/agentic_use.md` | agent integrator | tool-calling, retrieval patterns | `tests/meta/test_docs_guards.py` (backticked paths and calls exist; shell CLI lines match the manifest); prose reviewed by hand |
 | `docs/agent_annotation_guide.md` | annotating agent | prompt for converting prose | `tests/meta/test_docs_guards.py` (codes it names are in the spec; the prompt's type, qualifier, relation and containment lists equal the packaged config; backticked paths and calls exist; shell CLI lines match the manifest); prose reviewed by hand |
-| `docs/roadmap.md` | user and maintainer | vision, non-goals, planned features | reviewed by hand (its commands and API are planned, so the path and CLI guards skip it) |
+| `docs/roadmap.md` | user and maintainer | what does not change, what is planned and in which order, what stays out | reviewed by hand (it may name commands that are planned, so the path and CLI guards skip it) |
 | `docs/testing.md` | contributor | running and listing the tests, fixture schema and notes | `tests/meta/test_docs_guards.py` (backticked paths and calls exist; shell CLI lines match the manifest); prose reviewed by hand |
 | `docs/code_audit_criteria.md` | AI agent / reviewer | adversarial review protocol (R1-R13, P1-P8) and enforcement status | `tests/meta/test_docs_guards.py` (backticked paths and calls exist; shell CLI lines match the manifest); prose reviewed by hand |
 | `skills/prosedag/` (`SKILL.md` and `references/*.md`) | agent | portable skill: run the CLI, annotate prose, query a workspace | `tests/meta/test_docs_guards.py` (codes it names are in the spec; every spec form, with its slug, in the cheatsheet; its `references/` paths, backticked repo paths and calls exist; shell CLI lines match the manifest); prose reviewed by hand |
