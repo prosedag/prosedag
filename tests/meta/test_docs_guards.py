@@ -72,6 +72,13 @@ not read are examples, not an exhaustive list.
 - The spec's S11 example config, the section's only json block, parses and
   loads through load_config (docs-one-home).
 - The README "Docs" index links every docs/*.md file.
+- The shell blocks of the AGENTS.md "Checks" section and the one-line run:
+  steps of .github/workflows/ci.yml, pip install aside, are the same commands,
+  compared both ways, order and repeats aside. A run: value that is a block,
+  quoted or continued on the next line is reported, as are a run key that is
+  quoted or in braces and a workflow with no run: line.
+- Each link of README.md, AGENTS.md and CONTRIBUTING.md to a path in the repo
+  names a file or folder that exists; the anchor after a '#' is not checked.
 - Before its decision history, the spec has one definition of each nonterminal
   over all its ebnf blocks, and each rule quoted in a code span of its prose
   equals that definition, the (* comments *) dropped and whitespace aside,
@@ -91,8 +98,9 @@ not read are examples, not an exhaustive list.
   Qualifier on the qualifier text instead, as the empty separator makes one
   word there. S4's and S5's wording says spaces or tabs.
 
-The path and CLI guards scan README.md, every .md file under skills/ and every
-docs/*.md except docs/roadmap.md, whose commands and API are planned, not built. A
+The path and CLI guards scan README.md, AGENTS.md, CONTRIBUTING.md, every .md
+file under skills/ and every docs/*.md except docs/roadmap.md, whose commands and
+API are planned, not built. A
 fenced block is read where a fence line starts, after at most three spaces, with
 three or more backticks or tildes: a backtick fence's info string holds no
 backtick, so a line that starts with a triple-backtick span is prose, and a fence
@@ -118,6 +126,8 @@ from collections import Counter
 from pathlib import Path
 from typing import Any, NoReturn
 
+import pytest
+
 from prosedag.cli._manifest import COMMANDS, GLOBAL_FLAGS
 from prosedag.linter import lint_text
 from prosedag.parsers.markdown_parser import (
@@ -135,12 +145,15 @@ _PACKAGED_CONFIG = _REPO_ROOT / "prosedag" / "parsers" / "graph_config.json"
 _SYNTAX_REFERENCE = _REPO_ROOT / "docs" / "syntax_reference.md"
 _SPEC_TEXT = _SPEC.read_text(encoding="utf-8")
 _README = _REPO_ROOT / "README.md"
+_AGENTS = _REPO_ROOT / "AGENTS.md"
+_CONTRIBUTING = _REPO_ROOT / "CONTRIBUTING.md"
+_CI = _REPO_ROOT / ".github" / "workflows" / "ci.yml"
 _ARCHITECTURE = _REPO_ROOT / "docs" / "architecture.md"
 _EXTENSION_GUIDE = _REPO_ROOT / "docs" / "extension_guide.md"
 _SKILL_DOCS = sorted((_REPO_ROOT / "skills").glob("**/*.md"))
 _SKILL = _REPO_ROOT / "skills" / "prosedag"
 _SKILL_CHEATSHEET = _SKILL / "references" / "syntax_cheatsheet.md"
-_SCANNED_DOCS = [_README, *_SKILL_DOCS] + [
+_SCANNED_DOCS = [_README, _AGENTS, _CONTRIBUTING, *_SKILL_DOCS] + [
     p for p in sorted((_REPO_ROOT / "docs").glob("*.md")) if p.name != "roadmap.md"
 ]
 
@@ -184,6 +197,13 @@ _FOREIGN_CALLS = frozenset(
     }
 )
 _SHELL_LANGUAGES = frozenset({"bash", "sh", "shell", "console"})
+# A workflow step's run: line; key is all before "run:", so its length is the key's column.
+_RUN_LINE = re.compile(r"^(?P<key>[ \t]*(?:-[ \t]+)?)run:(?P<value>.*)$")
+_INSTALL_COMMAND = re.compile(r"(?:python3? -m )?pip install [^&|;]+")
+# A run key in another YAML form: quoted, or in braces.
+_OTHER_RUN_KEY = re.compile(r"""^[ \t]*(?:-[ \t]+)?(?:["']run["']|\{.*\brun\b["']?)[ \t]*:""")
+# [text](target) or [text](target#anchor), a target in the repo.
+_REPO_LINK = re.compile(r"\]\((?!https?:)([^()#\s]+)(?:#[^()\s]*)?\)")
 # A word: plain text, an escaped character and quoted parts, in any order.
 _SHELL_WORD = r"""(?:[^\s;|&()<>"'\\]|\\.|"(?:[^"\\]|\\.)*"|'[^']*')+"""
 # One token of a shell line. Nothing matches an unbalanced quote or a final
@@ -620,6 +640,48 @@ def _unindexed_docs(readme: str, docs: list[str]) -> list[str]:
     return [d for d in docs if f"](docs/{d})" not in index and f"](docs/{d}#" not in index]
 
 
+def _dead_links(text: str) -> list[str]:
+    """The link targets of a doc in the repo's root that do not exist."""
+    return [t for t in _REPO_LINK.findall(text) if not (_REPO_ROOT / t).exists()]
+
+
+def _ci_commands(workflow: str) -> tuple[set[str], list[str]]:
+    """The run: commands of *workflow*, installs aside, and what could not be read."""
+    lines = workflow.splitlines()
+    runs = [(i, m) for i, line in enumerate(lines) if (m := _RUN_LINE.match(line))]
+    commands: set[str] = set()
+    problems = [] if runs else ["no run: line in the workflow"]
+    for i, m in runs:
+        value = re.sub(r"(?:^|\s)#.*", "", m["value"]).strip()
+        after = next((ln for ln in lines[i + 1 :] if ln.strip() and not ln.lstrip().startswith("#")), "")
+        continued = len(after) - len(after.lstrip()) > len(m["key"])
+        if not value or value[0] in "|>\"'" or continued:
+            problems.append(f"cannot read the run: at workflow line {i + 1}; write it on one line, unquoted")
+        elif not _INSTALL_COMMAND.fullmatch(value):
+            commands.add(value)
+    problems += [
+        f"cannot read the run: at workflow line {i}; write it on one line, unquoted"
+        for i, line in enumerate(lines, 1)
+        if _OTHER_RUN_KEY.match(line)
+    ]
+    return commands, problems
+
+
+def _check_command_problems(agents: str, workflow: str) -> list[str]:
+    """Where the "Checks" shell blocks of *agents* and *workflow* differ."""
+    documented = {
+        line.strip()
+        for info, body in _fenced_blocks(_section(agents, "## Checks"))
+        if info.split()[:1] and info.split()[0] in _SHELL_LANGUAGES
+        for line in body
+        if line.strip() and not line.lstrip().startswith("#")
+    }
+    run, problems = _ci_commands(workflow)
+    problems += [f"CI runs it, AGENTS.md does not list it: {c}" for c in sorted(run - documented)]
+    problems += [f"AGENTS.md lists it, CI does not run it: {c}" for c in sorted(documented - run)]
+    return problems
+
+
 def _prose(doc: str) -> str:
     """*doc* without its fenced code blocks, one left open included."""
     lines: list[str] = []
@@ -907,6 +969,10 @@ def test_skill_docs_are_scanned() -> None:
     assert _SKILL_CHEATSHEET in _SKILL_DOCS
 
 
+def test_root_docs_are_scanned() -> None:
+    assert {_README, _AGENTS, _CONTRIBUTING} <= set(_SCANNED_DOCS)
+
+
 def test_docs_name_paths() -> None:
     spans = [s for d in _SCANNED_DOCS for s in _CODE_SPAN.findall(d.read_text(encoding="utf-8"))]
     assert any(_REPO_PATH.search(s) for s in spans), "no backticked repo path found in the docs"
@@ -1012,6 +1078,18 @@ def test_readme_docs_index_links_every_doc() -> None:
     docs = sorted(p.name for p in (_REPO_ROOT / "docs").glob("*.md"))
     assert "specification.md" in docs
     assert _unindexed_docs(_README.read_text(encoding="utf-8"), docs) == []
+
+
+def test_root_doc_links_exist() -> None:
+    for doc in (_README, _AGENTS, _CONTRIBUTING):
+        text = doc.read_text(encoding="utf-8")
+        assert _REPO_LINK.search(text), f"{doc.name}: no link found"
+        assert _dead_links(text) == [], doc.name
+
+
+def test_agents_check_commands_are_the_ci_commands() -> None:
+    agents = _AGENTS.read_text(encoding="utf-8")
+    assert _check_command_problems(agents, _CI.read_text(encoding="utf-8")) == []
 
 
 def test_spec_ebnf_rules_are_defined_once_and_quoted_as_defined() -> None:
@@ -1433,6 +1511,73 @@ def test_canary_s11_problem_fires() -> None:
                  "```json\n{types: []}\n```\n", "no block\n", '```json\n{}\n```\n```json\n{}\n```\n',
                  '```json\n{"containment_default": []}\n```\n', '```json\n{"workspace_rot": "."}\n```\n'):
         assert _s11_config_problems(head + body + tail), body
+
+
+_CANARY_AGENTS = "## Checks\n\n```bash\nruff check .\nmypy\n```\n\n## Next\n\n```bash\nother\n```\n"
+_CANARY_WORKFLOW = (
+    "    steps:\n      - uses: actions/checkout@v7\n"
+    '      - run: python -m pip install -e ".[dev]"\n      - run: ruff check .\n'
+    "      # A comment.\n      - name: types\n        run: mypy\n"
+)
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "expected"),
+    [
+        pytest.param("mypy", "mypy", [], id="same"),
+        pytest.param(
+            "      - run: ruff check .\n", "",
+            ["AGENTS.md lists it, CI does not run it: ruff check ."], id="extra",
+        ),
+        pytest.param(
+            "      - uses: actions/checkout@v7\n", "      - run: pytest\n",
+            ["CI runs it, AGENTS.md does not list it: pytest"], id="missing",
+        ),
+        pytest.param(
+            "ruff check .", "ruff check . --fix",
+            [
+                "CI runs it, AGENTS.md does not list it: ruff check . --fix",
+                "AGENTS.md lists it, CI does not run it: ruff check .",
+            ],
+            id="changed",
+        ),
+        pytest.param(
+            '-e ".[dev]"', "-e . && pytest",
+            ["CI runs it, AGENTS.md does not list it: python -m pip install -e . && pytest"],
+            id="after-an-install",
+        ),
+        pytest.param("run: mypy", "run: mypy  # types", [], id="comment"),
+    ],
+)
+def test_canary_check_command_difference_fires(old: str, new: str, expected: list[str]) -> None:
+    assert old in _CANARY_WORKFLOW
+    assert _check_command_problems(_CANARY_AGENTS, _CANARY_WORKFLOW.replace(old, new)) == expected
+
+
+@pytest.mark.parametrize(
+    "step",
+    [
+        pytest.param("      - run: |\n          mypy\n", id="literal-block"),
+        pytest.param("      - run: >-\n          mypy\n", id="folded-block"),
+        pytest.param("      - run:\n          mypy\n", id="next-line"),
+        pytest.param("      - run: mypy\n          --strict\n", id="continued"),
+        pytest.param('      - run: "mypy"\n', id="quoted"),
+        pytest.param('      - "run": mypy\n', id="quoted-key"),
+        pytest.param("      - {name: types, run: mypy}\n", id="braces"),
+    ],
+)
+def test_canary_unreadable_run_line_fires(step: str) -> None:
+    problems = _ci_commands(_CANARY_WORKFLOW + step)[1]
+    assert len(problems) == 1 and problems[0].startswith("cannot read the run:"), problems
+
+
+def test_canary_dead_link_fires() -> None:
+    text = "[a](docs/testing.md#x) [b](docs/no_such.md#y) [c](https://example.com/z.md) [d](nowhere)"
+    assert _dead_links(text) == ["docs/no_such.md", "nowhere"]
+
+
+def test_canary_workflow_without_run_lines_fires() -> None:
+    assert _ci_commands("    steps:\n      - uses: x\n")[1] == ["no run: line in the workflow"]
 
 
 def test_canary_unindexed_doc_fires() -> None:

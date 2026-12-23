@@ -48,6 +48,8 @@ _SCAN_GLOBS = (
     "docs/**/*.md",
     "skills/**/*.md",
     "README.md",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
     "scripts/*.py",
     "samples/**/*.md",
 )
@@ -138,6 +140,8 @@ def test_discovery_is_non_empty() -> None:
     assert _SPEC in _FILES
     for name in (
         "README.md",
+        "AGENTS.md",
+        "CONTRIBUTING.md",
         "prosedag/linter.py",
         "skills/prosedag/SKILL.md",
         "scripts/conformance_reader.py",
