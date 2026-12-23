@@ -327,7 +327,8 @@ A reference to an alias that two nodes declare binds to neither: its ref stays u
     "@claim:b": {"type": "Claim", "topic": "B", "aliases": ["@DUP"], "line": 3}
   },
   "refs": {"@DUP": [[3, "@claim:b"]]},
-  "check": ["E_AMBIGUOUS_TARGET", "E_ORPHAN_NODE", "E_ORPHAN_NODE"]
+  "check": ["E_AMBIGUOUS_TARGET", "E_ORPHAN_NODE", "E_ORPHAN_NODE"],
+  "lint": ["W_DUPLICATE_ALIAS"]
 }
 ```
 

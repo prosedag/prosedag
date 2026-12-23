@@ -2485,11 +2485,14 @@ class LintFacts(NamedTuple):
 
     citation_sources maps each line that holds a typed citation to the node its
     edge starts at, None when it has no source node (EC1 [root-level-citation]).
+    declared maps each canonical ID to its first declaration's NodeAttr, in
+    document order; its line and aliases are the ones parse() reads.
     """
 
     meta_settings: list[MetaSetting]
     heading_closures: dict[int, HeadingClosure]
     citation_sources: dict[int, str | None]
+    declared: dict[str, NodeAttr | None]
 
 class _DocumentWalker:
     """The token walk of parse(): one handler per token type, over an explicit
@@ -2930,8 +2933,8 @@ def _parse_text(text: str, doc_path: str, cfg: dict[str, Any]) -> GraphIR:
     return ir
 
 def lint_facts(text: str, config: str | dict | None = None) -> LintFacts:
-    """The F7 [metadata-line] lines, the untyped headings' closures and the typed
-    citations' source nodes of *text*.
+    """The F7 [metadata-line] lines, the untyped headings' closures, the typed
+    citations' source nodes and the declarations of *text*.
 
     All come from the walker parse() uses, so they hold what parse() reads: each F7
     line's node is the one parse() sets it on (S18 [metadata-grammar]), and a line a
@@ -2954,7 +2957,12 @@ def lint_facts(text: str, config: str | dict | None = None) -> LintFacts:
         lenient=True,
     )
     walker.walk_tokens()
-    return LintFacts(walker.meta_settings, walker.heading_closures, walker.citation_sources)
+    return LintFacts(
+        walker.meta_settings,
+        walker.heading_closures,
+        walker.citation_sources,
+        walker.declared,
+    )
 
 # ── 3. Linter ─────────────────────────────────────────────────────────────────
 import datetime
@@ -3133,19 +3141,94 @@ def lint(doc_path: str, config: str | dict | None = None) -> list[LintWarning]:
     cannot be read raises: an OSError (PermissionError for a mode 000 file or a
     file under a mode 000 parent, IsADirectoryError for a directory), or
     UnicodeDecodeError for a file that is not UTF-8.
+
+    W_DUPLICATE_ALIAS compares the declarations of this one file; the 'lint' command
+    compares all the files it reads.
     """
     cfg = _config_in_use(config)  # A dict is validated and merged too
+    return _finished_warnings([_lint_path(doc_path, cfg)])
+
+class _Document(NamedTuple):
+    """One linted document: its warnings, without W_DUPLICATE_ALIAS, which may need
+    other documents, and its declarations (LintFacts.declared)."""
+
+    file: str
+    warnings: list[LintWarning]
+    declared: dict[str, NodeAttr | None]
+
+def _lint_path(doc_path: str, config: dict[str, Any]) -> _Document:
+    """lint() of one file up to _finished_warnings, for a config load_config returned."""
     path = Path(doc_path)
     if not _doc_path_exists(path):
-        return [
-            LintWarning(
-                code="E_FILE_NOT_FOUND",
-                message=_one_line(f"File not found: {path}"),
-                line=1,
-                file=str(path),
-            )
-        ]
-    return lint_text(_read_document(path), cfg, file_path=str(path))
+        missing = LintWarning(
+            code="E_FILE_NOT_FOUND",
+            message=f"File not found: {path}",
+            line=1,
+            file=str(path),
+        )
+        return _Document(str(path), [missing], {})
+    return _lint_document(_read_document(path), config, str(path))
+
+def _finished_warnings(documents: list[_Document]) -> list[LintWarning]:
+    """The warnings of *documents*, in their order, with the W_DUPLICATE_ALIAS warnings
+    of them all, each message on one line."""
+    duplicates = _duplicate_alias_warnings(documents)
+    warnings: list[LintWarning] = []
+    for document, found in zip(documents, duplicates, strict=True):
+        warnings.extend(_merged_by_line(document.warnings, found))
+    # A quote or suggestion holds a line break only as written, an entity, not the
+    # character an entity or the source has.
+    for w in warnings:
+        w.message = _one_line(w.message)
+    return warnings
+
+def _duplicate_alias_warnings(documents: list[_Document]) -> list[list[LintWarning]]:
+    """W_DUPLICATE_ALIAS (S3 [alias-resolution]), one list per document, in line order.
+
+    The first declaration of an alias is the first in the order of *documents*, then
+    of lines. Each other node with the alias gets one warning at its line, which
+    names that first one. A node is its canonical ID, so an alias written twice in
+    a header, and a declaration read twice, give none. An alias that is some node's
+    canonical ID gives none either: parse() rejects it on any other node.
+    """
+    node_ids = {nid for document in documents for nid in document.declared}
+    first: dict[str, tuple[str, int, int]] = {}  # alias -> node, document, line
+    warned: set[tuple[str, str]] = set()
+    result: list[list[LintWarning]] = []
+    for index, document in enumerate(documents):
+        found: list[LintWarning] = []
+        for nid, attr in document.declared.items():
+            if attr is None:
+                continue
+            for alias in dict.fromkeys(attr.aliases):
+                if alias in node_ids:
+                    continue
+                first_nid, first_index, first_line = first.setdefault(
+                    alias, (nid, index, attr.line)
+                )
+                if nid == first_nid or (alias, nid) in warned:
+                    continue
+                warned.add((alias, nid))
+                place = (
+                    f"line {first_line}"
+                    if first_index == index
+                    else f"{documents[first_index].file}:{first_line}"
+                )
+                found.append(
+                    LintWarning(
+                        code="W_DUPLICATE_ALIAS",
+                        message=(
+                            f"alias '{alias}' is declared here and at {place}, so a "
+                            "citation of it is ambiguous, with a file part "
+                            f"('file.md#{alias}') too. Rename one of the two aliases, "
+                            "and the citations that mean its node."
+                        ),
+                        line=attr.line,
+                        file=document.file,
+                    )
+                )
+        result.append(found)
+    return result
 
 def _header_line_count(tok: Token, types: set[str]) -> int:
     """How many lines the header of a paragraph's opening declaration takes, else 0.
@@ -3925,6 +4008,11 @@ def lint_text(
     again.
     """
     config = _config_in_use(config)
+    return _finished_warnings([_lint_document(text, config, file_path)])
+
+def _lint_document(text: str, config: dict[str, Any], file_path: str) -> _Document:
+    """lint_text() of one document up to _finished_warnings, for a config load_config
+    returned."""
     types: set[str] = set(config.get("types", []))
     qualifiers: dict[str, list[str]] = config.get("qualifiers", {})
     relations = _known_relations(config)
@@ -4010,12 +4098,7 @@ def lint_text(
     ]
     warnings = _merged_by_line(warnings, guards)
     warnings = _merged_by_line(warnings, _nesting_limit_errors(md_env, file_path))
-
-    # Each warning on one line: a quote or suggestion holds a line break only as
-    # written, an entity, not the character an entity or the source has.
-    for w in warnings:
-        w.message = _one_line(w.message)
-    return warnings
+    return _Document(file_path, warnings, facts.declared)
 
 def _nesting_limit_errors(env: dict, file_path: str) -> list[LintWarning]:
     """E_NESTING_LIMIT at the first line the parser skips at its nesting limit, once for
@@ -6136,6 +6219,9 @@ COMMANDS: list[dict[str, Any]] = [
             "in emphasis instead of Strong, with a configured type and a terminal "
             "colon: single asterisks, single underscores or emphasis around Strong; "
             "it declares no node), "
+            "W_DUPLICATE_ALIAS (a declaration has an alias that an earlier declaration "
+            "of another node has; on a directory it compares all the .md files, and "
+            "on one file of a workspace it cannot see the others), "
             "W_HEADER_NOT_FIRST (a declaration header that stands after only a label "
             "on its line, such as '(a)', '4.2' or a task box, or right after the '|' of "
             "a table cell; it declares no node), "
@@ -6645,12 +6731,14 @@ def _cmd_lint(args: argparse.Namespace) -> int:
         )
     except OSError as e:
         sys.exit(_read_error(e.filename, e))
-    all_warnings = []
+    documents = []
     for name in names:
         try:
-            all_warnings.extend(lint(name, config))
+            documents.append(_lint_path(name, config))
         except (OSError, UnicodeDecodeError) as e:
             sys.exit(_read_error(name, e))
+    # Over all the files at once: two of them may declare one alias (S3 [alias-resolution]).
+    all_warnings = _finished_warnings(documents)
 
     if not all_warnings:
         print("0 warnings.")

@@ -200,3 +200,80 @@ An alias equal to its own node's canonical ID is allowed and changes nothing (S3
   }
 }
 ```
+
+Two nodes that declare one alias are valid while nothing cites it, and `lint` reports `W_DUPLICATE_ALIAS` once, at the later one (S3 [alias-resolution], *Advisory (lint)*). An alias written twice in one header is one declaration of it.
+
+```markdown
+**Claim (Rate limit) [@RL] [@RL]:** a.
+
+**Claim (Quota) [@RL]:** b. [-> @claim:rate-limit (supports)]
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:rate-limit": {"type": "Claim", "topic": "Rate limit", "aliases": ["@RL", "@RL"], "line": 1},
+    "@claim:quota": {"type": "Claim", "topic": "Quota", "aliases": ["@RL"], "line": 3}
+  },
+  "edges": [
+    ["@claim:quota", "@claim:rate-limit", "supports"]
+  ],
+  "refs": {
+    "@claim:rate-limit": [[3, "@claim:quota"]]
+  },
+  "lint": ["W_DUPLICATE_ALIAS"]
+}
+```
+
+Aliases compare exactly, case included, so `@RL` and `@rl` are two aliases (S3 [alias-resolution]).
+
+```markdown
+**Claim (Rate limit) [@RL]:** a.
+
+**Claim (Quota) [@rl]:** b. [-> @RL (supports)]
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:rate-limit": {"type": "Claim", "topic": "Rate limit", "aliases": ["@RL"], "line": 1},
+    "@claim:quota": {"type": "Claim", "topic": "Quota", "aliases": ["@rl"], "line": 3}
+  },
+  "edges": [
+    ["@claim:quota", "@claim:rate-limit", "supports"]
+  ],
+  "refs": {
+    "@claim:rate-limit": [[3, "@claim:quota"]]
+  }
+}
+```
+
+`lint` on a workspace compares the aliases of all its files: each of the two later declarations here gets one `W_DUPLICATE_ALIAS`, which names the first (S3 [alias-resolution], *Advisory (lint)*).
+
+```markdown file=a.md
+**Claim (Rate limit) [@RL]:** a.
+```
+
+```markdown file=b.md
+**Claim (Quota) [@RL]:** b. [-> @claim:rate-limit (supports)]
+
+**Claim (Burst) [@RL]:** c. [-> @claim:rate-limit (supports)]
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:rate-limit": {"type": "Claim", "topic": "Rate limit", "aliases": ["@RL"], "line": 1},
+    "@claim:quota": {"type": "Claim", "topic": "Quota", "aliases": ["@RL"], "line": 1},
+    "@claim:burst": {"type": "Claim", "topic": "Burst", "aliases": ["@RL"], "line": 3}
+  },
+  "edges": [
+    ["@claim:quota", "@claim:rate-limit", "supports"],
+    ["@claim:burst", "@claim:rate-limit", "supports"]
+  ],
+  "refs": {
+    "@claim:rate-limit": [[1, "@claim:quota"], [3, "@claim:burst"]]
+  },
+  "lint": ["W_DUPLICATE_ALIAS", "W_DUPLICATE_ALIAS"]
+}
+```

@@ -46,7 +46,8 @@ An alias declared twice but never cited is not an error (FR2 [id-collision], las
     "@claim:a": {"type": "Claim", "topic": "A", "aliases": ["@DUP"], "line": 1},
     "@claim:b": {"type": "Claim", "topic": "B", "aliases": ["@DUP"], "line": 3}
   },
-  "check": ["E_ORPHAN_NODE", "E_ORPHAN_NODE"]
+  "check": ["E_ORPHAN_NODE", "E_ORPHAN_NODE"],
+  "lint": ["W_DUPLICATE_ALIAS"]
 }
 ```
 
@@ -71,7 +72,8 @@ A citation of an alias declared by two nodes is `E_AMBIGUOUS_TARGET` and binds t
   "refs": {
     "@DUP": [[5, "@decision:d"]]
   },
-  "check": ["E_AMBIGUOUS_TARGET", "E_ORPHAN_NODE", "E_ORPHAN_NODE"]
+  "check": ["E_AMBIGUOUS_TARGET", "E_ORPHAN_NODE", "E_ORPHAN_NODE"],
+  "lint": ["W_DUPLICATE_ALIAS"]
 }
 ```
 
@@ -102,7 +104,8 @@ A typed citation of an alias that two nodes in different files declare is `E_AMB
     "@DUP": [[3, "@claim:three"]],
     "@claim:one": [[1, "@claim:two"]]
   },
-  "check": ["E_AMBIGUOUS_TARGET"]
+  "check": ["E_AMBIGUOUS_TARGET"],
+  "lint": ["W_DUPLICATE_ALIAS"]
 }
 ```
 
@@ -163,6 +166,6 @@ An ambiguous alias is one `E_AMBIGUOUS_TARGET` however often it is cited, and a 
     "E_AMBIGUOUS_TARGET",
     "E_ORPHAN_NODE"
   ],
-  "lint": ["H_UNTYPED_ARROW", "H_UNTYPED_ARROW"]
+  "lint": ["W_DUPLICATE_ALIAS", "H_UNTYPED_ARROW", "H_UNTYPED_ARROW"]
 }
 ```

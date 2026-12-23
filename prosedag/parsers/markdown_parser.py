@@ -1770,11 +1770,14 @@ class LintFacts(NamedTuple):
 
     citation_sources maps each line that holds a typed citation to the node its
     edge starts at, None when it has no source node (EC1 [root-level-citation]).
+    declared maps each canonical ID to its first declaration's NodeAttr, in
+    document order; its line and aliases are the ones parse() reads.
     """
 
     meta_settings: list[MetaSetting]
     heading_closures: dict[int, HeadingClosure]
     citation_sources: dict[int, str | None]
+    declared: dict[str, NodeAttr | None]
 
 
 class _DocumentWalker:
@@ -2222,8 +2225,8 @@ def _parse_text(text: str, doc_path: str, cfg: dict[str, Any]) -> GraphIR:
 
 
 def lint_facts(text: str, config: str | dict | None = None) -> LintFacts:
-    """The F7 [metadata-line] lines, the untyped headings' closures and the typed
-    citations' source nodes of *text*.
+    """The F7 [metadata-line] lines, the untyped headings' closures, the typed
+    citations' source nodes and the declarations of *text*.
 
     All come from the walker parse() uses, so they hold what parse() reads: each F7
     line's node is the one parse() sets it on (S18 [metadata-grammar]), and a line a
@@ -2246,4 +2249,9 @@ def lint_facts(text: str, config: str | dict | None = None) -> LintFacts:
         lenient=True,
     )
     walker.walk_tokens()
-    return LintFacts(walker.meta_settings, walker.heading_closures, walker.citation_sources)
+    return LintFacts(
+        walker.meta_settings,
+        walker.heading_closures,
+        walker.citation_sources,
+        walker.declared,
+    )

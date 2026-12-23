@@ -203,6 +203,7 @@ In a workspace, an alias that two files declare binds to neither node (FR2 [id-c
   "refs": {
     "@X": [[3, "@risk:r"]]
   },
-  "check": ["E_AMBIGUOUS_TARGET", "E_ORPHAN_NODE"]
+  "check": ["E_AMBIGUOUS_TARGET", "E_ORPHAN_NODE"],
+  "lint": ["W_DUPLICATE_ALIAS"]
 }
 ```

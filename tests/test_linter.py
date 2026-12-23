@@ -9,6 +9,7 @@ Tests all advisory diagnostic codes:
 - W_EMPHASIS_HEADER (S5 [compiler-linter-split], emphasis-header)
 - W_UNKNOWN_RELATION (S11 [config-contract], relation-vocabulary)
 - W_HEADER_NOT_FIRST (S5 [compiler-linter-split])
+- W_DUPLICATE_ALIAS (S3 [alias-resolution])
 - W_CONTINUATION_HEADER, W_MISALIGNED_INDENT, W_INDENTED_CODE_HEADER (S20
   [indentation-guards])
 """
@@ -3862,3 +3863,142 @@ def test_header_not_first_is_linear(sep: str) -> None:
         lambda: lint_text(small, _CONFIG)
     )
     assert ratio < 40
+
+
+# ---------------------------------------------------------------------------
+# W_DUPLICATE_ALIAS (S3 [alias-resolution])
+# ---------------------------------------------------------------------------
+
+
+def _duplicate_message(alias: str, place: str) -> str:
+    return (
+        f"alias '{alias}' is declared here and at {place}, so a citation of it is "
+        f"ambiguous, with a file part ('file.md#{alias}') too. Rename one of the two "
+        "aliases, and the citations that mean its node."
+    )
+
+
+def _duplicates(warnings: list[LintWarning]) -> list[tuple[str, int, str]]:
+    return [(w.file, w.line, w.message) for w in warnings if w.code == "W_DUPLICATE_ALIAS"]
+
+
+def test_duplicate_alias_in_one_file_names_the_first_line() -> None:
+    text = """\
+    **Claim (A) [@X]:** a.
+
+    - **Claim (B) [@X]:** b.
+
+    ## **Claim (C) [@X]:**
+    """
+    assert _duplicates(_lint(text)) == [
+        ("test.md", 3, _duplicate_message("@X", "line 1")),
+        ("test.md", 5, _duplicate_message("@X", "line 1")),
+    ]
+
+
+@pytest.mark.parametrize(
+    "second",
+    [
+        "```\n**Claim (B) [@X]:** b.\n```",
+        "    **Claim (B) [@X]:** b.",
+        "(a) **Claim (B) [@X]:** b.",
+        "Text\n**Claim (B) [@X]:** b.",
+        "**Claim (B) [@X]** b.",
+        "**Claim (A) [@X]:** the same node again.",
+        "**Claim (B) [@x]:** b.",
+    ],
+    ids=["fence", "indented", "after-label", "continuation", "broken", "same-id", "case"],
+)
+def test_duplicate_alias_counts_only_another_node(second: str) -> None:
+    assert _duplicates(_lint(f"**Claim (A) [@X]:** a.\n\n{second}\n")) == []
+
+
+def test_duplicate_alias_that_is_a_node_id_is_left_to_check() -> None:
+    text = """\
+    **Claim (A) [@claim:c]:** a.
+
+    **Claim (B) [@claim:c]:** b.
+
+    **Claim (C):** c.
+    """
+    assert _duplicates(_lint(text)) == []
+
+
+def _alias_workspace(root: Path, files: dict[str, str]) -> None:
+    for name, text in files.items():
+        (root / name).write_text(text, encoding="utf-8")
+
+
+@pytest.mark.parametrize("run", [_run_package_inproc, _run_amalgam_inproc])
+def test_duplicate_alias_across_files_is_reported_once_and_names_the_first(
+    run: Callable, tmp_path: Path
+) -> None:
+    _alias_workspace(
+        tmp_path,
+        {
+            "a.md": "**Claim (A) [@X]:** a.\n",
+            "b.md": "**Claim (B) [@X]:** b. [-> @claim:a (supports)]\n\n"
+            "**Claim (C) [@X]:** c. [-> @claim:a (supports)]\n",
+        },
+    )
+    done = run(str(tmp_path), "lint")
+    assert done.returncode == 0
+    place = f"{tmp_path / 'a.md'}:1"
+    assert done.stdout.splitlines() == [
+        f"{tmp_path / 'b.md'}:{line} [W_DUPLICATE_ALIAS] "
+        + _duplicate_message("@X", place)
+        for line in (1, 3)
+    ] + ["", "2 warning(s)."]
+    assert run(str(tmp_path), "lint", "--strict-lint").returncode == 1
+    assert run(str(tmp_path), "check").returncode == 0
+    assert "0 warnings." in run(str(tmp_path / "a.md"), "lint").stdout
+
+
+def test_duplicate_alias_across_files_keeps_line_order_and_skips_one_node(
+    tmp_path: Path,
+) -> None:
+    _alias_workspace(
+        tmp_path,
+        {
+            "a.md": "**Claim (A) [@X]:** a.\n",
+            "b.md": "**Claim (B) [@X]** no colon.\n\n**Claim (B) [@X]:** b.\n\n"
+            "**Claim (C) [-> @A] c.\n",
+            # The first node again, and the second: check rejects both.
+            "c.md": "**Claim (A) [@X]:** a.\n\n**Claim (B) [@X]:** b.\n",
+        },
+    )
+    done = _run_package_inproc(str(tmp_path), "lint")
+    found = re.findall(r"(\w)\.md:(\d+) \[(\w+)\]", done.stdout)
+    assert [(f, line) for f, line, code in found if code == "W_DUPLICATE_ALIAS"] == [("b", "3")]
+    assert [(f, int(line)) for f, line, _ in found] == sorted(
+        (f, int(line)) for f, line, _ in found
+    )
+    assert len(found) > 1
+
+
+def test_following_the_duplicate_alias_advice_leaves_no_warning_or_finding(
+    tmp_path: Path,
+) -> None:
+    files = {
+        "a.md": "**Claim (A) [@X]:** a. [-> @claim:b (supports)]\n",
+        "b.md": "**Claim (B) [@X]:** b.\n\n**Claim (C):** c [-> b.md#@X (supports)].\n",
+    }
+    _alias_workspace(tmp_path, files)
+    assert "E_AMBIGUOUS_TARGET" in _run_package_inproc(str(tmp_path), "check", "--json").stdout
+    assert "[W_DUPLICATE_ALIAS]" in _run_package_inproc(str(tmp_path), "lint").stdout
+    files["b.md"] = files["b.md"].replace("@X", "@Y")
+    _alias_workspace(tmp_path, files)
+    assert _run_package_inproc(str(tmp_path), "check").returncode == 0
+    assert "0 warnings." in _run_package_inproc(str(tmp_path), "lint").stdout
+
+
+def test_duplicate_alias_is_linear() -> None:
+    small, big = (
+        "\n\n".join(f"**Claim (A{i}) [@X]:** x." for i in range(n)) for n in (100, 1600)
+    )
+    assert len(_duplicates(lint_text(big, _CONFIG))) == 1599
+    ratio = _cpu_time_per_call(lambda: lint_text(big, _CONFIG)) / _cpu_time_per_call(
+        lambda: lint_text(small, _CONFIG)
+    )
+    assert ratio < 40
+

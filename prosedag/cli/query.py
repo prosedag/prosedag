@@ -440,7 +440,7 @@ def _require_default_parser(args: argparse.Namespace, what: str, remedy: str = "
 
 
 def _cmd_lint(args: argparse.Namespace) -> int:
-    from prosedag.linter import _doc_path_exists, lint
+    from prosedag.linter import _doc_path_exists, _finished_warnings, _lint_path, lint
 
     _require_default_parser(args, "lint")
     # An explicit --config is loaded, so validated, even with no file to lint.
@@ -463,12 +463,14 @@ def _cmd_lint(args: argparse.Namespace) -> int:
         )
     except OSError as e:
         sys.exit(_read_error(e.filename, e))
-    all_warnings = []
+    documents = []
     for name in names:
         try:
-            all_warnings.extend(lint(name, config))
+            documents.append(_lint_path(name, config))
         except (OSError, UnicodeDecodeError) as e:
             sys.exit(_read_error(name, e))
+    # Over all the files at once: two of them may declare one alias (S3 [alias-resolution]).
+    all_warnings = _finished_warnings(documents)
 
     if not all_warnings:
         print("0 warnings.")
