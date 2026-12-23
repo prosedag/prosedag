@@ -1411,6 +1411,51 @@ def test_malformed_alias_tag_is_quoted_from_the_source(header: str, tag: str) ->
     assert tag in re.sub(r" *\\?\n", " ", source) or tag in source.replace("\n", " ")
 
 
+@pytest.mark.parametrize(("opener", "closer"), [("*", "*"), ("_", "_"), ("***", "***")])
+@pytest.mark.parametrize(
+    ("written", "tag"),
+    [
+        ("[@a `` b ``]", "[@a `` b ``]"),
+        ("[@ok] [@a `b`] [@c d]", "[@a `b`]"),
+        ("\\[@a b\\]", "\\[@a b\\]"),
+        ("&#91;@a b&#93;", "&#91;@a b&#93;"),
+        ("[@a <i>b]", "[@a <i>b]"),
+        ("[@a **b** c]", "[@a **b** c]"),
+        ("[@a\nb]", "[@a b]"),
+        ("[@a\\\nb]", "[@a b]"),
+        # A link's destination is kept by no token, so the text is quoted.
+        ("[@a [b](u)]", "[@a b]"),
+    ],
+)
+def test_emphasis_header_alias_tag_is_quoted_from_the_source(
+    opener: str, closer: str, written: str, tag: str
+) -> None:
+    """W_EMPHASIS_HEADER quotes the broken alias tag as W_MALFORMED_HEADER does."""
+    source = f"{opener}Claim (A) {written}:{closer} b.\n"
+    warnings = lint_text(source, load_config())
+    assert [w.code for w in warnings] == ["W_EMPHASIS_HEADER"]
+    assert f"Its alias tag '{tag}' is malformed too" in warnings[0].message
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "*Claim ([t][a*]) [@a `b`]:* c.\n\n[a*]: u\n",
+        "_Claim ([t][a_]) [@a `b`]:_ c.\n\n[a_]: u\n",
+        "*Claim ([t][a`]) [@a *b*]:* c.\n\n[a`]: u\n",
+        "***Claim ([t][a*]) [@a `b`]:*** c.\n\n[a*]: u\n",
+        "![i][a*] is not first.\n\n*Claim (A) [@a `b`]:* *c* **d**.\n\n[a*]: u\n",
+        "> - *Claim (A) [@a `b`]:* c.\n",
+    ],
+)
+def test_emphasis_header_alias_tag_is_quoted_with_the_document_definitions(source: str) -> None:
+    """The quote reads the header with the document's link reference definitions."""
+    warnings = lint_text(source, load_config())
+    assert [w.code for w in warnings] == ["W_EMPHASIS_HEADER"]
+    tag = "[@a *b*]" if "[@a *b*]" in source else "[@a `b`]"
+    assert f"Its alias tag '{tag}' is malformed too" in warnings[0].message
+
+
 @pytest.mark.parametrize("line_break", ["\n", "  \n", "\\\n"])
 def test_unclosed_citation_quotes_a_line_break_as_one_space(line_break: str) -> None:
     """The quote of an unclosed citation shows either line break as one space."""
