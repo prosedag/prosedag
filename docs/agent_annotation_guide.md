@@ -38,7 +38,19 @@ CommonMark slugification algorithms specify character-exact truncation rules at 
 
 ### 2.2 Hub Node Alias Assignment
 
-Any node that serves as a root objective or receives more than one cross-cutting citation must be assigned an explicit, short public alias (e.g., `[@GOAL-SLA]`, `[@DEC-ROUTER]`).
+Any node that serves as a root objective or receives more than one cross-cutting citation must be assigned an explicit, short public alias (e.g., `[@AUTH-GOAL]`, `[@AUTH-ROUTER]`).
+
+Aliases and canonical IDs are shared by the whole workspace: two files cannot both declare `**Claim (Term 1):**` (`E_DUPLICATE_NODE_ID`). When two declare `[@SLA]`, a citation of it is ambiguous (`E_AMBIGUOUS_TARGET`), even with a file part (`auth.md#@SLA`); `lint` on the folder reports `W_DUPLICATE_ALIAS`, on one file it does not see the others. Give each document its own prefix (`[@AUTH-SLA]`, `[@PAY-SLA]`).
+
+### 2.3 Topics in Other Languages
+
+Only the `a-z0-9` part of a topic makes the ID, and when a topic has any, that part must be unique for its type: `bán hàng` and `bàn hàng` both give `@claim:b-n-h-ng`, `支払期限 4` and `解除通知 4` both `@claim:4`, `API 認証` and `API 認可` both `@claim:api`, and an alias does not help. A topic with none gets a hash ID (`@claim:u-` and 8 characters). So leave a Japanese or Chinese topic without ASCII, or make its ASCII part unique (a document code and clause number). Nobody can write such IDs by hand: give every cited node with a non-English topic an alias, and cite the alias. Aliases are ASCII only: `[@CLÉ]` declares no node (`W_MALFORMED_HEADER`).
+
+```markdown
+**Claim (bán hàng 4.1) [@SALES-DISCOUNT]:** Sales staff may give a discount.
+
+**Claim (bàn hàng 4.2) [@SALES-HANDOVER]:** The goods are handed over on receipt.
+```
 
 ---
 
@@ -56,7 +68,7 @@ To prevent structural orphan errors (`E_ORPHAN_EDGE`) and incorrect parentage, t
 
 4. **Containment Relation Selection (Technical Edge Direction):** In `GraphIR`, structural containment edges are directed **`parent → child (relation)`**. The relation comes from the config's `containment_defaults`, matched on the (parent type, child type) pair, not on the child type alone. S13 [containment-precedence] orders the rules: an exact pair first, then the parent type with `"child": "*"`, then `"parent": "*"` with the child type, then `*` with `*`; among rules of the same priority the first listed wins, and a nesting that no rule matches gets `contains`. *Example:* with the packaged config, a `Risk` item nested under a `Decision` produces an edge where `source = @decision:...`, `target = @risk:...`, `relation = "threatened_by"`; a `Risk` nested under a `Goal` gets `relation = "contains"`, since no rule names that pair. *Reading convention: the packaged relation names read from the parent's side: the Decision is threatened_by the Risk.*
 
-5. **F6 [cross-boundary-edge] Scope & Error Boundary:** A `> [edge: rel] -> target` blockquote takes as its source the nearest node that encloses it: the open list item, paragraph lead or typed heading. A closed list item never counts. A paragraph lead does count, though it is an earlier sibling block of the blockquote: a lead declared outside a list stays open until a later declaration, a heading outside a list or a thematic break outside a list closes it, since no declaration inside a list item replaces a lead declared outside the list (rule 2). A lead declared in a list item stays open only until the next declaration in that list item itself (a declaration in a list nested in the item does not close it), or a thematic break in that item, or until the item closes, so a blockquote in a later item of the same list does not take it as its source. If no node encloses it, `check` reports `E_ORPHAN_EDGE` (exit code 1). This is a check failure, not a halt: other commands still run, and the block is never silently dropped.
+5. **F6 [cross-boundary-edge] Scope & Error Boundary:** A `> [edge: rel] -> target` blockquote takes as its source the nearest node that encloses it: the open list item, paragraph lead or typed heading. A closed list item never counts. A paragraph lead does count, though it is an earlier sibling block of the blockquote, for as long as rule 2 keeps it open, so a blockquote in a later item of the same list does not take a lead declared in an earlier item as its source. If no node encloses it, `check` reports `E_ORPHAN_EDGE` (exit code 1). This is a check failure, not a halt: other commands still run, and the block is never silently dropped.
 
 ### 3.2 Concrete Acyclicity Reasoning Protocol
 
@@ -69,23 +81,68 @@ Rather than performing an abstract sanity check, the agent must execute an expli
 
 **Explicit Supersession Rule (preventing false cycle detection):** If a child node explicitly cites its structural parent — e.g., a `Risk` list item cites `[-> @parent (threatens)]` — the compiler automatically suppresses the implicit containment edge `parent → child`. Only one directional edge exists in the compiled graph. Do **not** flag this as a 2-cycle in Pass 3.
 
+### 3.3 Exceptions to a Rule
+
+Make an exception ("except when ...") a node of its own, with an edge **from the exception to the rule**, relation `qualifies`. An exception to an exception cites that exception. `ancestors @constraint:refund-window` then lists both exceptions below.
+
+Write them beside the rule, as paragraphs or as items of one list with the rule. Do not nest them under it (list items after the rule's paragraph, or anything under a rule heading): the nesting edge from the rule closes a cycle with an exception to an exception (`E_CYCLE`: E2 -> E1 -> W -> E2).
+
+<!-- example: nodes=3 edges=2 -->
+```markdown
+**Constraint (Refund Window):** A refund is paid within 30 days.
+
+**Constraint (Opened Software):** Opened software is not refunded.
+[-> @constraint:refund-window (qualifies)]
+
+**Constraint (Faulty Disc):** Opened software with a faulty disc is refunded.
+[-> @constraint:opened-software (qualifies)]
+```
+
+### 3.4 A Rule for a Whole Section
+
+Declare the section as a typed heading, nest its nodes under it, and let the rule cite the heading's node: `ancestors` of each nested node then lists the rule. A nested node that cites the heading's node breaks this. A direct child then has no nesting edge (3.2), so cite it from the rule too if the rule applies. A deeper node closes a cycle (`E_CYCLE`).
+
+`ancestors @SECTION` leaves out a node that cites only a child. To find those, run `ancestors` on each node written inside the section. `descendants @SECTION` helps to list them, but it also lists nodes outside that are cited from inside, and misses a child that cites the heading.
+
+<!-- example: nodes=4 edges=3 -->
+```markdown
+## **Goal (Payment Handling):** Rules for payments.
+
+- **Requirement (Card Storage):** Card numbers are not stored.
+
+## Controls
+
+**Constraint (Audit Log):** Every payment action is logged.
+[-> @goal:payment-handling (constrains)]
+
+**Claim (Token Vault):** The vault holds tokens only.
+[-> @requirement:card-storage (supports)]
+```
+
 ---
 
 ## Phase 4: AST Delimiter Verification
 
 The agent formats the surface syntax to satisfy CommonMark AST parser matching:
 
-- **First Inline Token:** The opening `**` must be the first non-whitespace character in the block.
+- **First Inline Token:** A declaration must start its block: the opening `**` is its first non-whitespace character. After a label (`(a)`, `4.2`, a task box), after a heading's number or in a table cell it declares no node. A typed citation beside it then gives its edge to another node, or to none.
+  - **Fix:** Put the header first and the label after the colon or in the topic. For a table, declare a node for its rule above it and leave the rows as prose.
+  - **What `lint` misses:** It reports `W_HEADER_NOT_FIRST`, but nothing after a label that holds a word (`Article 5.`, `Clause 2:`, `Điều 4.`, `第4条`) or in a cell after a cell with words. Compare the node count `check` reports with the symbol registry.
+
+  The clause `(a) **Constraint (Retry Limit):** No more than five retries.` becomes the list item below. A list after a declaration paragraph belongs to that node (its items are children); under an untyped heading the items are siblings.
+
+  ```markdown
+  - **Constraint (Retry Limit):** (a) No more than five retries.
+  ```
 - **Blank Line Before:** Put a blank line before every declaration paragraph and heading. A label at the start of the line right after a line of text, with no blank line between, continues that paragraph (in a list item or a blockquote too) and declares no node. So does a list item or a heading line there indented four or more spaces past its container's text (the left margin, the item's content column, or the text after `> `), and a new ordered list starting at a number other than 1 (`2.`); a heading there ends no scope. `lint` reports the line as `W_CONTINUATION_HEADER`.
 - **Child Indentation:** Indent a nested block to its list item's content column, where the text after the marker starts (2 under `- `, 3 under `1. `). A block indented past the marker but short of that column is not in the item but read at the list's own indentation, so its nodes are never the item's children: a list item there takes its parent from what encloses the list, and a declaration paragraph there is a new lead that ends the lead the list was under, if any, and takes the lists after it, with the enclosing typed heading or list item (if any) as its parent, not the lead it ends. `lint` reports the line as `W_MISALIGNED_INDENT` and names the columns to indent it to: the content column to put it in the item, the marker's to end the item. An item that holds only its marker ends at the blank line after it, so no later block is in it.
 - **No Indented Code:** A block indented four or more spaces past its container's text (the left margin, the item's content column, or the text after `> `) that does not continue a line of text right above it is an indented code block: a label, heading, typed citation, `> [edge: ...]` or `> [meta: ...]` line in it is code and gives nothing. `lint` reports each such line as `W_INDENTED_CODE_HEADER`. Remove the extra indentation; put real code in a fenced block, whose content is never read.
 - **Hard Precondition Colon:** A terminal colon `:` must terminate the `Strong` token or be the immediately adjacent text character (`**Type (Topic):**` or `**Type (Topic)**:`).
 - **Topic Formatting:** Balanced parentheses for acronyms: `(Eviction Policy (LRU))`. Inner backticks for code: `` (`mmap` Buffer) ``.
 - **Citation Form Selection:**
-  - Use **F5 [typed-citation]** (`[-> @target (relation)]`) at the end of a node's prose for direct causal dependencies within the same section or list hierarchy.
-  - Use **F6 [cross-boundary-edge]** (`> [edge: relation] -> [file#]@target`) as a standalone blockquote line for cross-section or cross-file structural dependencies — when the target is in a different section heading scope or a different document. F6 [cross-boundary-edge] requires an enclosing node (`check` reports `E_ORPHAN_EDGE` otherwise).
-  - Use **F8 [ref-citation]** (`[ref: @target]`, several targets `[ref: @t1, @t2]`) for a reference that adds no edge: "see also" and provenance pointers that are not a dependency. It takes no relation and no `;`. An arrow always means an edge, so never write an arrow with no relation (`[-> @target]`, the older form of F8 [ref-citation], still valid but hinted by `lint` as `H_UNTYPED_ARROW`).
-- **Citation Placement:** Append F5 [typed-citation] citations at the end of the node's prose before block termination: `[-> @target (relation)]`.
+  - Use **F5 [typed-citation]** (`[-> @target (relation)]`) at the end of a node's prose for a real dependency. The target may be in any section or file (`file.md#@id`).
+  - Use **F6 [cross-boundary-edge]** (`> [edge: relation] -> [file#]@target`) for an edge on a blockquote line of its own, apart from the prose. It too reaches any section or file, and needs an enclosing node (`check` reports `E_ORPHAN_EDGE` otherwise).
+  - Use **F8 [ref-citation]** (`[ref: @target]`, several targets `[ref: @t1, @t2]`) for a background pointer, which adds no edge: "see also", provenance, anything the node does not depend on. It takes no relation and no `;`. An arrow always means an edge, so never write an arrow with no relation (`[-> @target]`, the older form of F8 [ref-citation], still valid but hinted by `lint` as `H_UNTYPED_ARROW`).
 - **Metadata (F7 [metadata-line]):** Write `> [meta: key] value` lines under a node only for facts about the node itself (status, owner and similar) that the source states or the task asks for, using keys from the schema when the config has a `metadata` key. A metadata line is not part of the argument and adds no edge, and it can go stale relative to the prose: when you change a node's text, re-check its metadata.
 
 ---
@@ -138,11 +195,14 @@ This inline specification is the absolute authority for this document. You MUST 
   `**Type (Topic):** Body text...`
   `**Type [Qualifier] (Topic):** Body text...`
   `**Type (Topic) [@ALIAS]:** Body text...`
+  After a label (`(a)`, `4.2`, `Article 5.`, a task box) or in a table cell it declares no node: write `- **Type (Topic):** (a) ...`, and declare a table's rule above the table.
 - Colon Requirement: The colon `:` must terminate the `**` or immediately follow it as an adjacent character.
-- Topic Length Rule: Formulate topics as 2 to 4 words (under 30 characters) to ensure deterministic canonical ID slugification without word-boundary truncation.
+- Topic Length Rule: Formulate topics as 2 to 4 words (under 30 characters) to ensure deterministic canonical ID slugification without word-boundary truncation. Only the `a-z0-9` part of a topic makes the ID: when a topic has any, that part must be unique (a Japanese topic with `4` added becomes `@claim:4`); a topic with none gets a hash.
+- Aliases: ASCII only. Aliases and IDs are shared by the whole workspace: keep topics unique across files, give each document its own alias prefix (`[@AUTH-SLA]`), and give every cited node with a non-English topic an alias and cite it.
 - Code & Parentheses: Technical terms inside topics keep their backticks inside parentheses: `**Decision (`mmap` Cache):**`. Acronyms must balance: `**Decision (Eviction (LRU)):**`.
 - Citations: Place at the end of the node's body: `[-> @target (relation)]`. Multi-target: `[-> @t1, @t2 (rel)]`. Mixed: `[-> @t1 (supports); @t2 (threatens)]`.
-- References: An arrow ALWAYS states an edge, so it MUST carry a relation from the allowed list. To point at a node without an edge (a "see also", a provenance pointer), write `[ref: @target]` or `[ref: @t1, @t2]`: lowercase `ref:`, no relation, no `;`. NEVER write an arrow with no relation (`[-> @target]`), and NEVER put a relation inside `[ref: ...]` (`[ref: @a (supports)]` is malformed and gives nothing).
+- Exceptions and section rules: an exception is a node of its own with `[-> @rule (qualifies)]` (an exception to it cites it), written beside the rule, never nested under it. For a rule on a whole section, nest the section's nodes under a typed heading and let the rule, but no nested node, cite the heading's node.
+- References: A citation with an edge is for a real dependency. An arrow ALWAYS states an edge, so it MUST carry a relation from the allowed list. To point at a node without an edge (a "see also", a background or provenance pointer), write `[ref: @target]` or `[ref: @t1, @t2]`: lowercase `ref:`, no relation, no `;`. NEVER write an arrow with no relation (`[-> @target]`), and NEVER put a relation inside `[ref: ...]` (`[ref: @a (supports)]` is malformed and gives nothing).
 
 ### 4. MANDATORY CHAIN-OF-THOUGHT EXECUTION
 You MUST generate your response in four distinct XML blocks. Do not output `<pass4_annotated_markdown>` until the preceding three blocks are complete.

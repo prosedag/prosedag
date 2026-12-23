@@ -4002,3 +4002,9 @@ def test_duplicate_alias_is_linear() -> None:
     )
     assert ratio < 40
 
+
+def test_alias_rule_in_the_message_says_ascii_letters() -> None:
+    """'É' is a letter, so the message has to say which letters an alias may hold."""
+    (warning,) = _lint("**Claim (C) [@CLÉ]:** c.\n")
+    assert warning.code == "W_MALFORMED_HEADER"
+    assert "ASCII letters" in warning.message
