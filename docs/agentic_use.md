@@ -13,6 +13,20 @@ The AI outputs the tagged Markdown. proseDAG validates that the generated graph 
 
 ---
 
+## One path through the tools
+
+To change an annotated workspace, an agent runs these steps in this order. To only answer a question, it stops after step 3. `<target>` is the file or folder. If a warning names the `graph_config.json` of `<target>`, add `--config <that file>` right after `prosedag` in every command of the path, `diff` too.
+
+1. **Find.** `prosedag <target> search "<words>"`. Done when the ID is known. No match: try other words, or check the config ([search](#graph-filtered-retrieval)).
+2. **Read.** `prosedag <target> show <id>`. Done when the node's text, its edges and who cites it are known ([what `show` gives](#reading-one-node)).
+3. **Trace.** `prosedag <target> ancestors <id>` (the nodes with a path to it: they cite it or hold it) and `prosedag <target> descendants <id>` (what it cites or holds). Done when the agent knows which nodes the edit can touch. The relation says which side rests on the other. A node that cites it only with `[ref: ]` has no path, so only `show` lists it.
+4. **Copy.** `cp -r <target> <copy>`, with `<copy>` outside `<target>`: a copy inside it declares every ID twice. Done when the copy exists.
+5. **Edit.** Done when the change is written. A new topic is a new ID: the agent declares the old ID as an alias (`[@type:old-topic]`), or changes every citation.
+6. **Check.** `prosedag <target> check --json` and `prosedag <target> lint --strict-lint`. Done at exit 0 for both. For a finding, the agent opens its `file` and `line` and fixes it by its code: the skill has [a fix for each code](../skills/prosedag/references/annotation_protocol.md#diagnostic-fixes).
+7. **Compare.** `prosedag diff <copy> <target> --json` ([what the report holds](#checking-what-an-edit-did)). Repair the broken citations in `cited_by` of `nodes_removed` and `nodes_renamed`. Ask whether each change in `nodes_changed` is meant. Ask whether `nodes_added`, `edges_added`, `edges_removed`, `edges_relation_changed` and `detached` are meant. Read the `dependents` with `show`. Check that the edges of `text_changed_edges_not` still hold. Look at `new_cycles`. Done when each is settled, and step 6 passes again after a repair; then delete the copy.
+
+---
+
 ## Self-correction loop
 
 When an LLM writes a large spec or architecture document, it can lose track of dependencies or introduce circular trade-offs. An agent uses proseDAG as a structural validation gate in a standard tool-calling loop:
@@ -113,13 +127,13 @@ prosedag docs/ descendants @decision:legacy-session-store --depth 2 --json
 
 `--depth N` stops after N steps. `--relation NAME`, which can be repeated, follows only edges with those relations, and the depth then counts only those steps. No relation is left out unless you ask: parents and children are joined by containment relations such as `contains`, so name them too if you want them. A name that no edge has is an error that lists the relations in the graph. `--json` gives `node`, `direction`, `depth`, `relations`, `total` and `nodes`, sorted by distance, then ID. Each entry has `id`, `type`, `topic`, `file`, `line`, `distance` and `via`, the `source`, `target` and `relation` of the last edge of a shortest path. An endpoint that no declaration names has `null` for `type`, `topic`, `file` and `line`. On a cycle, the list without options holds the start node itself; with any of these options it does not.
 
-When the agent knows what a node is about but not its ID, `search` finds it:
+`search` finds a node by what it is about:
 
 ```bash
 prosedag docs/ search "session store" --limit 5 --json
 ```
 
-It ranks the nodes by the words of the query over ID, aliases, topic and lead sentence, and lists an exact ID or alias first. `--type` keeps one type. Each hit of `--json` has `id`, `type`, `topic`, `aliases`, `file`, `line`, `lead_sentence` and `score`; `total` counts the matches before `--limit`. One of the words is enough for a match. Words are matched whole, with no stemming or synonyms (`limit` does not find `limits`), so try other forms after `No match.`
+It ranks the nodes by the words of the query over ID, aliases, topic and lead sentence, and lists an exact ID or alias first. `--type` keeps one type. Each hit of `--json` has `id`, `type`, `topic`, `aliases`, `file`, `line`, `lead_sentence` and `score`; `total` counts the matches before `--limit`. One of the words is enough for a match. Words are matched whole, with no stemming or synonyms (`limit` does not find `limits`), so after `No match.` another form of a word can help.
 
 ---
 
@@ -143,26 +157,21 @@ The ID can be an alias or `file.md#@id`, as for `ancestors`. `--json` gives:
 
 ## Checking what an edit did
 
-`check` says whether a document is sound, not whether an edit kept what it had. To see that, keep a copy before the edit and compare:
+`check` says whether a document is sound, not whether an edit kept what it had. `diff` compares the edited document with a copy taken before the edit (steps 4 and 7 of [the path](#one-path-through-the-tools)). For a committed version, use `git worktree add ../before origin/main` and compare `../before/docs` with `docs`; `diff` has no `--base` option.
 
-```bash
-cp -r docs ../docs-before
-prosedag diff ../docs-before docs --json
-```
+The report lists what the edit changed in the graph. Each entry of `nodes_removed` and `nodes_renamed` has `cited_by`: who cited it before, and whoever cites its old names now although they name no node. `status` says which versions have that source (`both`, `old` or `new`), `still_cites` lists the old names it still cites, and `cites_not_found` says whether anything it cites is not found. A rename that dropped the old alias, or a section cut by mistake, shows up there. `dependents` names the nodes with a path to each removed or changed node, since the change can make them wrong. Which side of an edge depends on the other follows from the relation, not from the path.
 
-For a committed version, use `git worktree add ../before origin/main` and compare `../before/docs` with `docs`; `diff` has no `--base` option.
+A `[ref: @target]` or untyped citation is no edge, so adding or removing one is not reported: it only counts for `cited_by`. `check` on the folder finds broken citations. An edge in `edges_added` or `edges_relation_changed` with `"target_found": false` points at no node.
 
-The report lists what the edit changed in the graph. Read `nodes_removed` and `nodes_renamed` first: each entry has `cited_by`: who cited it before, and whoever cites its old names now although they name no node. `status` says which versions have that source (`both`, `old` or `new`), `still_cites` lists the old names it still cites, and `cites_not_found` says whether anything it cites is not found. A rename that dropped the old alias, or a section cut by mistake, shows up there. Then check that `nodes_added`, `edges_added` and `edges_removed` are what was meant, and that `new_cycles` and `detached` are empty. `dependents` names the nodes with a path to each removed or changed node; read them again, since the change can make them wrong. Which side of an edge depends on the other follows from the relation, not from the path.
-
-A `[ref: @target]` or untyped citation is no edge, so adding or removing one is not reported: it only counts for `cited_by`. Run `check` to find broken citations. An edge in `edges_added` or `edges_relation_changed` with `"target_found": false` points at no node.
-
-A changed text is a changed field `text`, without the words. `text_changed_edges_not` in `--json` lists the nodes whose text changed while no edge from or to them did: read them to see whether their edges still hold. Text outside every node is not compared, so `No changes.` does not mean that no words changed. `diff` exits 0 whether or not something changed; `check` stays the gate.
+A changed text is a changed field `text`, without the words. `text_changed_edges_not` in `--json` lists the nodes whose text changed while no edge from or to them did. Text outside every node is not compared, so `No changes.` does not mean that no words changed. `diff` exits 0 whether or not something changed; `check` stays the gate.
 
 ---
 
 ## MCP server
 
 `prosedag mcp ROOT` serves the graph queries over the [Model Context Protocol](https://modelcontextprotocol.io), for chat apps and assistants that cannot run a command. It talks on stdin and stdout, so the client starts it. It only reads, and it reads no document outside the folder `ROOT`.
+
+Its tools cover steps 1 to 3 of [the path](#one-path-through-the-tools) and the `check` of step 6. The copy, the edit, `lint` and `diff` need a shell or the client's own tools.
 
 It needs Python 3.11 or later and the `mcp` extra. The core package and the single-file script do not have the server.
 

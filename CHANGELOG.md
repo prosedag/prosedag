@@ -11,6 +11,7 @@
 - A command that runs without `--config` writes one warning on stderr when the document's folder holds a `graph_config.json` that is not used, since only the current directory is searched. It names the file and the `--config` to pass. `prosedag mcp` gives it in `warnings`. Which config applies, the results and the exit codes do not change ([#201](https://github.com/prosedag/prosedag/issues/201)).
 - A line feed or carriage return that a character reference (`&#10;`, `&NewLine;`, `&#13;`) writes into a declaration header is one space, like a real line break there, so a topic always fits on one line. The ID stays the same, except for a topic with no ASCII letter or digit, whose ID is a hash of the topic. A header with such a character between its parts, as in `**Claim&#10;(A):**`, now declares a node ([#195](https://github.com/prosedag/prosedag/issues/195)).
 - A new command, `show <id>`, gives one node: its text as the source lines that are its own, with line numbers, its children, its edges in and out with where each is written, and every place that cites it. It takes `--json`, and `prosedag mcp` has it as a tool ([#202](https://github.com/prosedag/prosedag/issues/202)).
+- The skill and the agent guide give one path through the commands for reading and changing an annotated workspace, and the skill has a fix for each code that the tool reports. Some older fixes left the code in place or could lose an edge; they are corrected ([#203](https://github.com/prosedag/prosedag/issues/203)).
 
 ## 0.2.0 - 2026-12-23
 
