@@ -9011,6 +9011,66 @@
         "check": [
           "E_ORPHAN_NODE"
         ],
+        "edges": [
+          [
+            "@claim:a",
+            "@claim:b",
+            "supports"
+          ]
+        ],
+        "lint": [],
+        "nodes": {
+          "@claim:a": {
+            "aliases": [],
+            "line": 1,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "A",
+            "type": "Claim"
+          },
+          "@claim:b": {
+            "aliases": [],
+            "line": 3,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "B",
+            "type": "Claim"
+          },
+          "@claim:x": {
+            "aliases": [],
+            "line": 5,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "X",
+            "type": "Claim"
+          }
+        },
+        "refs": {
+          "@claim:b": [
+            [
+              1,
+              "@claim:a"
+            ]
+          ]
+        }
+      },
+      "files": {
+        "example.md": "**Claim (A):** a <?a [-> @claim:x] ?> <!X a [→ @claim:x] > <![CDATA[ [-> @claim:x] ]]> then [-> @claim:b (supports)].\n\n**Claim (B):** b.\n\n**Claim (X):** x.\n"
+      },
+      "id": "citation-grammar-110",
+      "line": 2270,
+      "rule": "S6 citation-grammar",
+      "source": "docs/conformance/citation-grammar.md"
+    },
+    {
+      "config": null,
+      "expected": {
+        "check": [
+          "E_ORPHAN_NODE"
+        ],
         "edges": [],
         "lint": [
           "W_INDENTED_CODE_HEADER"
