@@ -13,17 +13,16 @@ A second, independent reading of `docs/specification.md`, used in tests only. It
 
 ## Readings
 
-Where the spec was silent or unclear, the first version chose a reading. The spec has since settled those questions, and the parser follows its text. Two points to know when you read the code:
+Where the spec was silent or unclear, the first version chose a reading. The spec has since settled those questions, and the parser follows its text. One point to know when you read the code:
 
 - The code under S8 [scope-stack] is illustrative. Where it and the prose differ, the parser follows the prose.
-- Known limit: the parser does not count a line break inside a link destination, title or reference label, so it can give a citation that follows one a smaller line than S15 [data-model] requires.
 
 ## Changes since the first version
 
 The first version was written blind, from the spec alone. A change marked "not blind" was made with sight of the project, so it is a weaker independent check. The names in brackets mark the places in `refparser.py`.
 
 - **Style**, not blind: lint and type fixes, and `noqa: C901` on `walk_file` and `parse`. No change of reading.
-- **Corrections where the spec text decides**, not blind, `[spec fix]`: a bound target's file part is checked in every mode (S22 [finding-units], EC6 [file-qualified-citation]); one `E_ORPHAN_EDGE` per distinct orphan edge, since edges are a set; an ambiguous file-qualified citation keeps its ref as written, file included (S6 [citation-grammar], *Unbound targets*); an orphan edge whose target binds to no node gets no not-found code (EC1 [root-level-citation]).
+- **Corrections where the spec text decides**, not blind, `[spec fix]`: a bound target's file part is checked in every mode (S22 [finding-units], EC6 [file-qualified-citation]); one `E_ORPHAN_EDGE` per distinct orphan edge, since edges are a set; an ambiguous file-qualified citation keeps its ref as written, file included (S6 [citation-grammar], *Unbound targets*); an orphan edge whose target binds to no node gets no not-found code (EC1 [root-level-citation]); a line break inside the parenthesised part or reference label of a link or image counts for `line` (S15 [data-model]).
 - **Decided questions**, not blind, `[conformance-triage-5]` and `[conformance-triage-6]`: whitespace before the header colon, judged on the decoded text; decoded whitespace before the span; a decoded colon; frontmatter; what one finding is; which file a file part names; the header payload without HTML tags.
 - **Relation classes**, blind, `[relation classes]`: `E_CYCLE` counts the causal subgraph only (S17 [causal-acyclicity]). Config errors are tool behaviour and outside the reference's scope.
 - **Node metadata**, blind, `[node metadata]`: F7 [metadata-line] lines set `metadata` (S18 [metadata-grammar]).

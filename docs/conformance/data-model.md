@@ -435,3 +435,37 @@ Two):**
   "check": ["E_ORPHAN_NODE"]
 }
 ```
+
+A ref site's line is the line of its arrow or `ref:` opener, also after line breaks inside a link's parenthesised part or reference label and inside an image's (S15 [data-model], `refs`; S6 [citation-grammar], *Inert*).
+
+````markdown
+# Doc
+
+**Claim (A):** a [the spec](
+spec.md
+"The
+spec") [ref: @claim:b].
+And ![a figure](
+fig.png) [-> @claim:b (supports)].
+Then [the notes][release
+notes] [ref: @claim:b].
+
+[release notes]: notes.md
+
+**Claim (B):** b.
+````
+
+```json expected
+{
+  "nodes": {
+    "@claim:a": {"type": "Claim", "topic": "A", "line": 3},
+    "@claim:b": {"type": "Claim", "topic": "B", "line": 14}
+  },
+  "edges": [
+    ["@claim:a", "@claim:b", "supports"]
+  ],
+  "refs": {
+    "@claim:b": [[6, "@claim:a"], [8, "@claim:a"], [10, "@claim:a"]]
+  }
+}
+```
