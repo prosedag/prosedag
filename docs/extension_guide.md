@@ -18,6 +18,7 @@ class NodeAttr:
     source_file: str
     extra: dict        # parser-specific metadata
     metadata: dict[str, str]  # F7 [metadata-line] key -> value, as written (S18 [metadata-grammar])
+    text_digest: str | None   # "v1:" and a digest of the node's text (S15 [data-model]); None if not recorded
 
 @dataclass
 class GraphIR:
@@ -42,6 +43,8 @@ An alias may not equal another node's canonical ID, and a node whose alias is th
 `source_file` should be the `doc_path` the parser received, unchanged: the CLI maps that path to the file's path from the workspace root (for a single document, its file name) and matches file parts against it (EC6 [file-qualified-citation]); any other value is matched as recorded, so its findings can depend on how the path was typed.
 
 `extra` holds parser-specific data and stays free-form, except that its dict keys must be str. The JSON export writes a value JSON cannot hold as a string: a set as its items' `repr` forms, sorted, in braces, and any other value, such as a date, as the string `str` makes of it. `metadata` holds the F7 [metadata-line] values of the node, key to value as written (S18 [metadata-grammar]); the default Markdown parser fills it, and a third-party parser may fill it too. The engine does not read it. The JSON export writes it for every node, with sorted keys.
+
+`text_digest` is what `diff` compares to see that the words of a node changed. The default Markdown parser records it (S15 [data-model], *Text digest*). A third-party parser may leave it `None`, and `diff` then reports the node's text as not compared. A parser that records it should give its own scheme a version prefix, such as `x1:`, because `diff` compares two digests only when their prefixes are equal.
 
 `cross_edges` lists the edges that were written as cross-boundary blocks (`> [edge: rel] -> target`). It is a subset of `edges`, so every such edge also appears in `edges`. A parser that leaves it empty still works, but `check` then reports every orphan edge as a typed edge rather than as a cross-boundary edge (EC1 [root-level-citation]).
 
@@ -71,7 +74,8 @@ JSON form (from `prosedag doc.md export --format json`, trimmed to one node):
       "line": 13,
       "source_file": "architecture.md",
       "extra": {},
-      "metadata": {}
+      "metadata": {},
+      "text_digest": "v1:485cb03255a49947"
     }
   },
   "refs": {

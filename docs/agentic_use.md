@@ -138,7 +138,7 @@ The report lists what the edit changed in the graph. Read `nodes_removed` and `n
 
 A `[ref: @target]` or untyped citation is no edge, so adding or removing one is not reported: it only counts for `cited_by`. Run `check` to find broken citations. An edge in `edges_added` or `edges_relation_changed` with `"target_found": false` points at no node.
 
-The text of a node is not compared, so `No changes.` does not mean that no words changed. `diff` exits 0 whether or not something changed; `check` stays the gate.
+A changed text is a changed field `text`, without the words. `text_changed_edges_not` in `--json` lists the nodes whose text changed while no edge from or to them did: read them to see whether their edges still hold. Text outside every node is not compared, so `No changes.` does not mean that no words changed. `diff` exits 0 whether or not something changed; `check` stays the gate.
 
 ---
 

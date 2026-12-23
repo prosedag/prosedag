@@ -352,7 +352,7 @@ def test_non_string_relation_is_causal_in_graph_and_mermaid() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_node_attr_metadata_defaults_empty_and_is_the_last_field() -> None:
+def test_node_attr_metadata_defaults_empty_and_the_newer_fields_come_last() -> None:
     import dataclasses
 
     from prosedag.ir import NodeAttr
@@ -360,7 +360,7 @@ def test_node_attr_metadata_defaults_empty_and_is_the_last_field() -> None:
     assert NodeAttr().metadata == {}
     assert NodeAttr().metadata is not NodeAttr().metadata  # no shared default
     names = [f.name for f in dataclasses.fields(NodeAttr)]
-    assert names[-2:] == ["extra", "metadata"]
+    assert names[-3:] == ["extra", "metadata", "text_digest"]
 
 
 def test_ir_metadata_json_round_trip_with_sorted_keys() -> None:

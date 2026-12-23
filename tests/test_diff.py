@@ -76,6 +76,7 @@ _EMPTY = (
     "dependents",
     "new_cycles",
     "detached",
+    "text_changed_edges_not",
 )
 
 
@@ -85,11 +86,10 @@ _EMPTY = (
         _OLD,
         _OLD.replace("**Claim (A) [@A]:** a. ", "**Claim (A) [@A]:** a.\n"),
         _OLD.replace("# Doc\n", "# Doc\n\nAn added line of prose.\n\n"),
-        _OLD.replace("b. [", "b, in   other words.  ["),
         # an island and a cycle of one version are no news in the other
         _OLD.replace("**Claim (E) [@E]:** e.", "**Claim (E) [@E]:**    e."),
     ],
-    ids=["equal", "wrap", "moved", "words", "spaces"],
+    ids=["equal", "wrap", "moved", "spaces"],
 )
 @_RUNNERS
 def test_no_changes(run: _Run, tmp_path: Path, new: str) -> None:
@@ -477,7 +477,7 @@ def test_another_parser_gives_null_for_what_it_does_not_record(
 
 def test_the_json_keys_are_in_a_fixed_order(tmp_path: Path) -> None:
     report = _diff(tmp_path, _OLD, _OLD)
-    assert list(report) == ["old", "new", "changed", *_EMPTY]
+    assert list(report) == ["old", "new", "changed", *_EMPTY, "text_not_compared"]
 
 
 @pytest.mark.parametrize("run", [_run_package, _run_amalgam], ids=["package", "amalgam"])
