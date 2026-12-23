@@ -216,6 +216,47 @@ class Graph:
                     queue.append(v)
         raise ValueError(f"no cycle through {start!r}")
 
+    def cycles_outside(self, known: AbstractSet[tuple[str, str]]) -> list[list[tuple[str, str]]]:
+        """The cycles of the causal subgraph that take a (source, target) step not in known.
+
+        One per strongly connected component with such a step: the shortest cycle
+        through the smallest of them, listed from its smallest node.
+        """
+        cycles = []
+        for comp in self._components(self._causal):
+            members = set(comp)
+            fresh = min(
+                (
+                    (u, v)
+                    for u in comp
+                    for v in self._causal[u]
+                    if v in members and (u, v) not in known
+                ),
+                default=None,
+            )
+            if fresh is None:
+                continue
+            u, v = fresh
+            back: list[tuple[str, str]] = []
+            if u != v:  # the shortest path from v back to u, searched from u backwards
+                reverse = {n: [m for m in self._causal_pred[n] if m in members] for n in comp}
+                parent: dict[str, str] = {}
+                queue: deque[str] = deque([u])
+                while v not in parent:
+                    near = queue.popleft()
+                    for far in sorted(reverse[near]):
+                        if far not in parent and far != u:
+                            parent[far] = near
+                            queue.append(far)
+                node = v
+                while node != u:
+                    back.append((node, parent[node]))
+                    node = parent[node]
+            cycle = [(u, v), *back]
+            first = cycle.index(min(cycle))
+            cycles.append(cycle[first:] + cycle[:first])
+        return sorted(cycles)
+
     def topological_order(self) -> list[str] | None:
         """The causal subgraph's topological order, or None when it has a cycle."""
         if self.find_cycle():
@@ -283,7 +324,7 @@ class Graph:
 
     def reach(
         self,
-        start: str,
+        start: str | AbstractSet[str],
         *,
         upstream: bool,
         depth: int | None = None,
@@ -295,7 +336,8 @@ class Graph:
         to target (descendants). Only edges with a relation in relations (all when
         None) are followed, and depth limits the number of those steps. via is the
         smallest edge (_edge_order) that ends a shortest path. start is not listed,
-        even when a cycle leads back to it.
+        even when a cycle leads back to it. start may be a set of nodes: distance
+        is then from the nearest of them.
         """
         steps: dict[str, list[tuple[str, tuple[str, str, str]]]] = {}
         for edge in self.edges:
@@ -303,8 +345,8 @@ class Graph:
             if relations is None or f"{relation}" in relations:
                 near, far = (target, source) if upstream else (source, target)
                 steps.setdefault(near, []).append((far, edge))
-        seen = {start}
-        frontier = [start]
+        frontier = [start] if isinstance(start, str) else sorted(start)
+        seen = set(frontier)
         found: list[Reached] = []
         distance = 0
         while frontier and (depth is None or distance < depth):

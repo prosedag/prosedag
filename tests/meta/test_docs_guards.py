@@ -135,6 +135,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from changelog import CHANGELOG, current_text  # noqa: E402
 
 from prosedag.cli._manifest import COMMANDS, GLOBAL_FLAGS
+from prosedag.cli.query import _diff_argv
 from prosedag.linter import lint_text
 from prosedag.parsers.markdown_parser import (
     _CONFIG_KEY_SHAPES,
@@ -480,7 +481,7 @@ def _cli_problems(
             problems.append(f"--schema takes at most a command name, not {rest}")
         return problems
     try:
-        _manifest_parser(commands, global_flags).parse_args(args)
+        _manifest_parser(commands, global_flags).parse_args(_diff_argv(args))
     except ValueError as e:
         problems.append(f"{e}: {args}")
     except SystemExit:

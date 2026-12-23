@@ -9,6 +9,7 @@
 - A new command, `search "<words>"`, finds nodes by the words of their ID, aliases, topic and lead sentence, best match first. An exact ID or alias comes first. It takes `--type`, `--limit` and `--json` ([#162](https://github.com/prosedag/prosedag/issues/162)).
 - `ancestors` and `descendants` take `--depth N`, `--relation NAME` (repeatable) and `--json`, which gives the place and the distance of each node and the edge that reached it. The output without these options does not change ([#163](https://github.com/prosedag/prosedag/issues/163)).
 - `check --format sarif` and `lint --format sarif` write the findings as SARIF 2.1.0, for GitHub code scanning and editors. `check --format json` is the same as `check --json` ([#160](https://github.com/prosedag/prosedag/issues/160)).
+- A new command, `prosedag diff OLD NEW`, compares two files or two folders. It reports the nodes and edges that changed, who cited a removed or renamed node, which nodes have a path to a changed one, new cycles, and nodes that lost their last edge. It does not compare the text of nodes ([#161](https://github.com/prosedag/prosedag/issues/161)).
 
 ## 0.1.0 - 2026-12-23
 

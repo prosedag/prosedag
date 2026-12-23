@@ -78,12 +78,13 @@ class Graph:
     def find_cycle(...)          # iterative DFS
     def cyclic_components(...)   # one cycle per strongly connected component that has one
     def flow_cycles(...)         # one cycle per strongly connected component of the flow subgraph that has one
+    def cycles_outside(known)    # causal cycles that take a step not in known
     def topological_order(...)   # Kahn's algorithm
     def longest_path(...)        # DP over reverse topological order; ties: smallest ID sequence
     def ancestors(node_id)       # BFS on pred
     def descendants(node_id)     # BFS on adj
     def relation_names()         # the relations of the edges, as text
-    def reach(start, upstream)   # BFS with distance and edge, depth and relation limits
+    def reach(start, upstream)   # BFS with distance and edge, depth and relation limits; one or more starts
     def orphans(...)             # declared nodes with no edge in either direction
 ```
 
@@ -110,6 +111,10 @@ prosedag doc.md export --format json
 prosedag doc.md export --format "my_pkg.d2:format_d2"
 ```
 
+### Comparing two versions
+
+`diff OLD NEW` compiles each version on its own, as every command does, and passes the two bound `GraphIR` values to `compare()` in `diff.py`, which reads no Markdown. A `GraphIR` does not hold the text of a node, so the text is not compared.
+
 ---
 
 ## Untyped headings are lexical scope, not nodes
@@ -131,6 +136,7 @@ prosedag/
   engine.py               Graph — pure graph algorithms
   search.py               search_nodes(ir, query): ranks declared nodes by words (BM25)
   sarif.py                sarif_log(findings, version): findings of check and lint as SARIF 2.1.0
+  diff.py                 compare(old, new): what changed between two GraphIRs
   linter.py               lint: advisory warnings and hints (H_ codes) for the default grammar
   cli/
     __init__.py           Package marker (empty)
@@ -164,6 +170,9 @@ cli/query.py
   └── sarif.py
         └── ir.py
   └── search.py
+        └── ir.py
+  └── diff.py
+        └── engine.py
         └── ir.py
   └── parsers/markdown_parser.py
   └── linter.py

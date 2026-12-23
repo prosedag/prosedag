@@ -68,6 +68,7 @@ prosedag --version                      # the version of the tool
 ```
 prosedag [--schema] [--version]
 prosedag <document|directory> [--config PATH] [--parser MODULE] <command>
+prosedag diff OLD NEW [--config PATH] [--parser MODULE] [--json]
 ```
 
 | Command | Output |
@@ -81,11 +82,22 @@ prosedag <document|directory> [--config PATH] [--parser MODULE] <command>
 | `ancestors <id> [--depth N] [--relation NAME] [--json]` | All nodes that reach `<id>` upstream. `--depth` stops after N steps, `--relation` (repeatable) follows only those relations, and `--json` gives each node's place, distance and the edge that reached it |
 | `descendants <id> [--depth N] [--relation NAME] [--json]` | All nodes reachable downstream from `<id>`, with the same options |
 | `export [--format FORMAT]` | Export graph: `mermaid` (default), `json`, or registered plugin |
+| `diff OLD NEW [--json]` | What changed in the graph between two files or two directories: nodes and edges, who cited a removed or renamed node, what has a path to a changed one, new cycles. It takes no `<document>` before it, and it does not compare the text of nodes |
 | `lint [--strict-lint] [--format sarif]` | Advisory near-miss warnings for the default grammar (e.g. a misspelled type, a missing colon), and hints (`H_` codes: `H_UNTYPED_ARROW` for an arrow reference such as `[→ @a]`, with the `[ref: @a]` to write instead); the summary counts them apart (`N warning(s), M hint(s)`); `--strict-lint` exits 1 on any warning and ignores hints; `--format sarif` writes the findings as SARIF 2.1.0 |
 
 Node IDs match the `@type:slug` syntax from the document (e.g. `@decision:auth`, `@argument:compliance`). Run `prosedag <doc> edges` to see all IDs in a graph.
 
 `--config` auto-discovers `graph_config.json` in the current directory; falls back to the packaged config (`prosedag/parsers/graph_config.json`) if omitted. The config key `relation_classes` classes a relation `flow` (default `causal`) so that loops through it are allowed; see [the syntax guide](docs/syntax_guide.md).
+
+`diff` compares two paths. To compare with another revision, check that revision out beside your work (`diff` does not run `git`, and has no `--base` option):
+
+```bash
+git worktree add ../before origin/main
+prosedag diff ../before/docs docs
+git worktree remove ../before
+```
+
+`diff` compares type, qualifier, topic, aliases, parent, file, metadata and edges. A `[ref: @target]` or untyped citation is no edge, so adding or removing one is not reported; it only counts for who cited a removed or renamed node, and `check` finds the citations that are broken. `diff` does not compare the words of a node: a node whose text changed but whose graph data did not is not reported, so use a text diff for that. A change of lines, spaces or line wraps is no change. A removed and an added node are one renamed node when they share a name (an alias, or the old ID kept as an alias); otherwise when they have the same type, parent and edges (at least one edge), and no other removed or added node does. The lists of nodes with a path to a changed node (in NEW) or a removed node (in OLD) follow causal edges only, and give each indirect node once, under the nearest changed or removed node. `diff` is no gate: it exits 0 when both versions compile, changed or not. A document named `diff` is written `./diff`.
 
 `--parser` swaps the Markdown parser for any module exporting `parse(doc_path, config=None) -> GraphIR`. `lint` checks the default grammar only, so `lint` with a non-default `--parser` is an error (exit 1), and so is `check` with `--strict-qualifiers` or `--strict-metadata`.
 

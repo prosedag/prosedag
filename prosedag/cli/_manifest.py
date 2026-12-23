@@ -529,6 +529,154 @@ COMMANDS: list[dict[str, Any]] = [
         ],
     },
     {
+        "name": "diff",
+        "description": (
+            "What changed in the graph between two versions, and which nodes have a "
+            "path to it. Called as 'prosedag diff OLD NEW', with no <document> before "
+            "it (write ./diff for a document named diff). OLD and NEW are two files "
+            "or two directories. It does NOT compare the text of nodes: a node whose "
+            "words changed but whose graph data did not is not reported; only its "
+            "type, qualifier, topic, aliases, parent, file, metadata and edges are "
+            "compared. A [ref:] or untyped citation is no edge, so adding or "
+            "removing one is not reported; it only counts for who cited a removed "
+            "or renamed node, and check finds the broken ones. "
+            "Files are compared by their path from OLD and from NEW; two "
+            "single files are one document, whatever their names; lines, spaces and "
+            "line wraps are no change. Renamed: a removed and an added node that "
+            "share a name (an alias, or the old ID kept as an alias), or else have "
+            "the same type, parent and edges (at least one edge); a pair must be "
+            "unique. It is no gate: exit 0 when both versions compile, changed or not; "
+            "exit 1 on an error, which names OLD or NEW; exit 2 on a usage error."
+        ),
+        "positional_args": [
+            {
+                "name": "old",
+                "type": "string",
+                "required": True,
+                "description": "The earlier document or directory.",
+            },
+            {
+                "name": "new",
+                "type": "string",
+                "required": True,
+                "description": "The later document or directory.",
+            },
+        ],
+        "flags": {
+            "--config": {
+                "type": "string",
+                "default": None,
+                "description": "The global --config, written after diff. One config reads both.",
+            },
+            "--parser": {
+                "type": "string",
+                "default": None,
+                "description": "The global --parser, written after diff.",
+            },
+            "--json": {
+                "type": "boolean",
+                "default": False,
+                "description": "One object with every list of the report.",
+            },
+        },
+        "output": {
+            "default": (
+                "'No changes.', or a section for each non-empty list of the JSON, in "
+                "its order; the nodes that cited a removed or renamed node are under "
+                "that node."
+            ),
+            "json": {
+                "type": "object",
+                "properties": {
+                    "old": {"type": "string", "description": "OLD as given."},
+                    "new": {"type": "string", "description": "NEW as given."},
+                    "changed": {"type": "boolean", "description": "False for 'No changes.'"},
+                    "nodes_removed": {
+                        "type": "array",
+                        "description": (
+                            "A node {id, type, topic, file, line} of OLD (a value the "
+                            "parser does not record is null) with cited_by: who cited "
+                            "it in OLD (a citation or a written edge), and every source "
+                            "in NEW that cites its ID or an alias where that names no "
+                            "node. Each is a node with status ('both': in both "
+                            "versions; 'old': only in OLD, with the values of OLD; "
+                            "'new': only in NEW), still_cites: the ID and aliases of the "
+                            "cited node that it cites in NEW where they name no node, "
+                            "and cites_not_found: true when it cites anything in NEW "
+                            "that names no node. A citation outside every node has the "
+                            "id '<file>:root'."
+                        ),
+                    },
+                    "nodes_added": {"type": "array", "description": "Nodes of NEW."},
+                    "nodes_renamed": {
+                        "type": "array",
+                        "description": (
+                            "{old, new, matched_by, cited_by}: two nodes, 'name' or "
+                            "'edges', and cited_by as for a removed node."
+                        ),
+                    },
+                    "nodes_changed": {
+                        "type": "array",
+                        "description": (
+                            "A node of NEW, renamed ones included, with changes: "
+                            "[{field, old, new}], field one of type, qualifier, topic, "
+                            "aliases, parent, file, metadata, in this order."
+                        ),
+                    },
+                    "edges_added": {
+                        "type": "array",
+                        "description": (
+                            "{source, target, relation, target_found}; target_found is "
+                            "false when NEW declares no such node. A renamed node has its new ID "
+                            "in all three edge lists, so its rename alone adds and "
+                            "removes no edge."
+                        ),
+                    },
+                    "edges_removed": {
+                        "type": "array",
+                        "description": "{source, target, relation}, as for edges_added.",
+                    },
+                    "edges_relation_changed": {
+                        "type": "array",
+                        "description": "{source, target, old_relation, new_relation, target_found}.",
+                    },
+                    "dependents": {
+                        "type": "array",
+                        "description": (
+                            "{node, graph, direct, indirect}: the nodes with a path to a "
+                            "removed node in OLD (graph 'old') or a changed node in NEW "
+                            "('new'), as for ancestors but over causal edges only. A "
+                            "path says nothing about which of the two depends on the "
+                            "other: that is the meaning of the relation. direct: nodes "
+                            "with relations, the relations of their edges to node. "
+                            "indirect: nodes with distance and via {source, target, "
+                            "relation}; each is listed once, under the nearest removed "
+                            "or changed node of that graph (ties by ID), and such a "
+                            "node is not listed as indirect itself. Use ancestors for "
+                            "all of one node."
+                        ),
+                    },
+                    "new_cycles": {
+                        "type": "array",
+                        "description": (
+                            "Cycles of causal edges that take a step OLD did not have, "
+                            "as [source, target] pairs; one per group of nodes that "
+                            "reach each other."
+                        ),
+                    },
+                    "detached": {
+                        "type": "array",
+                        "description": "Nodes of NEW that have no edge and had one in OLD.",
+                    },
+                },
+            },
+        },
+        "examples": [
+            "prosedag diff old.md new.md",
+            "prosedag diff old/ new/ --json",
+        ],
+    },
+    {
         "name": "lint",
         "description": (
             "Advisory near-miss scanner for the default grammar. A --parser other "
@@ -706,10 +854,10 @@ GLOBAL_FLAGS: dict[str, dict[str, Any]] = {
 
 NOTES = [
     "Bootstrap: 'prosedag --schema' prints this manifest. 'prosedag --schema <command>' prints one entry.",
-    "Usage: 'prosedag <document> [--config PATH] [--parser MODULE] <command> [command arguments]'. <document>, a Markdown file or a directory of them, is required except with --schema, --version or --help.",
+    "Usage: 'prosedag <document> [--config PATH] [--parser MODULE] <command> [command arguments]'. <document>, a Markdown file or a directory of them, is required except with --schema, --version or --help, and for diff, which is called as 'prosedag diff OLD NEW'.",
     "Node IDs use the format @type:slug (e.g. @argument:source-orthogonality). Aliases [@ALIAS] and file.md#@id targets resolve to that ID through one workspace-wide resolver.",
     "The 'nodes' field in check --json counts declared nodes only; edge endpoints that resolve to no declared node are not counted.",
-    "Exit codes: 0 = success; 1 = a check / cycles failure, lint --strict-lint warnings, or an error (missing input path, a path or directory that cannot be read, a found path that is not a regular file, a file that is not UTF-8 text, a document with content nested 100 or more levels deep, missing or invalid --config, parser import failure, a --parser result that is not a GraphIR, lint with a --parser other than the default, check --strict-qualifiers or --strict-metadata with a --parser other than the default, an ancestors or descendants --relation that no edge has, unknown or unloadable export format, a third-party formatter that raises, a mermaid label or relation that cannot be written, node not found); 2 = usage error (argparse: no command, unknown argument, missing node ID; check --json with a --format other than json; or --schema followed by a word when no command name is given); 120 = stdout was closed before all output was written (for example by 'head'); the command's own exit code is lost.",
+    "Exit codes: 0 = success; 1 = a check / cycles failure, lint --strict-lint warnings, or an error (missing input path, a path or directory that cannot be read, a found path that is not a regular file, a file that is not UTF-8 text, a document with content nested 100 or more levels deep, missing or invalid --config, parser import failure, a --parser result that is not a GraphIR, lint with a --parser other than the default, check --strict-qualifiers or --strict-metadata with a --parser other than the default, an ancestors or descendants --relation that no edge has, diff of one file and one directory, unknown or unloadable export format, a third-party formatter that raises, a mermaid label or relation that cannot be written, node not found); 2 = usage error (argparse: no command, unknown argument, missing node ID; check --json with a --format other than json; or --schema followed by a word when no command name is given); 120 = stdout was closed before all output was written (for example by 'head'); the command's own exit code is lost.",
     "Fatal, exit 1, message prefixed with the code: E_DUPLICATE_NODE_ID (two declarations produce one canonical ID, or an alias equals another node's canonical ID).",
     "Single-file variant: standalone/prosedag_cli.py — same parser and engine, no package install required.",
 ]
