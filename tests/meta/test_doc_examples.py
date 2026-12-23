@@ -14,8 +14,6 @@ annotation on the nearest non-blank line before the fence sets the expectation:
     <!-- example: invalid -->           counter-example: >= 1 lint warning or 0 nodes
 
 HTML comments are invisible on GitHub and are not ProseDAG syntax under Design B.
-
-Plan: local_docs/archived/pass1/naming_and_spec_cleanup.md Part D (T2).
 """
 
 from __future__ import annotations
@@ -84,8 +82,8 @@ def _annotation_for(text: str, fence_start: int) -> tuple[str, int | None, int |
 
 
 def _conformance_lines(text: str) -> frozenset[int]:
-    """Opening lines of the fences that belong to a conformance group (format.md
-    section 1): tests/meta/test_spec_conformance.py runs those, so each example is
+    """Opening lines of the fences that belong to a conformance group
+    (docs/conformance/README.md, *Example groups*): tests/meta/test_spec_conformance.py runs those, so each example is
     tested once. A malformed group is reported there; here its fences stay."""
     try:
         return frozenset(group_fence_lines(text))
@@ -242,7 +240,7 @@ def test_no_lint_warnings_check_ignores_hints_and_counts_warnings(tmp_path: Path
 
 def test_doc_examples_skip_conformance_groups() -> None:
     """A markdown fence that belongs to a conformance group is tested by
-    test_spec_conformance.py, not here (format.md section 1)."""
+    test_spec_conformance.py, not here (docs/conformance/README.md, *Example groups*)."""
     text = (
         "### **S9 [`supersession`]** Rule\n\n"
         "```markdown\n**Claim (Grouped):** In a group.\n```\n\n"

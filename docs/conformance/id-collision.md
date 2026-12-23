@@ -106,7 +106,7 @@ A typed citation of an alias that two nodes in different files declare is `E_AMB
 }
 ```
 
-An ambiguous alias is one `E_AMBIGUOUS_TARGET` however often it is cited, and a file part on it is not checked (the spec's *What one finding is* paragraph; EC6 [file-qualified-citation]).
+An ambiguous alias is one `E_AMBIGUOUS_TARGET` however often it is cited, and a file part on it is not checked (S22 [finding-units]; EC6 [file-qualified-citation]).
 
 ```markdown
 **Claim (A) [@DUP]:** a.

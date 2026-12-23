@@ -51,7 +51,7 @@ A suppressed middle node still holds its structural parent and is still the stru
 }
 ```
 
-Two nodes that cite each other with typed citations form one cycle, reported once as `E_CYCLE` (S10 [hierarchy-dag-separation], the causal DAG; the spec's *Diagnostic reporting* paragraph).
+Two nodes that cite each other with typed citations form one cycle, reported once as `E_CYCLE` (S10 [hierarchy-dag-separation], the causal DAG; S21 [diagnostic-reporting]).
 
 ```markdown
 **Claim (A):** a. [-> @claim:b (supports)]
@@ -77,7 +77,7 @@ Two nodes that cite each other with typed citations form one cycle, reported onc
 }
 ```
 
-A node that cites itself with a typed citation is a self-loop, and its cycle is reported once as `E_CYCLE` (S10 [hierarchy-dag-separation]; the spec's *Diagnostic reporting* paragraph: "a self-loop included").
+A node that cites itself with a typed citation is a self-loop, and its cycle is reported once as `E_CYCLE` (S10 [hierarchy-dag-separation]; S21 [diagnostic-reporting]: "a self-loop included").
 
 ```markdown
 **Claim (A):** a. [-> @claim:a (supports)]

@@ -1,21 +1,17 @@
 """The clean-room reference parser against the spec and against the product.
 
-Decision `conformance-reference-home` (local_docs/conformance/decisions.md).
-`refparser.py` was written from the spec alone (plan step 7); see README.md here.
+`refparser.py` was first written from the spec alone; see README.md here.
 
 1. The reference reproduces the expected block of every example in the
    conformance file (tests/conformance/spec_examples.json): it still reads the
    spec as the examples do.
 2. The reference and the product agree on the conformance examples, on every
    input in samples/ and on corpus_slice.jsonl (every 12th row of the generated
-   parser corpus, plus its hand-written `fixed-*` rows). The full corpus run is
-   local_docs/conformance/compare_reference.py, which imports the input
-   builders below.
+   parser corpus, plus its hand-written `fixed-*` rows).
 
-A failure is triaged as in plan step 4: a product bug, a spec gap or a
-reference error. Change the reference's reading only together with a recorded
-spec decision, and name that decision in README.md; never change it only to
-match the product.
+A failure is a product bug, a spec gap or a reference error. Change the
+reference's reading only together with a recorded spec decision, and name that
+decision in README.md; never change it only to match the product.
 """
 
 from __future__ import annotations

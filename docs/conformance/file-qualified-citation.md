@@ -194,7 +194,7 @@ One finding per written target: each typed citation of a node through a file tha
 }
 ```
 
-One dangling edge written with and without a missing file part is one edge and one finding per code (the spec's *What one finding is* paragraph; EC6 [file-qualified-citation] item 1).
+One dangling edge written with and without a missing file part is one edge and one finding per code (S22 [finding-units]; EC6 [file-qualified-citation] item 1).
 
 ```markdown
 **Claim (A):** a [-> other.md#@x (supports)] [-> @x (supports)] [-> @x (supports)].
@@ -241,7 +241,7 @@ One dangling edge written with and without a missing file part is one edge and o
 }
 ```
 
-The file check of a bound target counts citation sites: typed and untyped citations on one line from one source are one finding, and a second line is another, in a single document too (the spec's *What one finding is* paragraph; EC6 [file-qualified-citation] item 1).
+The file check of a bound target counts citation sites: typed and untyped citations on one line from one source are one finding, and a second line is another, in a single document too (S22 [finding-units]; EC6 [file-qualified-citation] item 1).
 
 ```markdown
 **Claim (X):** x.
@@ -296,7 +296,7 @@ More [-> other.md#@claim:x (supports)].
 }
 ```
 
-The file check of an F6 edge counts node, file part and source, whatever the relation: two copies of an edge and a third edge that differs only in its relation are one finding (the spec's *What one finding is* paragraph).
+The file check of an F6 edge counts node, file part and source, whatever the relation: two copies of an edge and a third edge that differs only in its relation are one finding (S22 [finding-units]).
 
 ```markdown
 **Claim (X):** x.

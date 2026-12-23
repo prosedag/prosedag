@@ -1,5 +1,5 @@
 """
-Meta-test: diagnostic codes agree across the code, the spec and the manifest (T4).
+Meta-test: diagnostic codes agree across the code, the spec and the manifest.
 
 R12 [audit-searchability]: a code the tool emits but the spec does not name is
 invisible to readers of the spec; a code the spec names but nothing emits is a
@@ -16,13 +16,11 @@ Three sets, asserted equal (RESERVED excepted):
 
 RESERVED: codes the spec names for future use and the tool does not emit yet.
 
-Behavioural check (P2-11): a literal proves nothing about reachability, so
+Behavioural check: a literal proves nothing about reachability, so
 every code the spec marks emitted also has at least one case in
 BEHAVIOURAL_CASES: a small fixture and a command (check --json, lint, or a
 fatal error) that must produce the code through the CLI, in both runners.
 A code with no case, or whose case does not produce it, fails.
-
-Scope and plan: local_docs/archived/pass1/naming_and_spec_cleanup.md Part B and Part D (T4).
 """
 
 from __future__ import annotations

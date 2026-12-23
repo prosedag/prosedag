@@ -59,7 +59,7 @@ Tests that an unconfigured relation still gives the edge but lints `W_UNKNOWN_RE
 }
 ```
 
-A citation in a typed heading inside a list item is an edge from that heading's node. Two such nodes that cite each other form one cycle (F5 [typed-citation]; the spec's *Diagnostic reporting* paragraph).
+A citation in a typed heading inside a list item is an edge from that heading's node. Two such nodes that cite each other form one cycle (F5 [typed-citation]; S21 [diagnostic-reporting]).
 
 ```markdown
 - **Claim (Y):** y. [-> @claim:x (supports)]

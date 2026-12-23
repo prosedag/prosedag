@@ -1291,10 +1291,10 @@ def test_handler_restore_on_a_closed_pipe_gives_no_traceback(
     report (exit 120), with no traceback from main()'s finally. The read end is closed
     before the run, so the first flush gets EPIPE.
 
-    Regression (NM-1, local_docs/node_metadata/triage.md): with PYTHONUNBUFFERED set,
-    as many Docker images set it, the first print raises the BrokenPipeError inside
-    the command; it ends the same way. The variable is set or removed explicitly, so
-    the result does not depend on the environment the suite runs in."""
+    Regression: with PYTHONUNBUFFERED set, as many Docker images set it, the first
+    print raises the BrokenPipeError inside the command; it ends the same way. The
+    variable is set or removed explicitly, so the result does not depend on the
+    environment the suite runs in."""
     (tmp_path / "a.md").write_text("**Claim (A):** a.\n", encoding="utf-8")
     script = (
         ["-m", "prosedag"] if runner == "package" else [str(ROOT / "standalone" / "prosedag_cli.py")]

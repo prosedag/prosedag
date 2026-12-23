@@ -158,7 +158,7 @@ A cross-boundary edge after an untyped heading does not take the lead paragraph 
 }
 ```
 
-An orphan edge is not a dangling edge: its unbound, file-qualified target gives no not-found code, only `E_ORPHAN_EDGE` (EC1 [root-level-citation]; the spec's *What one finding is* paragraph).
+An orphan edge is not a dangling edge: its unbound, file-qualified target gives no not-found code, only `E_ORPHAN_EDGE` (EC1 [root-level-citation]; S22 [finding-units]).
 
 ```markdown
 > [edge: supports] -> other.md#@claim:x
@@ -180,7 +180,7 @@ An orphan edge is not a dangling edge: its unbound, file-qualified target gives 
 }
 ```
 
-Two copies of one orphan edge are one edge and one `E_ORPHAN_EDGE` (the spec's *What one finding is* paragraph).
+Two copies of one orphan edge are one edge and one `E_ORPHAN_EDGE` (S22 [finding-units]).
 
 ```markdown
 > [edge: supports] -> @claim:x

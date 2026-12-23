@@ -1425,8 +1425,8 @@ def test_canonical_form_alias_resolves(tmp_path: Path) -> None:
     assert ("@claim:a", "@sub-question:q", "supports") in bind_targets(ir).edges
 
 
-# P2-26 (decision inline-prose-stream, S6 *Inline prose stream*): the cases of
-# local_docs/archived/pass1/link_text_citations.md, as (case text, edge expected).
+# Decision inline-prose-stream (S6 [citation-grammar], *Inline prose stream*): citations
+# in and around links, as (case text, edge expected).
 # `{arrow}` is `-> ` for the parser and `->` for the linter parity check.
 INLINE_PROSE_CASES = {
     "link-text": ("[{arrow}@claim:x (supports)](https://e.com)", True),

@@ -86,7 +86,7 @@ def blank_frontmatter(text: str) -> str:
     """S14 [immutable-syntax]: frontmatter opens when line 1 holds `---` alone and closes
     at the next line that holds `---` alone, at any indent; `...` does not close it, and
     unclosed there is none. Its lines stay, blank, so they count for `line`.
-    [conformance-triage-5, D-4]"""
+    [conformance-triage-5]"""
     lines = text.split("\n")
     if lines and lines[0].strip() == "---":
         for j in range(1, len(lines)):
@@ -130,7 +130,7 @@ class Header:
 def inline_plain_text(tokens) -> str:
     """Text payload of a Strong span (S4, *Payload text*): text decoded, code spans their
     inner text, breaks a space; emphasis and link markers, link destinations, images and
-    inline HTML tags drop out. [conformance-triage-5, D-7]"""
+    inline HTML tags drop out. [conformance-triage-5]"""
     out = []
     for t in tokens:
         if t.type in ("text", "text_special", "code_inline"):
@@ -143,7 +143,7 @@ def inline_plain_text(tokens) -> str:
 def parse_header(children, types) -> Header | None:
     """F1/F2: the first non-whitespace inline child is Strong, a colon terminates it."""
     i = 0
-    # whitespace is judged decoded: `&nbsp;` before the span is whitespace [D-2]
+    # whitespace is judged decoded: `&nbsp;` before the span is whitespace [conformance-triage-5]
     while (i < len(children) and children[i].type in ("text", "text_special")
            and children[i].content.strip() == ""):
         i += 1
@@ -164,14 +164,14 @@ def parse_header(children, types) -> Header | None:
     if payload.endswith(":"):
         payload = payload[:-1]
     else:
-        # the colon is judged decoded (`\:`, `&#58;`), after any empty text token [D-3]
+        # the colon is judged decoded (`\:`, `&#58;`), after any empty text token [conformance-triage-5]
         k = j + 1
         while k < len(children) and children[k].type == "text" and children[k].content == "":
             k += 1
         nxt = children[k] if k < len(children) else None
         if not (nxt is not None and nxt.type in ("text", "text_special") and nxt.content.startswith(":")):
             return None
-    payload = payload.rstrip()  # ColonWs? before the colon: any whitespace, decoded [D-1, S-1]
+    payload = payload.rstrip()  # ColonWs? before the colon: any whitespace, decoded [conformance-triage-5, conformance-triage-6]
     m = HEADER_RE.match(payload)
     if not m:
         return None
@@ -735,7 +735,7 @@ def cyclic_components(edges) -> int:
 
 
 # ---------------------------------------------------------------------------
-# S22 [finding-units] [conformance-triage-5, D-5]
+# S22 [finding-units] [conformance-triage-5]
 # ---------------------------------------------------------------------------
 
 
@@ -801,7 +801,7 @@ def parse(files: dict, packaged_config: dict, config: dict | None) -> dict:  # n
     normed = {p: _norm_path(p) for p in files}
 
     def named_files(part: str) -> set:
-        """EC6: the files a file part names: path equal to it or ending in `/` and it. [D-6]
+        """EC6: the files a file part names: path equal to it or ending in `/` and it. [conformance-triage-5]
         A part that starts or ends with `/` names none. [file-part-slashes]"""
         if part.startswith("/") or part.endswith("/"):
             return set()
@@ -822,7 +822,7 @@ def parse(files: dict, packaged_config: dict, config: dict | None) -> dict:  # n
         written = (cite.path + "#" + tid) if cite.path else tid
         # S21 [diagnostic-reporting]: an untyped citation of an *undeclared* target is checked in workspace
         # mode only. A target that binds is checked against its file part in every mode
-        # (EC6, T-18: the file is checked, never used to find the node). [step 8 fix R1]
+        # (EC6: the file is checked, never used to find the node). [spec fix]
         checked = cite.relation is not None or workspace
         found = []
         if cite.path:
@@ -842,7 +842,7 @@ def parse(files: dict, packaged_config: dict, config: dict | None) -> dict:  # n
         if ambiguous:
             found.append("E_AMBIGUOUS_TARGET")
             # binds to no node: the edge keeps the bare ID, the ref the target as
-            # written, file included (S16, T-12). [step 8 fix R3]
+            # written, file included (S16 [path-provenance]). [spec fix]
             return tid, written, found, False
         if node is not None:
             return node.id, node.id, found, True
@@ -859,11 +859,11 @@ def parse(files: dict, packaged_config: dict, config: dict | None) -> dict:  # n
                     # EC1: an orphan edge is reported as such, not as a dangling edge: an
                     # unbound target gives none of the not-found codes, E_FILE_NOT_FOUND
                     # included (EC6 names it the not-found code of a missing file). A bound
-                    # target is still checked against its file part. [step 8 fix R4]
+                    # target is still checked against its file part. [spec fix]
                     if not bound:
                         found = [c for c in found if c not in
                                  ("E_TARGET_NOT_FOUND", "E_TARGET_NOT_FOUND_IN_FILE", "E_FILE_NOT_FOUND")]
-                    # one E_ORPHAN_EDGE per distinct edge (edges are a set). [step 8 fix R2]
+                    # one E_ORPHAN_EDGE per distinct edge (edges are a set). [spec fix]
                     unit_findings.setdefault(("orphan", triple), "E_ORPHAN_EDGE")
                 else:
                     explicit_pairs.add((cite.source, edge_target))

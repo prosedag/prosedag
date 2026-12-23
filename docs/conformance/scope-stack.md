@@ -81,7 +81,7 @@ Nested list items: a nested item is a child of its enclosing item, and a later i
 }
 ```
 
-Negative: a declaration paragraph after a list closes the list's frames and the previous lead, so it is not a child of anything; no containment edge is created (S8 [scope-stack]; *State Machine Implementation* `on_paragraph_node`, SECTION_LEAD Lifecycle item 1). The node with no edge is reported as `E_ORPHAN_NODE` (*Diagnostic reporting*).
+Negative: a declaration paragraph after a list closes the list's frames and the previous lead, so it is not a child of anything; no containment edge is created (S8 [scope-stack]; *State Machine Implementation* `on_paragraph_node`, SECTION_LEAD Lifecycle item 1). The node with no edge is reported as `E_ORPHAN_NODE` (S21 [diagnostic-reporting]).
 
 ```markdown
 **Decision (D):** d.
