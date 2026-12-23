@@ -32,6 +32,7 @@ Discover the exact CLI contract at runtime with `prosedag --schema`.
 | Find a node by its words (ID, aliases, topic, lead sentence) | `prosedag <target> search "<words>" [--type TYPE] [--limit N] --json` |
 | Trace upstream dependencies | `prosedag <target> ancestors <node-id> [--depth N] [--relation NAME] [--json]` |
 | Trace downstream blast radius | `prosedag <target> descendants <node-id> [--depth N] [--relation NAME] [--json]` |
+| See what an edit did to the graph (not to node text) | `prosedag diff <old> <new> --json` |
 | Find longest causal reasoning chain | `prosedag <target> chain` |
 | List all directed edges / node IDs | `prosedag <target> edges` |
 | Export graph (`mermaid` or `json`) | `prosedag <target> export --format json` |
@@ -53,6 +54,8 @@ Discover the exact CLI contract at runtime with `prosedag --schema`.
 5. **Run the deterministic validation loop.** Execute `check --json` and `lint --strict-lint` after every edit:
    - Exit `0`: graph is structurally sound and acyclic.
    - Exit `1`: read `findings` (`E_CYCLE`, `E_ORPHAN_NODE`, `E_ORPHAN_EDGE`, `E_TARGET_NOT_FOUND`, etc.) and `lint` warnings (`W_*`) or hints (`H_UNTYPED_ARROW`), fix the Markdown, and re-run until exit `0`.
+
+   After editing an annotated document, compare it with a copy taken before the edit (`prosedag diff <old> <new>`): check `cited_by` of removed and renamed nodes and `detached`. `diff` takes no document before it, always exits `0` for two versions that compile, and does not compare the words of a node.
 
 ## Workflow: Querying an Existing Workspace
 

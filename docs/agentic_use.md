@@ -92,6 +92,25 @@ It ranks the nodes by the words of the query over ID, aliases, topic and lead se
 
 ---
 
+## Checking what an edit did
+
+`check` says whether a document is sound, not whether an edit kept what it had. To see that, keep a copy before the edit and compare:
+
+```bash
+cp -r docs ../docs-before
+prosedag diff ../docs-before docs --json
+```
+
+For a committed version, use `git worktree add ../before origin/main` and compare `../before/docs` with `docs`; `diff` has no `--base` option.
+
+The report lists what the edit changed in the graph. Read `nodes_removed` and `nodes_renamed` first: each entry has `cited_by`: who cited it before, and whoever cites its old names now although they name no node. `status` says which versions have that source (`both`, `old` or `new`), `still_cites` lists the old names it still cites, and `cites_not_found` says whether anything it cites is not found. A rename that dropped the old alias, or a section cut by mistake, shows up there. Then check that `nodes_added`, `edges_added` and `edges_removed` are what was meant, and that `new_cycles` and `detached` are empty. `dependents` names the nodes with a path to each removed or changed node; read them again, since the change can make them wrong. Which side of an edge depends on the other follows from the relation, not from the path.
+
+A `[ref: @target]` or untyped citation is no edge, so adding or removing one is not reported: it only counts for `cited_by`. Run `check` to find broken citations. An edge in `edges_added` or `edges_relation_changed` with `"target_found": false` points at no node.
+
+The text of a node is not compared, so `No changes.` does not mean that no words changed. `diff` exits 0 whether or not something changed; `check` stays the gate.
+
+---
+
 ## Annotating documents with an AI agent
 
 The workflows above assume a document is already tagged. To convert plain prose into ProseDAG Markdown, see the [Agent Annotation Guide](agent_annotation_guide.md).

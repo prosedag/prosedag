@@ -5,6 +5,7 @@ Usage:
 
 Commands:  check | cycles | chain | edges | ancestors <id> | descendants <id>
            | export [--format NAME] | refs | search <words> | lint
+       python -m prosedag.cli.query diff <old> <new> [--json]
 
 --parser  accepts any importable module exporting parse(doc_path, config=None) -> GraphIR.
           Default: prosedag.parsers.markdown_parser
@@ -29,6 +30,7 @@ from typing import Any
 
 from prosedag import engine
 from prosedag.cli._manifest import VERSION
+from prosedag.diff import GraphDiff, compare
 from prosedag.engine import Graph, Reached
 from prosedag.ir import (
     DuplicateNodeError,
@@ -42,6 +44,7 @@ from prosedag.ir import (
     _edge_sites,
     _ir_shape_error,
     _is_line,
+    _json_default,
     _name_owners,
     _provenance_matches,
     _refs,
@@ -295,6 +298,18 @@ def _build_parser() -> argparse.ArgumentParser:
         help="json, mermaid, entry-point name, or 'pkg.module:fn'",
     )
 
+    # diff takes two paths and no document: _diff_argv() puts it in this shape.
+    diff = sub.add_parser("diff", prog=f"{p.prog} diff")
+    diff.add_argument("old", help="The earlier document or directory")
+    diff.add_argument("new", help="The later document or directory")
+    diff.add_argument(
+        "--config", dest="diff_config", default=None, metavar="CONFIG", help="As before the command"
+    )
+    diff.add_argument(
+        "--parser", dest="diff_parser", default=None, metavar="PARSER", help="As before the command"
+    )
+    diff.add_argument("--json", dest="json_out", action="store_true", help="Output as JSON")
+
     # lint (S5 [compiler-linter-split])
     lint_parser = sub.add_parser("lint")
     lint_parser.add_argument(
@@ -446,12 +461,16 @@ def _parse_document(
         sys.exit(_read_error(path, e))
 
 
-def _compile(args: argparse.Namespace) -> _Workspace:
-    parser_mod = _load_parser(args)
-
-    # Loaded before the path is looked at, so an invalid
-    # config is reported even for a missing path or a directory with no .md file.
-    config = _parser_config(args)
+def _compile(
+    args: argparse.Namespace, loaded: tuple[Any, Any] | None = None
+) -> _Workspace:
+    """The compiled args.document. loaded is (parser module, config) when the
+    caller compiles more than one path and has them already."""
+    if loaded is None:
+        # The config is loaded before the path is looked at, so an invalid
+        # config is reported even for a missing path or a directory with no .md file.
+        loaded = _load_parser(args), _parser_config(args)
+    parser_mod, config = loaded
     target = Path(args.document)
     try:
         found = _stat_found(target)  # not exists(): from Python 3.14 it hides an OSError
@@ -1550,7 +1569,265 @@ def _cmd_export(args: argparse.Namespace, ws: _Workspace) -> int:
     return 0
 
 
-# Graph commands, keyed by subparser name. `lint` does not compile the graph.
+# --- DIFF ---
+
+# Stands where argparse expects the document; no command line can hold a NUL.
+_NO_DOCUMENT = "\0"
+
+
+def _diff_argv(argv: list[str]) -> list[str]:
+    """argv, with a placeholder document before 'diff' when that is its first
+    argument that is no option: 'diff OLD NEW' has no document."""
+    i = 0
+    while i < len(argv) and argv[i].startswith("-"):
+        # --config and --parser, abbreviated too, take the next argument.
+        takes = len(argv[i]) > 2 and any(f.startswith(argv[i]) for f in ("--config", "--parser"))
+        i += 2 if takes else 1
+    if argv[i : i + 1] != ["diff"]:
+        return argv
+    return [*argv[:i], _NO_DOCUMENT, *argv[i:]]
+
+
+def _compile_version(
+    args: argparse.Namespace, name: str, path: str, loaded: tuple[Any, Any]
+) -> _Workspace:
+    """_compile for one side of diff; an error names the side."""
+    side = f"{name} ('{_one_line(path)}')"
+    try:
+        ws = _compile(argparse.Namespace(**{**vars(args), "document": path}), loaded)
+    except SystemExit as e:
+        if not isinstance(e.code, str):
+            raise
+        sys.exit(f"{side}: {e.code}")
+    except ValueError as e:
+        parser = "prosedag.parsers.markdown_parser"
+        if _is_error(e, DuplicateNodeError, "prosedag.ir"):
+            sys.exit(f"{side}: {e}")
+        if _is_error(e, ConfigError, parser) or _is_error(e, NestingLimitError, parser):
+            sys.exit(f"{side}: Error: {_one_line(str(e))}")
+        raise
+    if not ws.ir.nodes:
+        print(f"Warning: {side}: no nodes found.", file=sys.stderr)
+    return ws
+
+
+def _diff_json(args: argparse.Namespace, diff: GraphDiff) -> dict[str, Any]:
+    def old(nid: str) -> dict[str, Any]:
+        return _node_record(nid, diff.old_attrs.get(nid))
+
+    def new(nid: str) -> dict[str, Any]:
+        return _node_record(nid, diff.new_attrs.get(nid))
+
+    def citers(nid: str) -> list[dict[str, Any]]:
+        return [
+            {
+                **(old(c.source) if c.status == "old" else new(c.source)),
+                "status": c.status,
+                "still_cites": c.still_cited,
+                "cites_not_found": c.cites_not_found,
+            }
+            for c in diff.citers.get(nid, [])
+        ]
+
+    def edge(source: str, target: str, relation: str) -> dict[str, str]:
+        return {"source": source, "target": target, "relation": f"{relation}"}
+
+    def found(target: str) -> bool:  # whether NEW declares it
+        return target in diff.new_attrs
+
+    dependents = []
+    for entry in diff.dependents:
+        node = old if entry.old_graph else new
+        dependents.append(
+            {
+                "node": entry.node_id,
+                "graph": "old" if entry.old_graph else "new",
+                "direct": [{**node(u), "relations": rels} for u, rels in entry.direct],
+                "indirect": [
+                    {**node(u), "distance": steps, "via": edge(*via)}
+                    for u, steps, via in entry.indirect
+                ],
+            }
+        )
+    return {
+        "old": args.old,
+        "new": args.new,
+        "changed": bool(diff),
+        "nodes_removed": [{**old(n), "cited_by": citers(n)} for n in diff.removed],
+        "nodes_added": [new(n) for n in diff.added],
+        "nodes_renamed": [
+            {"old": old(o), "new": new(n), "matched_by": how, "cited_by": citers(o)}
+            for o, n, how in diff.renamed
+        ],
+        "nodes_changed": [
+            {
+                **new(c.new_id),
+                "changes": [{"field": f, "old": a, "new": b} for f, a, b in c.fields],
+            }
+            for c in diff.changed
+        ],
+        "edges_added": [{**edge(*e), "target_found": found(e[1])} for e in diff.edges_added],
+        "edges_removed": [edge(*e) for e in diff.edges_removed],
+        "edges_relation_changed": [
+            {
+                "source": u,
+                "target": v,
+                "old_relation": a,
+                "new_relation": b,
+                "target_found": found(v),
+            }
+            for u, v, a, b in diff.edges_relation_changed
+        ],
+        "dependents": dependents,
+        "new_cycles": diff.new_cycles,
+        "detached": [new(n) for n in diff.detached],
+    }
+
+
+def _diff_node(node: dict[str, Any]) -> str:
+    """A _node_record in text: its ID, then file and line when known."""
+    text = _one_line(node["id"])
+    if node["file"] is not None:
+        line = "" if node["line"] is None else f":{node['line']}"
+        text += f"  ({_one_line(node['file'])}{line})"
+    return text
+
+
+def _diff_value(value: Any) -> str:
+    if value is None:
+        return "none"
+    if isinstance(value, list):
+        return _one_line(f"[{', '.join(f'{v}' for v in value)}]")
+    return _one_line(f'"{value}"')
+
+
+def _diff_cited(entry: dict[str, Any]) -> list[str]:
+    """Under a removed or renamed node, who cites it."""
+    lines = ["    cited by:"] if entry["cited_by"] else []
+    for c in entry["cited_by"]:
+        if c["still_cites"]:
+            state = f"still cites {', '.join(c['still_cites'])}, not found in NEW"
+        elif c["cites_not_found"]:
+            state = "cites something else that is not found in NEW"
+        else:
+            state = "all its citations are found in NEW"
+        if c["status"] == "old":
+            gone = "its file is not in NEW" if c["type"] is None else "removed too"
+            state = f"only in OLD ({gone})"
+        elif c["status"] == "new":
+            state = f"only in NEW, {state}"
+        lines.append(f"      {_diff_node(c)}: {_one_line(state)}")
+    return lines
+
+
+def _diff_change(change: dict[str, Any]) -> list[str]:
+    """One changed field; metadata is one line for each changed key."""
+    field, before, after = change["field"], change["old"], change["new"]
+    if field != "metadata":
+        return [f"    {field}: {_diff_value(before)} -> {_diff_value(after)}"]
+    lines = []
+    for key in sorted({*before, *after}, key=str):
+        was, now = before.get(key), after.get(key)
+        if was is None or now is None or f"{was}".split() != f"{now}".split():
+            lines.append(
+                f"    metadata {_one_line(f'{key}')}: {_diff_value(was)} -> {_diff_value(now)}"
+            )
+    return lines
+
+
+def _diff_dependents(entries: list[dict[str, Any]]) -> list[str]:
+    if not entries:
+        return []
+    lines = ["Nodes with a path to a removed or changed node (flow edges not followed):"]
+    for entry in entries:
+        where = "removed, paths in OLD" if entry["graph"] == "old" else "changed, paths in NEW"
+        lines.append(f"  to {_one_line(entry['node'])} ({where}):")
+        lines += [
+            f"    direct: {_diff_node(n)} [{_one_line(', '.join(n['relations']))}]"
+            for n in entry["direct"]
+        ]
+        lines += [
+            f"    indirect, {n['distance']} steps: {_diff_node(n)}" for n in entry["indirect"]
+        ]
+    return lines
+
+
+def _diff_text(report: dict[str, Any]) -> list[str]:
+    """The text report of _diff_json's object, a section for each non-empty list."""
+    if not report["changed"]:
+        return ["No changes."]
+    lines: list[str] = []
+
+    def section(title: str, key: str, rows: Callable[[Any], list[str]]) -> None:
+        if report[key]:
+            lines.append(f"{title} ({len(report[key])}):")
+            for entry in report[key]:
+                lines.extend(rows(entry))
+
+    def node(entry: dict[str, Any]) -> list[str]:
+        return [f"  {_diff_node(entry)}"]
+
+    def renamed(pair: dict[str, Any]) -> list[str]:
+        how = "same name" if pair["matched_by"] == "name" else "same type, parent and edges"
+        head = f"  {_one_line(pair['old']['id'])} -> {_diff_node(pair['new'])}: {how}"
+        return [head, *_diff_cited(pair)]
+
+    def unfound(e: dict[str, Any]) -> str:
+        return "" if e.get("target_found", True) else ", target not found"
+
+    def edge(e: dict[str, Any]) -> list[str]:
+        return [_one_line(f"  {e['source']} -> {e['target']} ({e['relation']}){unfound(e)}")]
+
+    def relabelled(e: dict[str, Any]) -> list[str]:
+        relations = f"{e['old_relation']} -> {e['new_relation']}"
+        return [_one_line(f"  {e['source']} -> {e['target']}: {relations}{unfound(e)}")]
+
+    section("Nodes removed", "nodes_removed", lambda n: node(n) + _diff_cited(n))
+    section("Nodes added", "nodes_added", node)
+    section("Nodes renamed", "nodes_renamed", renamed)
+    section(
+        "Nodes changed",
+        "nodes_changed",
+        lambda n: node(n) + [row for change in n["changes"] for row in _diff_change(change)],
+    )
+    section("Edges added", "edges_added", edge)
+    section("Edges removed", "edges_removed", edge)
+    section("Edges with a new relation", "edges_relation_changed", relabelled)
+    lines += _diff_dependents(report["dependents"])
+    section(
+        "New cycles",
+        "new_cycles",
+        lambda cycle: ["  " + _one_line(" -> ".join([u for u, _ in cycle] + [cycle[0][0]]))],
+    )
+    section("Nodes that have no edge now and had one", "detached", node)
+    return lines
+
+
+def _cmd_diff(args: argparse.Namespace) -> int:
+    loaded = _load_parser(args), _parser_config(args)
+    found = [os.path.exists(p) for p in (args.old, args.new)]
+    folders = [os.path.isdir(p) for p in (args.old, args.new)]
+    if all(found) and folders[0] != folders[1]:
+        sys.exit("Error: diff compares two files or two directories, not one of each")
+    old = _compile_version(args, "OLD", args.old, loaded)
+    new = _compile_version(args, "NEW", args.new, loaded)
+    old_files, new_files = old.root_paths, new.root_paths
+    if not folders[0]:  # two files are the same document, whatever their names
+        old_files = {args.old: Path(args.new).name}
+        new_files = {args.new: Path(args.new).name}
+    diff = compare(old.ir, new.ir, old_files=old_files, new_files=new_files)
+    report = _diff_json(args, diff)
+    if args.json_out:
+        import json as _json
+
+        print(_json.dumps(report, default=_json_default))
+    else:
+        print("\n".join(_diff_text(report)))
+    return 0
+
+
+# Graph commands, keyed by subparser name. `lint` does not compile the graph, and
+# `diff` compiles two.
 _GRAPH_COMMANDS: dict[str, Callable[[argparse.Namespace, _Workspace], int]] = {
     "check": _cmd_check,
     "cycles": _cmd_cycles,
@@ -1690,15 +1967,25 @@ def _main() -> None:
         _print_schema()
         sys.exit(0)
 
-    args = _build_parser().parse_args()
+    parser = _build_parser()
+    args = parser.parse_args(_diff_argv(sys.argv[1:]))
     if args.command == "check" and args.json_out and args.format not in (None, "json"):
-        _build_parser().error(f"--json cannot be used with --format {args.format}")
+        parser.error(f"--json cannot be used with --format {args.format}")
+    if args.command == "diff":
+        if args.document != _NO_DOCUMENT:
+            parser.error("diff takes no document before it: diff OLD NEW")
+        if args.diff_config is not None:
+            args.config = args.diff_config
+        if args.diff_parser is not None:
+            args.parser = args.diff_parser
     # Checked here, before parser dispatch, so that neither --parser nor a
     # command that never loads the config can bypass it.
     if args.config is not None:
         _explicit_config_path(args.config)
     if args.command == "lint":
         code = _cmd_lint(args)
+    elif args.command == "diff":
+        code = _cmd_diff(args)
     else:
         if args.command == "check":
             strict = ["--strict-qualifiers"] * args.strict_qualifiers

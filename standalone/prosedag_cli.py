@@ -9,6 +9,7 @@ Usage:
 
 Commands:  check | cycles | chain | edges | ancestors <id> | descendants <id>
            | export [--format NAME] | refs | search <words> | lint
+    python standalone/prosedag_cli.py diff <old> <new> [--json]
 """
 from __future__ import annotations
 
@@ -5525,6 +5526,47 @@ class Graph:
                     queue.append(v)
         raise ValueError(f"no cycle through {start!r}")
 
+    def cycles_outside(self, known: AbstractSet[tuple[str, str]]) -> list[list[tuple[str, str]]]:
+        """The cycles of the causal subgraph that take a (source, target) step not in known.
+
+        One per strongly connected component with such a step: the shortest cycle
+        through the smallest of them, listed from its smallest node.
+        """
+        cycles = []
+        for comp in self._components(self._causal):
+            members = set(comp)
+            fresh = min(
+                (
+                    (u, v)
+                    for u in comp
+                    for v in self._causal[u]
+                    if v in members and (u, v) not in known
+                ),
+                default=None,
+            )
+            if fresh is None:
+                continue
+            u, v = fresh
+            back: list[tuple[str, str]] = []
+            if u != v:  # the shortest path from v back to u, searched from u backwards
+                reverse = {n: [m for m in self._causal_pred[n] if m in members] for n in comp}
+                parent: dict[str, str] = {}
+                queue: deque[str] = deque([u])
+                while v not in parent:
+                    near = queue.popleft()
+                    for far in sorted(reverse[near]):
+                        if far not in parent and far != u:
+                            parent[far] = near
+                            queue.append(far)
+                node = v
+                while node != u:
+                    back.append((node, parent[node]))
+                    node = parent[node]
+            cycle = [(u, v), *back]
+            first = cycle.index(min(cycle))
+            cycles.append(cycle[first:] + cycle[:first])
+        return sorted(cycles)
+
     def topological_order(self) -> list[str] | None:
         """The causal subgraph's topological order, or None when it has a cycle."""
         if self.find_cycle():
@@ -5592,7 +5634,7 @@ class Graph:
 
     def reach(
         self,
-        start: str,
+        start: str | AbstractSet[str],
         *,
         upstream: bool,
         depth: int | None = None,
@@ -5604,7 +5646,8 @@ class Graph:
         to target (descendants). Only edges with a relation in relations (all when
         None) are followed, and depth limits the number of those steps. via is the
         smallest edge (_edge_order) that ends a shortest path. start is not listed,
-        even when a cycle leads back to it.
+        even when a cycle leads back to it. start may be a set of nodes: distance
+        is then from the nearest of them.
         """
         steps: dict[str, list[tuple[str, tuple[str, str, str]]]] = {}
         for edge in self.edges:
@@ -5612,8 +5655,8 @@ class Graph:
             if relations is None or f"{relation}" in relations:
                 near, far = (target, source) if upstream else (source, target)
                 steps.setdefault(near, []).append((far, edge))
-        seen = {start}
-        frontier = [start]
+        frontier = [start] if isinstance(start, str) else sorted(start)
+        seen = set(frontier)
         found: list[Reached] = []
         distance = 0
         while frontier and (depth is None or distance < depth):
@@ -6042,7 +6085,434 @@ def sarif_log(findings: Sequence[Mapping[str, Any]], version: str) -> dict[str, 
         ],
     }
 
-# ── 7. Formatters ─────────────────────────────────────────────────────────────
+# ── 7. Diff ───────────────────────────────────────────────────────────────────
+from collections.abc import Callable, Collection, Mapping
+from dataclasses import dataclass, replace
+from typing import Any
+
+_Edge = tuple[str, str, str]
+_Pair = tuple[str, str]  # an (old ID, new ID) pair of one node
+
+@dataclass
+class NodeChange:
+    """A node in both versions with another value in some field."""
+
+    old_id: str
+    new_id: str
+    fields: list[tuple[str, Any, Any]]  # (field, old value, new value)
+
+@dataclass
+class Citer:
+    """A source that cites a removed or renamed node in OLD, or that cites one of
+    its old names in NEW where the name names no node."""
+
+    source: str  # as NEW names it; as OLD does when only OLD has it
+    status: str  # "both", "old" or "new": the versions that have the source
+    still_cited: list[str]  # names of the cited node it cites in NEW, and they name none
+    cites_not_found: bool  # it cites something in NEW that names no node
+
+@dataclass
+class Dependents:
+    """The nodes with a path of causal edges to one removed or changed node."""
+
+    node_id: str
+    old_graph: bool  # True for a removed node
+    direct: list[tuple[str, list[str]]]  # (source, its relations to node_id)
+    indirect: list[tuple[str, int, _Edge]]  # (source, steps, first edge of its path)
+
+@dataclass
+class GraphDiff:
+    removed: list[str]
+    added: list[str]
+    renamed: list[tuple[str, str, str]]  # (old ID, new ID, "name" or "edges")
+    changed: list[NodeChange]
+    edges_added: list[_Edge]
+    edges_removed: list[_Edge]
+    edges_relation_changed: list[tuple[str, str, str, str]]  # (source, target, old, new)
+    citers: dict[str, list[Citer]]  # old ID of a removed or renamed node -> its citers
+    dependents: list[Dependents]
+    new_cycles: list[list[tuple[str, str]]]
+    detached: list[str]  # new IDs of the nodes that had an edge and have none
+    old_attrs: dict[str, NodeAttr | None]
+    new_attrs: dict[str, NodeAttr | None]
+
+    def __bool__(self) -> bool:
+        return bool(
+            self.removed
+            or self.added
+            or self.renamed
+            or self.changed
+            or self.edges_added
+            or self.edges_removed
+            or self.edges_relation_changed
+            or self.new_cycles  # a parser may class a relation anew with no edge changed
+        )
+
+def _plain(value: Any) -> Any:
+    """value with each set as the text the JSON export writes for it, so that no
+    output depends on the hash seed (P8 [output-determinism])."""
+    if isinstance(value, (set, frozenset)):
+        return _json_default(value)
+    if isinstance(value, dict):
+        return {f"{_plain(k)}": _plain(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_plain(v) for v in value]
+    return value
+
+def _plain_attr(attr: Any) -> NodeAttr | None:
+    """The fields diff reads of one attr, each through _plain."""
+    if attr is None:
+        return None
+    meta = getattr(attr, "metadata", None)
+    return NodeAttr(
+        type=_plain(getattr(attr, "type", None)),
+        topic=_plain(getattr(attr, "topic", None)),
+        qualifier=_plain(getattr(attr, "qualifier", None)),
+        aliases=sorted({f"{_plain(a)}" for a in getattr(attr, "aliases", None) or []}),
+        parent_id=_plain(getattr(attr, "parent_id", None)),
+        line=getattr(attr, "line", 0),
+        source_file=_plain(getattr(attr, "source_file", "")),
+        metadata=_plain(meta) if isinstance(meta, dict) else {},
+    )
+
+def _relative_labels(ir: GraphIR, files: Mapping[str, str]) -> GraphIR:
+    """ir with each '<file>:root' source (EC1 [root-level-citation]) named by the
+    file's name in files, so that the two versions name it alike."""
+
+    def label(source: str) -> str:
+        if source in ir.nodes or not source.endswith(":root"):
+            return source
+        path = source[: -len(":root")]
+        if path not in files:
+            path = path.removeprefix("./")
+        return f"{files[path]}:root" if path in files else source
+
+    return replace(
+        ir,
+        edges=[(label(u), v, _plain(rel)) for u, v, rel in ir.edges],
+        refs={t: [(line, label(src)) for line, src in sites] for t, sites in _refs(ir).items()},
+        cross_edges=[],
+        edge_sites=[(label(u), v, rel, line) for u, v, rel, line in _edge_sites(ir)],
+    )
+
+def _words(value: Any) -> Any:
+    """value with each run of whitespace in its text as one space: a change of
+    spaces or line wraps alone is no change."""
+    if isinstance(value, str):
+        return " ".join(value.split())
+    if isinstance(value, dict):
+        return {k: _words(v) for k, v in value.items()}
+    return value
+
+def _field(attr: NodeAttr | None, name: str, files: Mapping[str, str]) -> Any:
+    """One compared field of a node (_plain_attr), None when the parser records none."""
+    value = getattr(attr, name, None)
+    if name == "aliases":
+        return value or []
+    if name == "metadata":
+        return dict(sorted((value or {}).items()))
+    if name == "source_file":
+        return files.get(f"{value}", f"{value}") if value else None
+    return value or None
+
+# The compared fields, in report order: (name in the report, NodeAttr field).
+_FIELDS = (
+    ("type", "type"),
+    ("qualifier", "qualifier"),
+    ("topic", "topic"),
+    ("aliases", "aliases"),
+    ("parent", "parent_id"),
+    ("file", "source_file"),
+    ("metadata", "metadata"),
+)
+
+def _unique_pairs(
+    old_keys: Mapping[str, set[Any]], new_keys: Mapping[str, set[Any]]
+) -> list[_Pair]:
+    """The (old, new) pairs that share a key, where neither shares one with another."""
+
+    def index(keys_of: Mapping[str, set[Any]]) -> dict[Any, list[str]]:
+        holders: dict[Any, list[str]] = {}
+        for nid in sorted(keys_of):
+            for key in keys_of[nid]:
+                holders.setdefault(key, []).append(nid)
+        return holders
+
+    def matches(keys: set[Any], holders: Mapping[Any, list[str]]) -> set[str]:
+        # Two matches already say "not unique"; more would make this quadratic.
+        return {n for key in keys for n in holders.get(key, [])[:2]}
+
+    old_holders, new_holders = index(old_keys), index(new_keys)
+    pairs = []
+    for old_id in sorted(old_keys):
+        found = matches(old_keys[old_id], new_holders)
+        if len(found) == 1:
+            (new_id,) = found
+            if matches(new_keys[new_id], old_holders) == {old_id}:
+                pairs.append((old_id, new_id))
+    return pairs
+
+def _renames(
+    old: GraphIR,
+    new: GraphIR,
+    old_attrs: Mapping[str, NodeAttr | None],
+    new_attrs: Mapping[str, NodeAttr | None],
+) -> list[tuple[str, str, str]]:
+    """The renamed nodes. First the pairs that share a name (an alias, or the
+    old ID kept as an alias); then, of the rest, the pairs with the same type,
+    parent and edges, the first renames applied. A pair must be unique."""
+    removed, added = old.nodes - new.nodes, new.nodes - old.nodes
+
+    def names(nid: str, attrs: Mapping[str, NodeAttr | None]) -> set[Any]:
+        return {nid, *_field(attrs[nid], "aliases", {})}
+
+    by_name = _unique_pairs(
+        {n: names(n, old_attrs) for n in removed}, {n: names(n, new_attrs) for n in added}
+    )
+    mapping = dict(by_name)
+
+    def shapes(
+        ir: GraphIR,
+        attrs: Mapping[str, NodeAttr | None],
+        wanted: set[str],
+        rename: Mapping[str, str],
+    ) -> dict[str, set[Any]]:
+        links: dict[str, list[tuple[str, str, str]]] = {n: [] for n in wanted}
+        for u, v, rel in ir.edges:
+            for near, far, way in ((u, v, "out"), (v, u, "in")):
+                if near in links:
+                    other = "" if far == near else rename.get(far, far)
+                    links[near].append((way, other, f"{rel}"))
+        out: dict[str, set[Any]] = {}
+        for n, edges in links.items():
+            if edges:  # without an edge, two nodes of one type prove nothing
+                parent = getattr(attrs[n], "parent_id", None)
+                kind = f"{getattr(attrs[n], 'type', None)}"
+                out[n] = {(kind, rename.get(parent, parent) if parent else "", *sorted(edges))}
+        return out
+
+    old_shapes = shapes(old, old_attrs, removed - set(mapping), mapping)
+    new_shapes = shapes(new, new_attrs, added - set(mapping.values()), {})
+    # A shape that two removed or two added nodes have names none of them.
+    by_edges = _unique_pairs(old_shapes, new_shapes)
+    return sorted(
+        [(o, n, "name") for o, n in by_name] + [(o, n, "edges") for o, n in by_edges]
+    )
+
+def _changes(
+    diff_pairs: list[_Pair],
+    mapping: Mapping[str, str],
+    old_attrs: Mapping[str, NodeAttr | None],
+    new_attrs: Mapping[str, NodeAttr | None],
+    old_files: Mapping[str, str],
+    new_files: Mapping[str, str],
+) -> list[NodeChange]:
+    changed = []
+    for old_id, new_id in diff_pairs:
+        fields = []
+        for name, attribute in _FIELDS:
+            before = _field(old_attrs[old_id], attribute, old_files)
+            after = _field(new_attrs[new_id], attribute, new_files)
+            same = mapping.get(before, before) if name == "parent" and before else before
+            if _words(same) != _words(after):
+                fields.append((name, before, after))
+        if fields:
+            changed.append(NodeChange(old_id, new_id, fields))
+    return changed
+
+def _edge_changes(
+    before: list[_Edge], after: list[_Edge]
+) -> tuple[list[_Edge], list[_Edge], list[tuple[str, str, str, str]]]:
+    """(added, removed, new relation). Edges are a set (S15 [data-model]): two
+    old edges that a rename makes equal are one. A removed and an added edge of
+    one (source, target) are one edge with a new relation, paired in the order of
+    the relations."""
+    old = {(u, v, f"{rel}") for u, v, rel in before}
+    new = {(u, v, f"{rel}") for u, v, rel in after}
+    gone: dict[tuple[str, str], list[str]] = {}
+    for u, v, rel in sorted(old - new):
+        gone.setdefault((u, v), []).append(rel)
+    added, relabelled = [], []
+    for u, v, rel in sorted(new - old):
+        if gone.get((u, v)):
+            relabelled.append((u, v, gone[(u, v)].pop(0), rel))
+        else:
+            added.append((u, v, rel))
+    removed = sorted((u, v, rel) for (u, v), rels in gone.items() for rel in rels)
+    return added, removed, relabelled
+
+def _sources(ir: GraphIR) -> set[str]:
+    cited = {src for sites in _refs(ir).values() for _, src in sites}
+    return cited | {u for u, _, _ in ir.edges}
+
+def _has_source(ir: GraphIR, files: Collection[str]) -> Callable[[str], bool]:
+    """Whether a version has a source: a declared node, or the '<file>:root' of
+    one of its files, or a source of an edge or citation that is neither."""
+    others = _sources(ir)
+
+    def has(source: str) -> bool:
+        if source.endswith(":root") and source not in ir.nodes:
+            return source[: -len(":root")] in files or source in others
+        return source in ir.nodes or source in others
+
+    return has
+
+def _citers(
+    old: GraphIR,
+    new: GraphIR,
+    old_attrs: Mapping[str, NodeAttr | None],
+    targets: set[str],
+    mapping: Mapping[str, str],
+    old_files: Collection[str],
+    new_files: Collection[str],
+) -> dict[str, list[Citer]]:
+    """For each of targets (removed or renamed): who cited it in old (a citation,
+    or an edge that is not the containment edge from its parent), and who cites
+    one of its old names in new where the name names no node."""
+    cited: dict[str, set[str]] = {t: set() for t in targets}
+    for target, sites in _refs(old).items():
+        if target in cited:
+            cited[target].update(src for _, src in sites)
+    for u, v, _, _ in _edge_sites(old):  # a written edge from the parent too
+        if v in cited:
+            cited[v].add(u)
+    for u, v, _ in old.edges:  # a parser may record no refs and no edge_sites
+        if v in cited and u != getattr(old_attrs.get(v), "parent_id", None):
+            cited[v].add(u)
+
+    unfound: dict[str, set[str]] = {}  # source in new -> names it cites in vain
+    citing: dict[str, set[str]] = {}  # such a name -> its sources
+    written = [(src, t) for t, sites in _refs(new).items() for _, src in sites]
+    for source, target in written + [(u, v) for u, v, _ in new.edges]:
+        if target not in new.nodes:
+            name = _split_target(target)[1] if "#" in target else target
+            unfound.setdefault(source, set()).add(name)
+            citing.setdefault(name, set()).add(source)
+
+    in_old, in_new = _has_source(old, old_files), _has_source(new, new_files)
+    old_name = {n: o for o, n in mapping.items()}
+    out = {}
+    for target, sources in cited.items():
+        names = {target, *_field(old_attrs.get(target), "aliases", {})}
+        status: dict[str, str] = {}
+        for source in sources - {target}:
+            now = mapping.get(source, source)
+            status[now] = "both" if in_new(now) else "old"  # only a kept node has a new name
+        for source in {s for name in names for s in citing.get(name, ())}:
+            status[source] = "both" if in_old(old_name.get(source, source)) else "new"
+        citers = []
+        for source in sorted(status):
+            missing = unfound.get(source, set())  # nothing for a source only OLD has
+            citers.append(
+                Citer(source, status[source], sorted(names & missing), bool(missing))
+            )
+        if citers:
+            out[target] = citers
+    return out
+
+def _dependents(graph: Graph, targets: set[str], old_graph: bool) -> list[Dependents]:
+    """The nodes with a path of causal edges to each of targets (flow edges are not
+    followed, S17 [causal-acyclicity]). Each indirect node is listed once, under
+    the nearest target, ties by target ID, so that the result grows with the
+    graph and not with the graph times the targets."""
+    causal = [e for e in graph.edges if not is_flow(graph.classes, e[2])]
+    relations = {f"{rel}" for _, _, rel in causal}
+    direct: dict[str, dict[str, set[str]]] = {}
+    out: dict[str, list[_Edge]] = {}
+    for u, v, rel in causal:
+        out.setdefault(u, []).append((u, v, rel))
+        if v in targets and u != v:
+            direct.setdefault(v, {}).setdefault(u, set()).add(f"{rel}")
+
+    distance = dict.fromkeys(targets, 0)
+    origin = {t: t for t in targets}
+    indirect: dict[str, list[tuple[str, int, _Edge]]] = {}
+    for found in graph.reach(targets, upstream=True, relations=relations):
+        node = found.node_id
+        distance[node] = found.distance
+        origin[node], _, edge = min(
+            (origin[e[1]], _edge_order(e), e)
+            for e in out[node]
+            if distance.get(e[1]) == found.distance - 1
+        )
+        if found.distance > 1:
+            indirect.setdefault(origin[node], []).append((node, found.distance, edge))
+
+    return [
+        Dependents(
+            t,
+            old_graph,
+            [(u, sorted(rels)) for u, rels in sorted(direct.get(t, {}).items())],
+            indirect.get(t, []),
+        )
+        for t in sorted(targets)
+        if t in direct or t in indirect
+    ]
+
+def compare(
+    old: GraphIR,
+    new: GraphIR,
+    *,
+    old_files: Mapping[str, str],
+    new_files: Mapping[str, str],
+) -> GraphDiff:
+    """What changed from old to new, both bound (bind_targets). old_files and
+    new_files map each source_file to the name by which the two versions' files
+    are compared, such as its path from the folder compared."""
+    old, new = _relative_labels(old, old_files), _relative_labels(new, new_files)
+    old_attrs = {n: _plain_attr(a) for n, a in _declared_attrs(old).items()}
+    new_attrs = {n: _plain_attr(a) for n, a in _declared_attrs(new).items()}
+    renamed = _renames(old, new, old_attrs, new_attrs)
+    mapping = {o: n for o, n, _ in renamed}
+    removed = sorted(old.nodes - new.nodes - set(mapping))
+    added = sorted(new.nodes - old.nodes - set(mapping.values()))
+    pairs = [(o, n) for o, n, _ in renamed] + [(n, n) for n in old.nodes & new.nodes]
+    pairs.sort(key=lambda p: (p[1], p[0]))
+    changed = _changes(pairs, mapping, old_attrs, new_attrs, old_files, new_files)
+
+    # The old edges with each renamed node under its new ID.
+    carried = [(mapping.get(u, u), mapping.get(v, v), rel) for u, v, rel in old.edges]
+    edges_added, edges_removed, relabelled = _edge_changes(carried, new.edges)
+
+    old_graph, new_graph = build(old), build(new)
+    old_classes = _relation_classes(old)
+    known = {
+        (mapping.get(u, u), mapping.get(v, v))
+        for u, v, rel in old.edges
+        if not is_flow(old_classes, rel)
+    }
+    detached = sorted(
+        n
+        for o, n in pairs
+        if (old_graph.in_degree(o) or old_graph.out_degree(o))
+        and not (new_graph.in_degree(n) or new_graph.out_degree(n))
+    )
+    return GraphDiff(
+        removed=removed,
+        added=added,
+        renamed=renamed,
+        changed=changed,
+        edges_added=edges_added,
+        edges_removed=edges_removed,
+        edges_relation_changed=relabelled,
+        citers=_citers(
+            old,
+            new,
+            old_attrs,
+            set(removed) | set(mapping),
+            mapping,
+            set(old_files.values()),
+            set(new_files.values()),
+        ),
+        dependents=_dependents(old_graph, set(removed), True)
+        + _dependents(new_graph, {c.new_id for c in changed}, False),
+        new_cycles=new_graph.cycles_outside(known),
+        detached=detached,
+        old_attrs=old_attrs,
+        new_attrs=new_attrs,
+    )
+
+# ── 8. Formatters ─────────────────────────────────────────────────────────────
 import re
 
 def _sanitize_id(nid: str, cache: dict[str, str]) -> str:
@@ -6133,7 +6603,7 @@ def format_mermaid(ir: GraphIR, **kwargs) -> str:
     lines.append("```")
     return "\n".join(lines)
 
-# ── 8. Formatter registry ─────────────────────────────────────────────────────
+# ── 9. Formatter registry ─────────────────────────────────────────────────────
 import importlib
 import importlib.metadata
 from collections.abc import Callable
@@ -6238,7 +6708,7 @@ def get_formatter(name: str) -> Callable[..., str]:
         "Or pass a module path: 'pkg.module:function'."
     )
 
-# ── 9. Manifest ───────────────────────────────────────────────────────────────
+# ── 10. Manifest ──────────────────────────────────────────────────────────────
 from typing import Any
 
 # The version of the tool, which --version prints. pyproject.toml, the skill, the
@@ -6758,6 +7228,154 @@ COMMANDS: list[dict[str, Any]] = [
         ],
     },
     {
+        "name": "diff",
+        "description": (
+            "What changed in the graph between two versions, and which nodes have a "
+            "path to it. Called as 'prosedag diff OLD NEW', with no <document> before "
+            "it (write ./diff for a document named diff). OLD and NEW are two files "
+            "or two directories. It does NOT compare the text of nodes: a node whose "
+            "words changed but whose graph data did not is not reported; only its "
+            "type, qualifier, topic, aliases, parent, file, metadata and edges are "
+            "compared. A [ref:] or untyped citation is no edge, so adding or "
+            "removing one is not reported; it only counts for who cited a removed "
+            "or renamed node, and check finds the broken ones. "
+            "Files are compared by their path from OLD and from NEW; two "
+            "single files are one document, whatever their names; lines, spaces and "
+            "line wraps are no change. Renamed: a removed and an added node that "
+            "share a name (an alias, or the old ID kept as an alias), or else have "
+            "the same type, parent and edges (at least one edge); a pair must be "
+            "unique. It is no gate: exit 0 when both versions compile, changed or not; "
+            "exit 1 on an error, which names OLD or NEW; exit 2 on a usage error."
+        ),
+        "positional_args": [
+            {
+                "name": "old",
+                "type": "string",
+                "required": True,
+                "description": "The earlier document or directory.",
+            },
+            {
+                "name": "new",
+                "type": "string",
+                "required": True,
+                "description": "The later document or directory.",
+            },
+        ],
+        "flags": {
+            "--config": {
+                "type": "string",
+                "default": None,
+                "description": "The global --config, written after diff. One config reads both.",
+            },
+            "--parser": {
+                "type": "string",
+                "default": None,
+                "description": "The global --parser, written after diff.",
+            },
+            "--json": {
+                "type": "boolean",
+                "default": False,
+                "description": "One object with every list of the report.",
+            },
+        },
+        "output": {
+            "default": (
+                "'No changes.', or a section for each non-empty list of the JSON, in "
+                "its order; the nodes that cited a removed or renamed node are under "
+                "that node."
+            ),
+            "json": {
+                "type": "object",
+                "properties": {
+                    "old": {"type": "string", "description": "OLD as given."},
+                    "new": {"type": "string", "description": "NEW as given."},
+                    "changed": {"type": "boolean", "description": "False for 'No changes.'"},
+                    "nodes_removed": {
+                        "type": "array",
+                        "description": (
+                            "A node {id, type, topic, file, line} of OLD (a value the "
+                            "parser does not record is null) with cited_by: who cited "
+                            "it in OLD (a citation or a written edge), and every source "
+                            "in NEW that cites its ID or an alias where that names no "
+                            "node. Each is a node with status ('both': in both "
+                            "versions; 'old': only in OLD, with the values of OLD; "
+                            "'new': only in NEW), still_cites: the ID and aliases of the "
+                            "cited node that it cites in NEW where they name no node, "
+                            "and cites_not_found: true when it cites anything in NEW "
+                            "that names no node. A citation outside every node has the "
+                            "id '<file>:root'."
+                        ),
+                    },
+                    "nodes_added": {"type": "array", "description": "Nodes of NEW."},
+                    "nodes_renamed": {
+                        "type": "array",
+                        "description": (
+                            "{old, new, matched_by, cited_by}: two nodes, 'name' or "
+                            "'edges', and cited_by as for a removed node."
+                        ),
+                    },
+                    "nodes_changed": {
+                        "type": "array",
+                        "description": (
+                            "A node of NEW, renamed ones included, with changes: "
+                            "[{field, old, new}], field one of type, qualifier, topic, "
+                            "aliases, parent, file, metadata, in this order."
+                        ),
+                    },
+                    "edges_added": {
+                        "type": "array",
+                        "description": (
+                            "{source, target, relation, target_found}; target_found is "
+                            "false when NEW declares no such node. A renamed node has its new ID "
+                            "in all three edge lists, so its rename alone adds and "
+                            "removes no edge."
+                        ),
+                    },
+                    "edges_removed": {
+                        "type": "array",
+                        "description": "{source, target, relation}, as for edges_added.",
+                    },
+                    "edges_relation_changed": {
+                        "type": "array",
+                        "description": "{source, target, old_relation, new_relation, target_found}.",
+                    },
+                    "dependents": {
+                        "type": "array",
+                        "description": (
+                            "{node, graph, direct, indirect}: the nodes with a path to a "
+                            "removed node in OLD (graph 'old') or a changed node in NEW "
+                            "('new'), as for ancestors but over causal edges only. A "
+                            "path says nothing about which of the two depends on the "
+                            "other: that is the meaning of the relation. direct: nodes "
+                            "with relations, the relations of their edges to node. "
+                            "indirect: nodes with distance and via {source, target, "
+                            "relation}; each is listed once, under the nearest removed "
+                            "or changed node of that graph (ties by ID), and such a "
+                            "node is not listed as indirect itself. Use ancestors for "
+                            "all of one node."
+                        ),
+                    },
+                    "new_cycles": {
+                        "type": "array",
+                        "description": (
+                            "Cycles of causal edges that take a step OLD did not have, "
+                            "as [source, target] pairs; one per group of nodes that "
+                            "reach each other."
+                        ),
+                    },
+                    "detached": {
+                        "type": "array",
+                        "description": "Nodes of NEW that have no edge and had one in OLD.",
+                    },
+                },
+            },
+        },
+        "examples": [
+            "prosedag diff old.md new.md",
+            "prosedag diff old/ new/ --json",
+        ],
+    },
+    {
         "name": "lint",
         "description": (
             "Advisory near-miss scanner for the default grammar. A --parser other "
@@ -6935,15 +7553,15 @@ GLOBAL_FLAGS: dict[str, dict[str, Any]] = {
 
 NOTES = [
     "Bootstrap: 'prosedag --schema' prints this manifest. 'prosedag --schema <command>' prints one entry.",
-    "Usage: 'prosedag <document> [--config PATH] [--parser MODULE] <command> [command arguments]'. <document>, a Markdown file or a directory of them, is required except with --schema, --version or --help.",
+    "Usage: 'prosedag <document> [--config PATH] [--parser MODULE] <command> [command arguments]'. <document>, a Markdown file or a directory of them, is required except with --schema, --version or --help, and for diff, which is called as 'prosedag diff OLD NEW'.",
     "Node IDs use the format @type:slug (e.g. @argument:source-orthogonality). Aliases [@ALIAS] and file.md#@id targets resolve to that ID through one workspace-wide resolver.",
     "The 'nodes' field in check --json counts declared nodes only; edge endpoints that resolve to no declared node are not counted.",
-    "Exit codes: 0 = success; 1 = a check / cycles failure, lint --strict-lint warnings, or an error (missing input path, a path or directory that cannot be read, a found path that is not a regular file, a file that is not UTF-8 text, a document with content nested 100 or more levels deep, missing or invalid --config, parser import failure, a --parser result that is not a GraphIR, lint with a --parser other than the default, check --strict-qualifiers or --strict-metadata with a --parser other than the default, an ancestors or descendants --relation that no edge has, unknown or unloadable export format, a third-party formatter that raises, a mermaid label or relation that cannot be written, node not found); 2 = usage error (argparse: no command, unknown argument, missing node ID; check --json with a --format other than json; or --schema followed by a word when no command name is given); 120 = stdout was closed before all output was written (for example by 'head'); the command's own exit code is lost.",
+    "Exit codes: 0 = success; 1 = a check / cycles failure, lint --strict-lint warnings, or an error (missing input path, a path or directory that cannot be read, a found path that is not a regular file, a file that is not UTF-8 text, a document with content nested 100 or more levels deep, missing or invalid --config, parser import failure, a --parser result that is not a GraphIR, lint with a --parser other than the default, check --strict-qualifiers or --strict-metadata with a --parser other than the default, an ancestors or descendants --relation that no edge has, diff of one file and one directory, unknown or unloadable export format, a third-party formatter that raises, a mermaid label or relation that cannot be written, node not found); 2 = usage error (argparse: no command, unknown argument, missing node ID; check --json with a --format other than json; or --schema followed by a word when no command name is given); 120 = stdout was closed before all output was written (for example by 'head'); the command's own exit code is lost.",
     "Fatal, exit 1, message prefixed with the code: E_DUPLICATE_NODE_ID (two declarations produce one canonical ID, or an alias equals another node's canonical ID).",
     "Single-file variant: standalone/prosedag_cli.py — same parser and engine, no package install required.",
 ]
 
-# ── 10. CLI ───────────────────────────────────────────────────────────────────
+# ── 11. CLI ───────────────────────────────────────────────────────────────────
 import argparse
 import codecs
 import contextlib
@@ -7169,6 +7787,18 @@ def _build_parser() -> argparse.ArgumentParser:
         help="json, mermaid, entry-point name, or 'pkg.module:fn'",
     )
 
+    # diff takes two paths and no document: _diff_argv() puts it in this shape.
+    diff = sub.add_parser("diff", prog=f"{p.prog} diff")
+    diff.add_argument("old", help="The earlier document or directory")
+    diff.add_argument("new", help="The later document or directory")
+    diff.add_argument(
+        "--config", dest="diff_config", default=None, metavar="CONFIG", help="As before the command"
+    )
+    diff.add_argument(
+        "--parser", dest="diff_parser", default=None, metavar="PARSER", help="As before the command"
+    )
+    diff.add_argument("--json", dest="json_out", action="store_true", help="Output as JSON")
+
     # lint (S5 [compiler-linter-split])
     lint_parser = sub.add_parser("lint")
     lint_parser.add_argument(
@@ -7314,12 +7944,16 @@ def _parse_document(
     except (OSError, UnicodeDecodeError) as e:
         sys.exit(_read_error(path, e))
 
-def _compile(args: argparse.Namespace) -> _Workspace:
-    parser_mod = _load_parser(args)
-
-    # Loaded before the path is looked at, so an invalid
-    # config is reported even for a missing path or a directory with no .md file.
-    config = _parser_config(args)
+def _compile(
+    args: argparse.Namespace, loaded: tuple[Any, Any] | None = None
+) -> _Workspace:
+    """The compiled args.document. loaded is (parser module, config) when the
+    caller compiles more than one path and has them already."""
+    if loaded is None:
+        # The config is loaded before the path is looked at, so an invalid
+        # config is reported even for a missing path or a directory with no .md file.
+        loaded = _load_parser(args), _parser_config(args)
+    parser_mod, config = loaded
     target = Path(args.document)
     try:
         found = _stat_found(target)  # not exists(): from Python 3.14 it hides an OSError
@@ -8365,7 +8999,254 @@ def _cmd_export(args: argparse.Namespace, ws: _Workspace) -> int:
     print(output)
     return 0
 
-# Graph commands, keyed by subparser name. `lint` does not compile the graph.
+# --- DIFF ---
+
+# Stands where argparse expects the document; no command line can hold a NUL.
+_NO_DOCUMENT = "\0"
+
+def _diff_argv(argv: list[str]) -> list[str]:
+    """argv, with a placeholder document before 'diff' when that is its first
+    argument that is no option: 'diff OLD NEW' has no document."""
+    i = 0
+    while i < len(argv) and argv[i].startswith("-"):
+        # --config and --parser, abbreviated too, take the next argument.
+        takes = len(argv[i]) > 2 and any(f.startswith(argv[i]) for f in ("--config", "--parser"))
+        i += 2 if takes else 1
+    if argv[i : i + 1] != ["diff"]:
+        return argv
+    return [*argv[:i], _NO_DOCUMENT, *argv[i:]]
+
+def _compile_version(
+    args: argparse.Namespace, name: str, path: str, loaded: tuple[Any, Any]
+) -> _Workspace:
+    """_compile for one side of diff; an error names the side."""
+    side = f"{name} ('{_one_line(path)}')"
+    try:
+        ws = _compile(argparse.Namespace(**{**vars(args), "document": path}), loaded)
+    except SystemExit as e:
+        if not isinstance(e.code, str):
+            raise
+        sys.exit(f"{side}: {e.code}")
+    except ValueError as e:
+        parser = "prosedag.parsers.markdown_parser"
+        if _is_error(e, DuplicateNodeError, "prosedag.ir"):
+            sys.exit(f"{side}: {e}")
+        if _is_error(e, ConfigError, parser) or _is_error(e, NestingLimitError, parser):
+            sys.exit(f"{side}: Error: {_one_line(str(e))}")
+        raise
+    if not ws.ir.nodes:
+        print(f"Warning: {side}: no nodes found.", file=sys.stderr)
+    return ws
+
+def _diff_json(args: argparse.Namespace, diff: GraphDiff) -> dict[str, Any]:
+    def old(nid: str) -> dict[str, Any]:
+        return _node_record(nid, diff.old_attrs.get(nid))
+
+    def new(nid: str) -> dict[str, Any]:
+        return _node_record(nid, diff.new_attrs.get(nid))
+
+    def citers(nid: str) -> list[dict[str, Any]]:
+        return [
+            {
+                **(old(c.source) if c.status == "old" else new(c.source)),
+                "status": c.status,
+                "still_cites": c.still_cited,
+                "cites_not_found": c.cites_not_found,
+            }
+            for c in diff.citers.get(nid, [])
+        ]
+
+    def edge(source: str, target: str, relation: str) -> dict[str, str]:
+        return {"source": source, "target": target, "relation": f"{relation}"}
+
+    def found(target: str) -> bool:  # whether NEW declares it
+        return target in diff.new_attrs
+
+    dependents = []
+    for entry in diff.dependents:
+        node = old if entry.old_graph else new
+        dependents.append(
+            {
+                "node": entry.node_id,
+                "graph": "old" if entry.old_graph else "new",
+                "direct": [{**node(u), "relations": rels} for u, rels in entry.direct],
+                "indirect": [
+                    {**node(u), "distance": steps, "via": edge(*via)}
+                    for u, steps, via in entry.indirect
+                ],
+            }
+        )
+    return {
+        "old": args.old,
+        "new": args.new,
+        "changed": bool(diff),
+        "nodes_removed": [{**old(n), "cited_by": citers(n)} for n in diff.removed],
+        "nodes_added": [new(n) for n in diff.added],
+        "nodes_renamed": [
+            {"old": old(o), "new": new(n), "matched_by": how, "cited_by": citers(o)}
+            for o, n, how in diff.renamed
+        ],
+        "nodes_changed": [
+            {
+                **new(c.new_id),
+                "changes": [{"field": f, "old": a, "new": b} for f, a, b in c.fields],
+            }
+            for c in diff.changed
+        ],
+        "edges_added": [{**edge(*e), "target_found": found(e[1])} for e in diff.edges_added],
+        "edges_removed": [edge(*e) for e in diff.edges_removed],
+        "edges_relation_changed": [
+            {
+                "source": u,
+                "target": v,
+                "old_relation": a,
+                "new_relation": b,
+                "target_found": found(v),
+            }
+            for u, v, a, b in diff.edges_relation_changed
+        ],
+        "dependents": dependents,
+        "new_cycles": diff.new_cycles,
+        "detached": [new(n) for n in diff.detached],
+    }
+
+def _diff_node(node: dict[str, Any]) -> str:
+    """A _node_record in text: its ID, then file and line when known."""
+    text = _one_line(node["id"])
+    if node["file"] is not None:
+        line = "" if node["line"] is None else f":{node['line']}"
+        text += f"  ({_one_line(node['file'])}{line})"
+    return text
+
+def _diff_value(value: Any) -> str:
+    if value is None:
+        return "none"
+    if isinstance(value, list):
+        return _one_line(f"[{', '.join(f'{v}' for v in value)}]")
+    return _one_line(f'"{value}"')
+
+def _diff_cited(entry: dict[str, Any]) -> list[str]:
+    """Under a removed or renamed node, who cites it."""
+    lines = ["    cited by:"] if entry["cited_by"] else []
+    for c in entry["cited_by"]:
+        if c["still_cites"]:
+            state = f"still cites {', '.join(c['still_cites'])}, not found in NEW"
+        elif c["cites_not_found"]:
+            state = "cites something else that is not found in NEW"
+        else:
+            state = "all its citations are found in NEW"
+        if c["status"] == "old":
+            gone = "its file is not in NEW" if c["type"] is None else "removed too"
+            state = f"only in OLD ({gone})"
+        elif c["status"] == "new":
+            state = f"only in NEW, {state}"
+        lines.append(f"      {_diff_node(c)}: {_one_line(state)}")
+    return lines
+
+def _diff_change(change: dict[str, Any]) -> list[str]:
+    """One changed field; metadata is one line for each changed key."""
+    field, before, after = change["field"], change["old"], change["new"]
+    if field != "metadata":
+        return [f"    {field}: {_diff_value(before)} -> {_diff_value(after)}"]
+    lines = []
+    for key in sorted({*before, *after}, key=str):
+        was, now = before.get(key), after.get(key)
+        if was is None or now is None or f"{was}".split() != f"{now}".split():
+            lines.append(
+                f"    metadata {_one_line(f'{key}')}: {_diff_value(was)} -> {_diff_value(now)}"
+            )
+    return lines
+
+def _diff_dependents(entries: list[dict[str, Any]]) -> list[str]:
+    if not entries:
+        return []
+    lines = ["Nodes with a path to a removed or changed node (flow edges not followed):"]
+    for entry in entries:
+        where = "removed, paths in OLD" if entry["graph"] == "old" else "changed, paths in NEW"
+        lines.append(f"  to {_one_line(entry['node'])} ({where}):")
+        lines += [
+            f"    direct: {_diff_node(n)} [{_one_line(', '.join(n['relations']))}]"
+            for n in entry["direct"]
+        ]
+        lines += [
+            f"    indirect, {n['distance']} steps: {_diff_node(n)}" for n in entry["indirect"]
+        ]
+    return lines
+
+def _diff_text(report: dict[str, Any]) -> list[str]:
+    """The text report of _diff_json's object, a section for each non-empty list."""
+    if not report["changed"]:
+        return ["No changes."]
+    lines: list[str] = []
+
+    def section(title: str, key: str, rows: Callable[[Any], list[str]]) -> None:
+        if report[key]:
+            lines.append(f"{title} ({len(report[key])}):")
+            for entry in report[key]:
+                lines.extend(rows(entry))
+
+    def node(entry: dict[str, Any]) -> list[str]:
+        return [f"  {_diff_node(entry)}"]
+
+    def renamed(pair: dict[str, Any]) -> list[str]:
+        how = "same name" if pair["matched_by"] == "name" else "same type, parent and edges"
+        head = f"  {_one_line(pair['old']['id'])} -> {_diff_node(pair['new'])}: {how}"
+        return [head, *_diff_cited(pair)]
+
+    def unfound(e: dict[str, Any]) -> str:
+        return "" if e.get("target_found", True) else ", target not found"
+
+    def edge(e: dict[str, Any]) -> list[str]:
+        return [_one_line(f"  {e['source']} -> {e['target']} ({e['relation']}){unfound(e)}")]
+
+    def relabelled(e: dict[str, Any]) -> list[str]:
+        relations = f"{e['old_relation']} -> {e['new_relation']}"
+        return [_one_line(f"  {e['source']} -> {e['target']}: {relations}{unfound(e)}")]
+
+    section("Nodes removed", "nodes_removed", lambda n: node(n) + _diff_cited(n))
+    section("Nodes added", "nodes_added", node)
+    section("Nodes renamed", "nodes_renamed", renamed)
+    section(
+        "Nodes changed",
+        "nodes_changed",
+        lambda n: node(n) + [row for change in n["changes"] for row in _diff_change(change)],
+    )
+    section("Edges added", "edges_added", edge)
+    section("Edges removed", "edges_removed", edge)
+    section("Edges with a new relation", "edges_relation_changed", relabelled)
+    lines += _diff_dependents(report["dependents"])
+    section(
+        "New cycles",
+        "new_cycles",
+        lambda cycle: ["  " + _one_line(" -> ".join([u for u, _ in cycle] + [cycle[0][0]]))],
+    )
+    section("Nodes that have no edge now and had one", "detached", node)
+    return lines
+
+def _cmd_diff(args: argparse.Namespace) -> int:
+    loaded = _load_parser(args), _parser_config(args)
+    found = [os.path.exists(p) for p in (args.old, args.new)]
+    folders = [os.path.isdir(p) for p in (args.old, args.new)]
+    if all(found) and folders[0] != folders[1]:
+        sys.exit("Error: diff compares two files or two directories, not one of each")
+    old = _compile_version(args, "OLD", args.old, loaded)
+    new = _compile_version(args, "NEW", args.new, loaded)
+    old_files, new_files = old.root_paths, new.root_paths
+    if not folders[0]:  # two files are the same document, whatever their names
+        old_files = {args.old: Path(args.new).name}
+        new_files = {args.new: Path(args.new).name}
+    diff = compare(old.ir, new.ir, old_files=old_files, new_files=new_files)
+    report = _diff_json(args, diff)
+    if args.json_out:
+        import json as _json
+
+        print(_json.dumps(report, default=_json_default))
+    else:
+        print("\n".join(_diff_text(report)))
+    return 0
+
+# Graph commands, keyed by subparser name. `lint` does not compile the graph, and
+# `diff` compiles two.
 _GRAPH_COMMANDS: dict[str, Callable[[argparse.Namespace, _Workspace], int]] = {
     "check": _cmd_check,
     "cycles": _cmd_cycles,
@@ -8498,15 +9379,25 @@ def _main() -> None:
         _print_schema()
         sys.exit(0)
 
-    args = _build_parser().parse_args()
+    parser = _build_parser()
+    args = parser.parse_args(_diff_argv(sys.argv[1:]))
     if args.command == "check" and args.json_out and args.format not in (None, "json"):
-        _build_parser().error(f"--json cannot be used with --format {args.format}")
+        parser.error(f"--json cannot be used with --format {args.format}")
+    if args.command == "diff":
+        if args.document != _NO_DOCUMENT:
+            parser.error("diff takes no document before it: diff OLD NEW")
+        if args.diff_config is not None:
+            args.config = args.diff_config
+        if args.diff_parser is not None:
+            args.parser = args.diff_parser
     # Checked here, before parser dispatch, so that neither --parser nor a
     # command that never loads the config can bypass it.
     if args.config is not None:
         _explicit_config_path(args.config)
     if args.command == "lint":
         code = _cmd_lint(args)
+    elif args.command == "diff":
+        code = _cmd_diff(args)
     else:
         if args.command == "check":
             strict = ["--strict-qualifiers"] * args.strict_qualifiers

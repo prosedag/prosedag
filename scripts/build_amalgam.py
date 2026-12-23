@@ -41,6 +41,7 @@ Usage:
 
 Commands:  check | cycles | chain | edges | ancestors <id> | descendants <id>
            | export [--format NAME] | refs | search <words> | lint
+    python standalone/prosedag_cli.py diff <old> <new> [--json]
 \"\"\"
 from __future__ import annotations
 
@@ -53,10 +54,11 @@ SECTIONS = [
     ("4. Engine", PKG / "engine.py"),
     ("5. Search", PKG / "search.py"),
     ("6. SARIF", PKG / "sarif.py"),
-    ("7. Formatters", PKG / "formatters" / "mermaid.py"),
-    ("8. Formatter registry", PKG / "formatters" / "__init__.py"),
-    ("9. Manifest", PKG / "cli" / "_manifest.py"),
-    ("10. CLI", PKG / "cli" / "query.py"),
+    ("7. Diff", PKG / "diff.py"),
+    ("8. Formatters", PKG / "formatters" / "mermaid.py"),
+    ("9. Formatter registry", PKG / "formatters" / "__init__.py"),
+    ("10. Manifest", PKG / "cli" / "_manifest.py"),
+    ("11. CLI", PKG / "cli" / "query.py"),
 ]
 
 # Lines matching these patterns are removed from every section body.
