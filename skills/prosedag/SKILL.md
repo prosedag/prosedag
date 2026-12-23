@@ -28,6 +28,7 @@ Discover the exact CLI contract at runtime with `prosedag --schema`.
 | Audit structure (cycles, orphans, dangling edges/refs) | `prosedag <target> check --json` |
 | Lint near-miss syntax & untyped-arrow hints | `prosedag <target> lint --strict-lint` |
 | Inspect citation resolution (never use `grep` for IDs) | `prosedag <target> refs --json` |
+| Find a node by its words (ID, aliases, topic, lead sentence) | `prosedag <target> search "<words>" [--type TYPE] [--limit N] --json` |
 | Trace upstream dependencies | `prosedag <target> ancestors <node-id>` |
 | Trace downstream blast radius | `prosedag <target> descendants <node-id>` |
 | Find longest causal reasoning chain | `prosedag <target> chain` |
@@ -55,7 +56,7 @@ Discover the exact CLI contract at runtime with `prosedag --schema`.
 ## Workflow: Querying an Existing Workspace
 
 Instead of reading every document to answer dependency questions:
-1. Run `prosedag <dir> edges` or `prosedag <dir> refs --json` to locate exact canonical IDs.
+1. Run `prosedag <dir> search "<words>"` to locate exact canonical IDs (`edges` and `refs --json` list them all). Words are matched whole, with no stemming.
 2. Run `ancestors <id>`, `descendants <id>`, or `chain` to retrieve the exact reachable subgraph.
 3. Trust `check` and `refs --json` over text search—derived canonical IDs (`@type:slug`) do not appear verbatim on declaration lines.
 

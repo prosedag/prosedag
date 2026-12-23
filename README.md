@@ -77,6 +77,7 @@ prosedag <document|directory> [--config PATH] [--parser MODULE] <command>
 | `chain` | Longest reasoning path over causal edges (nodes in topological order; ties go to the smallest node-ID sequence) |
 | `edges` | All typed directed edges |
 | `refs [--json]` | Citation index — every `[ref: target]` reference (and every citation, typed or older untyped) with source and line; a target that resolves to no declared node ends in `[unresolved]`, and a row with N sites naming the wrong file or a file not compiled ends in `[N unresolved]`. `--json` lists each site with the declared node its target resolves to |
+| `search "<words>" [--type TYPE] [--limit N] [--json]` | Nodes that match the words, best first, over ID, aliases, topic and lead sentence; an exact ID or alias comes first. One line each: ID, aliases, `file:line`, lead sentence |
 | `ancestors <id>` | All nodes that reach `<id>` upstream |
 | `descendants <id>` | All nodes reachable downstream from `<id>` |
 | `export [--format FORMAT]` | Export graph: `mermaid` (default), `json`, or registered plugin |

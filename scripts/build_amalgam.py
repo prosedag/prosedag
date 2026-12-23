@@ -40,7 +40,7 @@ Usage:
     python standalone/prosedag_cli.py <document> [--config PATH] [--parser MODULE] <command>
 
 Commands:  check | cycles | chain | edges | ancestors <id> | descendants <id>
-           | export [--format NAME] | refs | lint
+           | export [--format NAME] | refs | search <words> | lint
 \"\"\"
 from __future__ import annotations
 
@@ -51,10 +51,11 @@ SECTIONS = [
     ("2. Parser", PKG / "parsers" / "markdown_parser.py"),
     ("3. Linter", PKG / "linter.py"),  # needs load_config from the parser
     ("4. Engine", PKG / "engine.py"),
-    ("5. Formatters", PKG / "formatters" / "mermaid.py"),
-    ("6. Formatter registry", PKG / "formatters" / "__init__.py"),
-    ("7. Manifest", PKG / "cli" / "_manifest.py"),
-    ("8. CLI", PKG / "cli" / "query.py"),
+    ("5. Search", PKG / "search.py"),
+    ("6. Formatters", PKG / "formatters" / "mermaid.py"),
+    ("7. Formatter registry", PKG / "formatters" / "__init__.py"),
+    ("8. Manifest", PKG / "cli" / "_manifest.py"),
+    ("9. CLI", PKG / "cli" / "query.py"),
 ]
 
 # Lines matching these patterns are removed from every section body.

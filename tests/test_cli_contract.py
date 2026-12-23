@@ -592,6 +592,7 @@ _HASH_SOURCE_COMMANDS = [
     ["refs"],
     ["lint"],
     ["cycles"],
+    ["search", "claim c", "--json"],
 ]
 
 
@@ -4944,6 +4945,7 @@ def test_a_parser_plugins_own_value_error_propagates(
         ["ancestors", "@claim:a"],
         ["descendants", "@claim:a"],
         ["export"],
+        ["search", "claim"],
     ],
     ids=" ".join,
 )
