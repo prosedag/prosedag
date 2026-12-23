@@ -348,6 +348,12 @@ class _InsideRoot(query._Documents):
                 return None
             raise
 
+    def look(self, path: Path) -> os.stat_result | None:
+        try:
+            return super().look(path)
+        except _CallError:  # it leads outside the root
+            return None
+
     def discover(self, root: Path) -> list[Path]:
         """As query._discover_files, folder by folder from the walk. A file that
         leads outside the root is left out, whether its target is there or not."""
@@ -880,6 +886,8 @@ def _answer(
             # As at the start of a CLI run: each call writes its own config warnings.
             markdown_parser._warned_config_lines.clear()
             loaded = query._load_parser(args), root.load_config()
+            if root.config is None:
+                _warn_unused_config(document, documents)
             ws = query._compile(args, loaded, documents)
             result, extra = tool.run(args, ws)
             # As the command's --json writes it: tuples as lists, any relation as str.
@@ -897,6 +905,20 @@ def _answer(
     if name == "export" and args.format == "json":
         hint += _CUT_JSON
     return _fit(result, extra, notes, err.getvalue().splitlines(), hint)
+
+
+def _warn_unused_config(document: str, documents: _InsideRoot) -> None:
+    """The CLI's warning for a config beside *document*, with what a server can do
+    about it: a caller cannot pass --config."""
+    found = query._unused_config(document, documents)
+    if found is not None:
+        print(
+            f"Warning: {_one_line(str(found[0]))}: not used, since graph_config.json "
+            "is looked for in the root folder of this server only; the person who "
+            "starts the server can use this file with 'prosedag mcp ROOT --config "
+            "<path>'",
+            file=sys.stderr,
+        )
 
 
 def _call(root: _Root, name: str, given: Mapping[str, Any]) -> tuple[str, bool]:

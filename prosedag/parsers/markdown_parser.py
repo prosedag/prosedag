@@ -404,6 +404,10 @@ def _config_in_use(config: str | dict | None) -> dict[str, Any]:
 _CONFIG_READ_ERRORS = (ValueError, RecursionError)
 
 
+# The packaged config as a file. The standalone script holds it as text instead.
+_PACKAGED_CONFIGS: tuple[Path, ...] = (Path(__file__).parent / "graph_config.json",)
+
+
 def load_config(source: str | dict | None = None) -> dict[str, Any]:
     """Load config with cwd-first discovery.
 

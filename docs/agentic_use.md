@@ -194,7 +194,7 @@ The results hold text of the documents, such as topics and lead sentences. That 
 - An answer has at most 50,000 characters. A longer one keeps in each list as many of the first entries as fit, with `truncated: true`, the full count of each cut list in `total`, and a `hint` that says how to ask for less. `notes` and `warnings` get a small share first, then `findings` of `check`. `cycles` of `check` is one cycle, whole or empty, never a part. A Mermaid text keeps its closing fence line. Each list is cut on its own, so an edge of a cut `export` may name a node that is not in `nodes`. An answer that is too long with its lists empty is an error.
 - One call reads at most 20,000,000 bytes of documents.
 - Calls run one at a time. A call has no time limit and cannot be stopped once it runs; later calls wait for it.
-- `graph_config.json` in `ROOT`, or the file of `--config`, is read again for each call, so an edit counts at the next call. A `graph_config.json` in `ROOT` of more than 1,000,000 bytes is not read: a warning says so, and the packaged config is used. A bad `--config` stops the start.
+- `graph_config.json` in `ROOT`, or the file of `--config`, is read again for each call, so an edit counts at the next call. A `graph_config.json` in `ROOT` of more than 1,000,000 bytes is not read: a warning says so, and the packaged config is used. A bad `--config` stops the start. Only the one in `ROOT` is found: without `--config`, a warning names a `graph_config.json` in the folder of the `document` that is not used.
 
 ### What is outside `ROOT`
 

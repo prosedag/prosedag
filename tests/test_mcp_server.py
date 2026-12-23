@@ -118,16 +118,22 @@ def _cli(folder: Path, *args: str) -> tuple[int, str, str]:
     return run.returncode, run.stdout, run.stderr
 
 
+def _config_unused(line: str) -> str:
+    return re.sub(r"(: not used, since ).*", r"\1...", line)
+
+
 def _same_as_cli(folder: Path, call: Caller, tool: str, arguments: dict, argv: list[str]) -> None:
     """The tool's answer is what the command writes in the root."""
     code, out, err = _cli(folder, *argv)
     answer, failed = call(tool, **arguments)
     if not out:
         assert failed and code, (answer, err)
-        assert answer == err.removesuffix("\n")
+        assert _config_unused(answer) == _config_unused(err.removesuffix("\n"))
         return
     assert not failed, answer
-    assert answer.get("warnings", []) == err.splitlines()
+    # The one warning that the server words for its own callers.
+    own = [_config_unused(line) for line in answer.get("warnings", [])]
+    assert own == [_config_unused(line) for line in err.splitlines()]
     assert "truncated" not in answer
     if tool == "export" and arguments.get("format", "mermaid") == "mermaid":
         assert answer["result"] == out.removesuffix("\n")
@@ -836,6 +842,72 @@ def test_a_graph_config_that_leads_outside_is_not_read(
         "Warning: graph_config.json leads outside the root and is not read; "
         "the packaged config is used"
     ]
+
+
+def _not_used(folder: str) -> str:
+    return (
+        f"Warning: {folder}/graph_config.json: not used, since graph_config.json is "
+        "looked for in the root folder of this server only; the person who starts "
+        "the server can use this file with 'prosedag mcp ROOT --config <path>'"
+    )
+
+
+@needs_sdk
+@pytest.mark.usefixtures("walking")
+@pytest.mark.parametrize("document", ["sub", "sub/a.md", "sub/../sub"])
+def test_a_config_beside_a_document_below_the_root_is_a_warning(
+    serve: Callable[..., Caller], root: Path, document: str
+) -> None:
+    _write(root, "sub/a.md", "**Claim (A):** a.\n")
+    _write(root, "sub/graph_config.json", '{"types": ["Gizmo"]}')
+    answer, failed = serve(root)("check", document=document)
+    assert not failed
+    assert answer["result"]["nodes"] == 1
+    assert answer["warnings"] == [_not_used("sub")]
+    # A call that fails holds the line too.
+    _write(root, "sub/a.md", "**Claim (A):** a.\n\n**Claim (A):** b.\n")
+    text, failed = serve(root)("check", document=document)
+    assert failed
+    assert text.splitlines()[0] == _not_used("sub")
+
+
+@needs_sdk
+@pytest.mark.parametrize("given", ["root", "option", "packaged-option"])
+def test_the_server_warns_only_about_a_config_it_does_not_use(
+    serve: Callable[..., Caller], root: Path, tmp_path: Path, given: str
+) -> None:
+    _write(root, "a.md", "**Claim (A):** a.\n")
+    _write(root, "graph_config.json", '{"types": ["Claim"]}')
+    config = None
+    if given != "root":
+        _write(root, "sub/a.md", "**Claim (B):** b.\n")
+        _write(root, "sub/graph_config.json", '{"types": ["Gizmo"]}')
+        where = root / "sub" if given == "option" else tmp_path
+        if given == "packaged-option":
+            _write(tmp_path, "graph_config.json", "{}")
+        config = str(where / "graph_config.json")
+    for document in (".", "sub") if config else (".", "a.md"):
+        answer, _ = serve(root, config)("check", document=document)
+        assert "not used" not in json.dumps(answer)
+
+
+@needs_sdk
+@posix_only
+@pytest.mark.usefixtures("walking")
+@pytest.mark.parametrize("linked", ["file", "root-config"])
+def test_no_config_outside_is_looked_at_for_the_warning(
+    serve: Callable[..., Caller], root: Path, outside: Path, linked: str
+) -> None:
+    _write(root, "sub/a.md", "**Claim (A):** a.\n")
+    if linked == "file":
+        (root / "sub" / "graph_config.json").symlink_to(outside / "graph_config.json")
+        answer, failed = serve(root)("check", document="sub")
+        assert not failed and "warnings" not in answer
+    else:  # the root's is not read, so the one beside is still named
+        (root / "graph_config.json").symlink_to(outside / "graph_config.json")
+        _write(root, "sub/graph_config.json", "{}")
+        answer, failed = serve(root)("check", document="sub")
+        assert not failed and answer["warnings"][-1] == _not_used("sub")
 
 
 @needs_sdk

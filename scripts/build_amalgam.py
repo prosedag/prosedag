@@ -184,6 +184,12 @@ def _transform_parser(src: str) -> str:
         "",
         what,
     )
+    src = _replace_once(
+        src,
+        '_PACKAGED_CONFIGS: tuple[Path, ...] = (Path(__file__).parent / "graph_config.json",)\n',
+        "_PACKAGED_CONFIGS: tuple[Path, ...] = ()\n",
+        what,
+    )
     # Only discovery reaches the end of load_config: an explicit path either
     # loads or raises ConfigError.
     return _replace_once(

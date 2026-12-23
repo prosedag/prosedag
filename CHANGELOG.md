@@ -8,6 +8,7 @@
 - Each node of `export --format json` has a `text_digest`, a short digest of its text, or `null` with a `--parser` that records none. `diff` says how many texts it could not compare ([#188](https://github.com/prosedag/prosedag/issues/188)).
 - A new command, `prosedag mcp ROOT`, serves `check`, `search`, `ancestors`, `descendants`, `refs` and `export` to agents over the Model Context Protocol. It only reads, refuses documents outside `ROOT`, and limits the size of each answer. It needs Python 3.11 or later and the new `mcp` extra; the single-file script does not have it ([#164](https://github.com/prosedag/prosedag/issues/164)).
 - Because `mcp` is now a command, a document named `mcp` that stands before any other argument is written `./mcp` ([#164](https://github.com/prosedag/prosedag/issues/164)).
+- A command that runs without `--config` writes one warning on stderr when the document's folder holds a `graph_config.json` that is not used, since only the current directory is searched. It names the file and the `--config` to pass. `prosedag mcp` gives it in `warnings`. Which config applies, the results and the exit codes do not change ([#201](https://github.com/prosedag/prosedag/issues/201)).
 
 ## 0.2.0 - 2026-12-23
 
