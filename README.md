@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-<p align="center">Turn structured Markdown into a dependency graph, and check it</p>
+<p align="center">Dependency graphs from structured Markdown</p>
 
 <p align="center">
   <a href="#quickstart">Quickstart</a> &nbsp;·&nbsp;
