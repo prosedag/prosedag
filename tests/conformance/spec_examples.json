@@ -14117,6 +14117,59 @@
     {
       "config": null,
       "expected": {
+        "check": [],
+        "edges": [
+          [
+            "@claim:a",
+            "@claim:x",
+            "supports"
+          ]
+        ],
+        "lint": [],
+        "nodes": {
+          "@claim:a": {
+            "aliases": [],
+            "line": 1,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "A",
+            "type": "Claim"
+          },
+          "@claim:x": {
+            "aliases": [],
+            "line": 4,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "X",
+            "type": "Claim"
+          }
+        },
+        "refs": {
+          "@claim:x": [
+            [
+              1,
+              "@claim:a"
+            ],
+            [
+              2,
+              "@claim:a"
+            ]
+          ]
+        }
+      },
+      "files": {
+        "example.md": "**Claim (A):** a &#10; b &NewLine; c [ref: @claim:x].\nd [-> @claim:x (supports)]\n\n**Claim (X):** x.\n"
+      },
+      "id": "data-model-20",
+      "line": 475,
+      "rule": "S15 data-model",
+      "source": "docs/conformance/data-model.md"
+    },
+    {
+      "config": null,
+      "expected": {
         "check": [
           "E_CYCLE"
         ],
