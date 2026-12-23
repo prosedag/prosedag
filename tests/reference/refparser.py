@@ -228,12 +228,9 @@ def build_stream(children, first_line: int):
     line = first_line
 
     def emit(s: str):
-        nonlocal line
         for ch in s:
             chars.append(ch)
             lines.append(line)
-            if ch == "\n":
-                line += 1
 
     skip_link = 0
     for t in children:
@@ -247,7 +244,9 @@ def build_stream(children, first_line: int):
         elif ty == "text_special":
             emit(LIT if t.content in "[]" else t.content)
         elif ty in ("softbreak", "hardbreak"):
+            # S15 [data-model]: only a break of the source ends a line, not a decoded `&#10;` [spec fix]
             emit("\n")
+            line += 1
         elif ty == "code_inline":
             emit(INERT)
             line += t.meta.get("breaks", 0)
@@ -537,7 +536,8 @@ class FileResult:
 
 
 def walk_file(path: str, text: str, md: MarkdownIt, types) -> FileResult:  # noqa: C901
-    text = blank_frontmatter(text)
+    # S14 [immutable-syntax]: a line ends at `\r\n`, `\r` or `\n`, for every split below [spec fix]
+    text = blank_frontmatter(re.sub(r"\r\n?", "\n", text))
     src_lines = text.split("\n")
     env: dict = {}  # the link reference definitions, for edge_lines [inert-inline-lines]
     tokens = md.parse(text, env)

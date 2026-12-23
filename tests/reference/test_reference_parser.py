@@ -8,6 +8,7 @@
 2. The reference and the product agree on the conformance examples, on every
    input in samples/ and on corpus_slice.jsonl (every 12th row of the generated
    parser corpus, plus its hand-written `fixed-*` rows).
+3. The reference reads the line endings LF, CRLF and CR alike.
 
 A failure is a product bug, a spec gap or a reference error. Change the
 reference's reading only together with a recorded spec decision, and name that
@@ -194,3 +195,28 @@ def test_reference_agrees_with_the_product(item: Input) -> None:
         pytest.fail(f"{iid}{' (own config)' if config else ''}; "
                     "expected = the product, got = the reference\n"
                     + _input_text(files) + "\n" + "\n".join(lines))
+
+
+# ---------------------------------------------------------------------------
+# 3. Line endings (the conformance file is read with universal newlines, so no
+#    example can hold a carriage return)
+# ---------------------------------------------------------------------------
+
+_LINE_ENDINGS_TEXT = (
+    "---\n**Claim (F):** frontmatter.\n---\n"
+    "**Claim (A):** a [ref: @claim:x].\n\n"
+    "> [edge: supports] -> @claim:x\n"
+    "> [meta: status] open\n\n"
+    "**Claim (X):** x.\n"
+)
+
+
+@pytest.mark.parametrize("ending", ["\n", "\r\n", "\r"], ids=["lf", "crlf", "cr"])
+def test_reference_reads_every_commonmark_line_ending(ending: str) -> None:
+    got = reference({"example.md": _LINE_ENDINGS_TEXT.replace("\n", ending)}, None, _PACKAGED)
+    assert got["edges"] == [["@claim:a", "@claim:x", "supports"]]
+    assert got["refs"] == {"@claim:x": [[4, "@claim:a"]]}
+    assert {nid: (n["line"], n["metadata"]) for nid, n in got["nodes"].items()} == {
+        "@claim:a": (4, {"status": "open"}),
+        "@claim:x": (9, {}),
+    }

@@ -469,3 +469,27 @@ notes] [ref: @claim:b].
   }
 }
 ```
+
+A line feed written as a character reference (`&#10;`, `&NewLine;`) is no line break of the source, so it does not count for `line`: a citation after it has the line that holds its opener (S15 [data-model], `refs`).
+
+```markdown
+**Claim (A):** a &#10; b &NewLine; c [ref: @claim:x].
+d [-> @claim:x (supports)]
+
+**Claim (X):** x.
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:a": {"type": "Claim", "topic": "A", "line": 1},
+    "@claim:x": {"type": "Claim", "topic": "X", "line": 4}
+  },
+  "edges": [
+    ["@claim:a", "@claim:x", "supports"]
+  ],
+  "refs": {
+    "@claim:x": [[1, "@claim:a"], [2, "@claim:a"]]
+  }
+}
+```
