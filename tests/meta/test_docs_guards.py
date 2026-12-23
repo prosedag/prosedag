@@ -6,14 +6,14 @@ this file holds the guards that are tests. The forms its bullets name as read or
 not read are examples, not an exhaustive list.
 
 - docs/agent_annotation_guide.md and the files of skills/ name only diagnostic
-  codes with a row in the code table of S21 [diagnostic-reporting] (annotation-guide-trim; their
+  codes with a row in the code table of S21 [diagnostic-reporting] (their
   `ID [slug]` citations are checked by test_spec_slug_consistency.py, which scans
   docs/ and skills/). The guide's production prompt lists exactly the node types,
   qualifiers per type, relations and containment rows (in order) of the packaged
   config, prosedag/parsers/graph_config.json loaded by path, so the prompt cannot
   drift from the config it names.
 - docs/syntax_reference.md and the skill's syntax_cheatsheet.md name every form
-  the spec defines, with its slug (syntax-forms-once), so a form added to the spec
+  the spec defines, with its slug, so a form added to the spec
   fails until both cover it.
 - Every backticked prosedag/, samples/ or tests/ path in the scanned docs
   exists, after ./, file: or a flag's = too and with a trailing line reference
@@ -22,7 +22,7 @@ not read are examples, not an exhaustive list.
   bare call is defined in prosedag/ or scripts/, and a qualified call inside
   the module or class its qualifier names, except the foreign names that
   _FOREIGN_CALLS skips (`len`, `xfail`, `pytest.mark.xfail`, `Frame`): `len(x)`
-  passes (docs-path-guard).
+  passes.
 - Every backticked references/ path in the files of skills/prosedag/ exists in
   that folder.
 - A shell block (bash, sh, shell, console) is read one command at a time: each
@@ -36,8 +36,7 @@ not read are examples, not an exhaustive list.
   unbalanced quote or a bash syntax error (a redirection without its target, an
   operator without a command before it, an unmatched parenthesis, a word after a
   subshell, a ( where no command starts) is reported, as is one that ends in |,
-  |&, && or ||, which bash would continue on the next line (docs-cli-guard,
-  cli-guard-trailing-operator). A proseDAG line holding an unquoted $(
+  |&, && or ||, which bash would continue on the next line. A proseDAG line holding an unquoted $(
   (`echo $(prosedag samples/argument.md check)`,
   `FOO=$(echo a) prosedag samples/argument.md check`) or a function definition
   before its command (`f() { :; }; prosedag samples/argument.md check`) is
@@ -72,16 +71,16 @@ not read are examples, not an exhaustive list.
   (docs-one-home). Both read the source with ast, not by import.
 - The spec's S11 example config, the section's only json block, parses and
   loads through load_config (docs-one-home).
-- The README "Docs" index links every docs/*.md file (P5-9).
+- The README "Docs" index links every docs/*.md file.
 - Before its decision history, the spec has one definition of each nonterminal
   over all its ebnf blocks, and each rule quoted in a code span of its prose
   equals that definition, the (* comments *) dropped and whitespace aside,
-  except inside a quoted literal or a bracket class, where it is kept (P5-29).
+  except inside a quoted literal or a bracket class, where it is kept.
 - S6's CitationBlock, read as a regex, matches each bracket '[-> <body>]' of
   1 to 5 tokens exactly when citation_clauses reads a target in it and the items
   citation_non_targets lists for it are exactly the relation texts of its
   relation-only clauses (leading commas, then one relation, whitespace around
-  them aside), as a multiset (P7-4).
+  them aside), as a multiset.
 - Each character str.isspace() accepts, the set CitationWs admits, before the
   relation or after it inside a citation clause's parentheses still gives the
   typed edge (TargetClause) and matches both the parser and CitationBlock in a
@@ -90,7 +89,7 @@ not read are examples, not an exhaustive list.
   the header with its aliases, at each HeaderWs site, the empty separator
   tried too; the site inside a two-word qualifier is read against S4's
   Qualifier on the qualifier text instead, as the empty separator makes one
-  word there. S4's and S5's wording says spaces or tabs (P7-37).
+  word there. S4's and S5's wording says spaces or tabs.
 
 The path and CLI guards scan README.md, every .md file under skills/ and every
 docs/*.md except docs/roadmap.md, whose commands and API are planned, not built. A
@@ -556,7 +555,7 @@ def _method_problems(listing: str, source: str) -> list[str]:
 
 def _s11_config_problems(spec: str) -> list[str]:
     """Why the S11 section's json block is not one config that load_config accepts,
-    with only S11 keys (load_config ignores an unknown, e.g. misspelled, key: P5-17)."""
+    with only S11 keys (load_config ignores an unknown, e.g. misspelled, key)."""
     s11 = re.search(r"^## 5\. \*\*S11 .*?(?=^#{1,3} )", spec, re.M | re.S)
     blocks = [b for info, b in _fenced_blocks(s11.group(0) if s11 else "") if info == "json"]
     if len(blocks) != 1:
@@ -742,7 +741,7 @@ _EBNF_KEPT = re.compile(r"('[^']*'|\[(?:\\.|[^\]\\])*\])|\s+")
 
 def _ebnf_definitions(text: str) -> list[tuple[str, str]]:
     """(nonterminal, right-hand side) per rule of *text*, comments dropped and whitespace
-    too, except inside a quoted literal or a bracket class (ebnf-literal-whitespace).
+    too, except inside a quoted literal or a bracket class.
     A rule runs up to the next rule, so it may wrap."""
     text = _EBNF_COMMENT.sub("", text)
     starts = list(_EBNF_RULE.finditer(text))
@@ -827,7 +826,7 @@ def _citation_parsed(body: str) -> bool:
     """The parser reads '[-> <body>]' as a citation of grammatical clauses: citation_clauses
     gives it a target and the items citation_non_targets lists for it are exactly the
     relation texts of its relation-only clauses (leading commas, then one relation,
-    whitespace around them aside), as a multiset (citation-guard-oracle)."""
+    whitespace around them aside), as a multiset."""
     prose = f"[-> {body}]"
     relations = Counter(m.group(1) for c in body.split(";") if (m := _CLAUSE_RELATION.fullmatch(c)))
     return any(targets for _, targets, _ in citation_clauses(prose)) and Counter(
@@ -1072,9 +1071,9 @@ def test_canary_missing_reference_fires() -> None:
 
 
 def test_canary_path_guard_reads_a_double_star_inside_a_name_as_a_star() -> None:
-    """Regression (P6-52, glob-double-star): a ** that is not a whole path component
-    reads as *, on every Python, and raises nothing; a whole-component ** stays
-    recursive. A missing path is reported as written."""
+    """Regression: a ** that is not a whole path component reads as *, on every Python,
+    and raises nothing; a whole-component ** stays recursive. A missing path is reported
+    as written."""
     for path in ("samples/no_such**.md", "samples/a**/x.md", "samples/**/no_such.md", "tests/no_*.py"):
         assert _missing_paths(f"`{path}`", _REPO_ROOT) == [path], path
     for path in ("samples/arg**.md", "samples/arg***.md", "samples/**/argument.md", "samples/**", "tests/graph/*.md"):
@@ -1108,7 +1107,7 @@ def test_canary_stray_backtick_fires() -> None:
 
 
 def test_canary_path_guard_reads_a_span_after_an_escaped_backtick() -> None:
-    """Regression (P6-50): outside a span a backtick after an odd run of backslashes is
+    """Regression: outside a span a backtick after an odd run of backslashes is
     a literal, which opens no span and is no stray, and the rest of its run is a run
     one shorter; inside a span a backslash is literal."""
     for doc in ("x \\` ``samples/no_such.md`` \\` y", "x \\` `samples/no_such.md` \\` y", "\\``samples/no_such.md`",
@@ -1125,7 +1124,7 @@ def test_canary_unknown_call_fires() -> None:
 
 
 def test_canary_call_guard_reads_a_span_after_an_escaped_backtick() -> None:
-    """Regression (P7-45): the calls guard reads the spans the path guard reads, so a
+    """Regression: the calls guard reads the spans the path guard reads, so a
     backtick escaped by a backslash outside a span opens none and hides no call."""
     for doc in ("x \\` ``no_such_call()`` \\` y", "x \\` `no_such_call()` \\` y", "\\``no_such_call()`",
                 "\\```no_such_call()``", "\\` ``a ` b`` `no_such_call()`", "\\\\`no_such_call()`",
@@ -1188,7 +1187,7 @@ def test_canary_cli_guard_reads_every_shell_block() -> None:
 
 
 def test_canary_cli_guard_reads_each_command_of_a_line() -> None:
-    """Regression (P6-57): each line fails for its proseDAG command's bad choice, not
+    """Regression: each line fails for its proseDAG command's bad choice, not
     for another reason (an unbalanced quote) when its operator is not split."""
     for line in ("prosedag samples/argument.md check && prosedag samples/argument.md no_such",
                  "prosedag samples/argument.md check; prosedag samples/argument.md no_such",
@@ -1290,9 +1289,9 @@ def test_canary_cli_guard_reads_a_backslash_and_a_space_as_an_argument() -> None
 
 
 def test_canary_cli_guard_rejects_a_shell_syntax_error() -> None:
-    """Regression (P6-48, cli-guard-trailing-operator): a proseDAG line that bash
-    rejects is reported, as is one that ends in an operator bash would continue on
-    the next line; a line that runs no proseDAG command stays skipped."""
+    """Regression: a proseDAG line that bash rejects is reported, as is one that ends in
+    an operator bash would continue on the next line; a line that runs no proseDAG
+    command stays skipped."""
     a = "prosedag samples/argument.md"
     for line in (f"{a} &> #c check", f"{a} &>#c check", f"{a} > #c check", f"{a} &> 2> x check",
                  f"{a} check >", f"{a} check |", f"{a} check &&", f"{a} check ||", f"{a} check |&",
@@ -1321,7 +1320,7 @@ def test_canary_cli_guard_rejects_a_shell_syntax_error() -> None:
 
 
 def test_canary_cli_guard_reads_on_after_a_clobber_redirection() -> None:
-    """Regression (P6-61): '>|' is one redirection with its target, so the words after
+    """Regression: '>|' is one redirection with its target, so the words after
     it are read, not lost behind an operator |."""
     a = "prosedag samples/argument.md"
     for tail in ("check >| out.txt --no-such", "check >| out.txt no_such", "check >|out.txt --no-such", "check >|"):
@@ -1332,7 +1331,7 @@ def test_canary_cli_guard_reads_on_after_a_clobber_redirection() -> None:
 
 
 def test_canary_cli_guard_reads_digits_before_a_combined_redirection_as_a_word() -> None:
-    """Regression (P7-47, shell-fd-target): &> and &>> take no file-descriptor number, so
+    """Regression: &> and &>> take no file-descriptor number, so
     digits right before them are a word, as bash reads them: an argument of a proseDAG
     command, or the name of another command."""
     a = "prosedag samples/argument.md"
@@ -1346,9 +1345,9 @@ def test_canary_cli_guard_reads_digits_before_a_combined_redirection_as_a_word()
 
 
 def test_canary_cli_guard_reads_digits_after_a_duplication_as_its_target() -> None:
-    """Regression (P7-48, shell-fd-target): after >& or <&, a run of digits is that
-    redirection's target, blanks before it or not, also when a redirection follows it with
-    no blank; after any other redirection it stays the next one's number, as bash -n says."""
+    """Regression: after >& or <&, a run of digits is that redirection's target, blanks
+    before it or not, also when a redirection follows it with no blank; after any other
+    redirection it stays the next one's number, as bash -n says."""
     a = "prosedag samples/argument.md"
     for tail in ("2>&1>out.txt", "2>&1>/dev/null", ">&2>out.txt", "<&0<x", "2>&1>>x", "2>&1>|x", "2>&1<x",
                  "2>&1<>x", "2>&1<<<x", "2>&1&>x", "2>&1&>>x", ">& 1>x", "2>& 1>x", "<& 0<x", ">&  1>x",
@@ -1365,7 +1364,7 @@ def test_canary_cli_guard_reads_digits_after_a_duplication_as_its_target() -> No
 
 
 def test_canary_guards_read_on_after_a_line_starting_with_a_backtick_span() -> None:
-    """Regression (P6-51): a backtick fence's info string holds no backtick, so a line
+    """Regression: a backtick fence's info string holds no backtick, so a line
     that starts with a triple-backtick span is prose, and the guards read on after it;
     a tilde fence's info may hold one."""
     doc = (
@@ -1381,7 +1380,7 @@ def test_canary_guards_read_on_after_a_line_starting_with_a_backtick_span() -> N
 
 
 def test_canary_guards_read_a_fence_left_open_at_the_end() -> None:
-    """Regression (P6-51): a fence left open at the document's end runs to the end: it
+    """Regression: a fence left open at the document's end runs to the end: it
     is a block the CLI guard reads, and its lines are not prose."""
     assert _fenced_blocks("x\n```bash\nprosedag samples/argument.md no_such\n") == [
         ("bash", ["prosedag samples/argument.md no_such"])
@@ -1461,8 +1460,8 @@ def test_canary_ebnf_problem_fires() -> None:
 
 
 def test_canary_ebnf_quote_keeps_whitespace_inside_a_literal_or_a_class() -> None:
-    """Regression (P6-66, ebnf-literal-whitespace): whitespace inside a quoted literal or a
-    bracket class (a backslash escapes the next character) is kept; outside them it is aside."""
+    """Regression: whitespace inside a quoted literal or a bracket class (a backslash
+    escapes the next character) is kept; outside them it is aside."""
     block = "```ebnf\nW ::= [ \\t]+ | ' x' [^\\] ]\n```\n"
     assert _ebnf_problems("`W ::= [ \\t]+|' x'[^\\] ]` `W  ::=  [ \\t]+  |  ' x'  [^\\] ]  (* c *)`\n" + block) == []
     for quote in ("W ::= [\\t]+ | ' x' [^\\] ]", "W ::= [ \\t]+ | 'x' [^\\] ]", "W ::= [ \\t]+ | ' x' [^\\]]"):
@@ -1472,7 +1471,7 @@ def test_canary_ebnf_quote_keeps_whitespace_inside_a_literal_or_a_class() -> Non
 
 
 def test_canary_ebnf_raw_rules_keep_whitespace_inside_a_class_or_a_literal() -> None:
-    """Regression (P9-20): a bracket class with a space first, as the live HeaderWs is
+    """Regression: a bracket class with a space first, as the live HeaderWs is
     written, and a quoted literal that starts with a space read as written."""
     rules = _ebnf_raw_rules("```ebnf\nS ::= [ \\t]+  (* c *)\nL ::= ' a'\nX ::= S ' a'\n```\n")
     assert rules == {"S": "[ \\t]+", "L": "' a'", "X": "S ' a'"}
@@ -1482,7 +1481,7 @@ def test_canary_ebnf_raw_rules_keep_whitespace_inside_a_class_or_a_literal() -> 
 
 
 def test_spec_citation_block_matches_the_parser() -> None:
-    """Regression (P7-4, citation-block-needs-target): S6's CitationBlock, read as a regex,
+    """Regression (citation-block-needs-target): S6's CitationBlock, read as a regex,
     matches a bracket exactly when the parser reads it as a citation of grammatical clauses."""
     assert _citation_block_mismatches(_SPEC_TEXT)[:5] == []
     block = re.compile(_ebnf_regex(_ebnf_raw_rules(_SPEC_TEXT), "CitationBlock"))
@@ -1542,9 +1541,9 @@ _HEADER_WS_SITES = (
 
 
 def test_spec_header_ws_matches_the_parser(tmp_path: Path) -> None:
-    """Regression (P7-37): S4's HeaderWs, read as a regex, admits a separator exactly where
+    """Regression: S4's HeaderWs, read as a regex, admits a separator exactly where
     the parser declares the header with its aliases, at each HeaderWs site; inside a two-word
-    qualifier, S4's Qualifier is read on the qualifier text (P9-23); S4 and S5 say spaces or tabs."""
+    qualifier, S4's Qualifier is read on the qualifier text; S4 and S5 say spaces or tabs."""
     rules = _ebnf_raw_rules(_SPEC_TEXT)
     config = {"types": ["Claim", "Requirement"], "qualifiers": {"Requirement": ["Core"]}}
     doc = tmp_path / "t.md"
@@ -1571,7 +1570,7 @@ _EMPHASIS_SHAPES = ("single asterisks", "single underscores", "emphasis around S
 
 
 def test_linter_source_has_no_framing_words() -> None:
-    """Regression (P4-41, P4-24): no message, name, comment or docstring in the linter
+    """Regression: no message, name, comment or docstring in the linter
     calls a form legacy or retired or names a design draft; the module docstring
     lists W_EMPHASIS_HEADER."""
     import prosedag.linter
@@ -1588,7 +1587,7 @@ def test_linter_source_has_no_framing_words() -> None:
 
 
 def test_emphasis_header_notes_name_the_three_header_shapes() -> None:
-    """Regression (P4-51, P4-24): the --schema lint note and the syntax guide name every
+    """Regression: the --schema lint note and the syntax guide name every
     header shape W_EMPHASIS_HEADER flags, and no comment case."""
     from prosedag.cli._manifest import COMMANDS
 

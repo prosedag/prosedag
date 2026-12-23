@@ -121,9 +121,9 @@ def _parse_doc(
 
 def _cpu_time_per_call(run: Callable[[], object]) -> float:
     """CPU seconds per call of run: the fastest of up to three readings, each of as many
-    calls as take 0.05 s or more, so a fast call does not read 0.0 (P5-70).
+    calls as take 0.05 s or more, so a fast call does not read 0.0.
 
-    CPU time, not wall clock, so time the process is preempted does not count (P5-66).
+    CPU time, not wall clock, so time the process is preempted does not count.
     A reading of half a second or more is not repeated.
     """
     best = float("inf")
@@ -141,7 +141,7 @@ def _cpu_time_per_call(run: Callable[[], object]) -> float:
 def test_cpu_time_per_call_reads_a_fast_call_on_a_coarse_clock(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Regression (P5-70): on a clock that ticks every 1/64 s, as a Windows CPU clock does,
+    """Regression: on a clock that ticks every 1/64 s, as a Windows CPU clock does,
     one 2 ms call can read 0.0, and a ratio of two such readings divides by zero."""
     spent = 0.0
 
@@ -154,10 +154,10 @@ def test_cpu_time_per_call_reads_a_fast_call_on_a_coarse_clock(
 
 
 def test_header_with_long_alias_tag_run_parses_in_linear_time(tmp_path: Path) -> None:
-    """P4-25: a run of alias tags not at the header's end is scanned once, not from every start.
+    """A run of alias tags not at the header's end is scanned once, not from every start.
 
     Sixteen times the tags take 14-19 times the CPU time with the fix and 118-151
-    times before it (P5-67, measured idle and under load); the bound sits between.
+    times before it (measured idle and under load); the bound sits between.
     """
     small, big = tmp_path / "small.md", tmp_path / "big.md"
     for path, n in ((small, 150), (big, 2400)):
@@ -188,7 +188,7 @@ def test_header_with_long_alias_tag_run_parses_in_linear_time(tmp_path: Path) ->
 )
 @pytest.mark.parametrize("item", [False, True], ids=["paragraph", "list-item"])
 def test_line_break_in_body_reads_as_one_space(tmp_path: Path, body: str, item: bool) -> None:
-    """Regression (P4-13): a line break in a declaration's body is one space, as in the header."""
+    """Regression: a line break in a declaration's body is one space, as in the header."""
     text = f"**Claim (A):** {body}"
     doc = tmp_path / "t.md"
     doc.write_text(("- " + text.replace("\n", "\n  ") if item else text) + "\n", encoding="utf-8")
@@ -196,7 +196,7 @@ def test_line_break_in_body_reads_as_one_space(tmp_path: Path, body: str, item: 
 
 
 def test_lead_sentence_spans_a_line_break(tmp_path: Path) -> None:
-    """Regression (P4-13): a lead sentence, and a citation in it, may wrap across lines."""
+    """Regression: a lead sentence, and a citation in it, may wrap across lines."""
 
     def leads(text: str) -> dict[str, str]:
         doc = tmp_path / "t.md"
@@ -217,8 +217,8 @@ def test_lead_sentence_spans_a_line_break(tmp_path: Path) -> None:
 
 
 def test_lead_sentence_reads_a_run_of_spaces_as_one(tmp_path: Path) -> None:
-    """Regression (P5-38): a hard break's space and a removed citation leave no run of
-    spaces in the lead sentence; the topic keeps its run (P3-29)."""
+    """Regression: a hard break's space and a removed citation leave no run of
+    spaces in the lead sentence; the topic keeps its run."""
 
     def attr(text: str, nid: str = "@claim:a") -> tuple[str, str]:
         doc = tmp_path / "t.md"
@@ -334,12 +334,12 @@ def test_children_ids_is_exact_inverse_of_parent_id(tmp_path: Path) -> None:
 
 
 # ===========================================================================
-# 8. Config loading (H8)
+# 8. Config loading
 # ===========================================================================
 
 
 def test_explicit_missing_config_raises(tmp_path: Path) -> None:
-    """Regression (H8): an explicit path never falls back to the defaults."""
+    """Regression: an explicit path never falls back to the defaults."""
     missing = tmp_path / "missing.json"
     with pytest.raises(ConfigError, match="config file not found") as exc:
         load_config(str(missing))
@@ -388,8 +388,8 @@ def test_explicit_config_not_utf8_raises(tmp_path: Path) -> None:
 def test_unreadable_config_file_cannot_be_read(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Regression (P8-11, config-read-error): an OSError reading a config file says
-    'cannot be read' with its strerror, as _explicit_config_path does, not 'invalid'."""
+    """Regression: an OSError reading a config file says 'cannot be read' with its
+    strerror, as _explicit_config_path does, not 'invalid'."""
     monkeypatch.chdir(tmp_path)
     unread = tmp_path / "unread.json"
     unread.write_text("{}", encoding="utf-8")
@@ -405,8 +405,8 @@ def test_unreadable_config_file_cannot_be_read(
 def test_config_read_error_without_strerror_writes_its_text(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Regression (P9-7, config-read-error): an OSError with no strerror writes its
-    text in 'cannot be read', not 'None', explicit or discovered, read or stat."""
+    """Regression: an OSError with no strerror writes its text in 'cannot be read', not
+    'None', explicit or discovered, read or stat."""
     monkeypatch.chdir(tmp_path)
     for name in ("ok.json", "graph_config.json"):
         (tmp_path / name).write_text("{}", encoding="utf-8")
@@ -459,7 +459,7 @@ def test_dict_config_merges_qualifiers_like_a_file(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("text", ['{"qualifiers": ', '{"types": 5}'])
 def test_explicit_invalid_config_raises(tmp_path: Path, text: str) -> None:
-    """Regression (H8): bad JSON or bad shape is an error, not a warning."""
+    """Regression: bad JSON or bad shape is an error, not a warning."""
     config = tmp_path / "bad.json"
     config.write_text(text, encoding="utf-8")
     with pytest.raises(ConfigError, match="invalid config file") as exc:
@@ -483,8 +483,8 @@ _BAD_SHAPES = {
 
 
 def test_workspace_root_is_an_unknown_key(tmp_path: Path) -> None:
-    """P5-18 (workspace-root-unused): no code reads 'workspace_root', so it is not a
-    default and any value loads, ignored, from a dict or a file, like any unknown key."""
+    """No code reads 'workspace_root', so it is not a default and any value loads, ignored,
+    from a dict or a file, like any unknown key (workspace-root-unused)."""
     assert "workspace_root" not in load_config({})
     doc = tmp_path / "a.md"
     doc.write_text("**Claim (A):** a. [-> @claim:b (supports)]\n\n**Claim (B):** b.\n")
@@ -499,7 +499,7 @@ def test_workspace_root_is_an_unknown_key(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("name", list(_BAD_SHAPES))
 def test_config_with_wrong_shape_raises(tmp_path: Path, name: str) -> None:
-    """config-json-shape: a non-object or a known key of the wrong type is a ConfigError."""
+    """A non-object or a known key of the wrong type is a ConfigError."""
     text, message = _BAD_SHAPES[name]
     config = tmp_path / "bad.json"
     config.write_text(text, encoding="utf-8")
@@ -521,7 +521,7 @@ def test_unknown_config_keys_are_ignored() -> None:
 def test_discovered_config_with_bad_shape_warns_and_falls_back(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """config-json-shape: discovery validates too, and keeps warning and falling back."""
+    """Discovery validates too, and keeps warning and falling back."""
     monkeypatch.chdir(tmp_path)
     (tmp_path / "graph_config.json").write_text('{"types": 5}', encoding="utf-8")
     cfg = load_config()
@@ -551,13 +551,13 @@ _PACKAGED_CONFIG = Path(markdown_parser.__file__).parent / "graph_config.json"
 
 
 def test_bundled_defaults_are_the_packaged_config() -> None:
-    """P4-54 (config-defaults-source): _BUNDLED_DEFAULTS holds the packaged config's data."""
+    """_BUNDLED_DEFAULTS holds the packaged config's data (config-defaults-source)."""
     assert _BUNDLED_DEFAULTS == json.loads(_PACKAGED_CONFIG.read_text(encoding="utf-8"))
 
 
 def test_config_omitting_a_key_takes_the_packaged_value(tmp_path: Path) -> None:
-    """P4-54 (config-defaults-source): a dict or file is overlaid on the packaged
-    config; 'relations' stays open when omitted, 'qualifiers' merge per type."""
+    """A dict or file is overlaid on the packaged config; 'relations' stays open when
+    omitted, 'qualifiers' merge per type (config-defaults-source)."""
     packaged = json.loads(_PACKAGED_CONFIG.read_text(encoding="utf-8"))
     open_vocabulary = {k: v for k, v in packaged.items() if k != "relations"}
     cases: list[tuple[dict[str, Any], dict[str, Any]]] = [
@@ -599,7 +599,7 @@ _UNCOPYABLE_CONFIGS = {
 
 
 def test_config_too_deep_to_copy_is_a_config_error(tmp_path: Path) -> None:
-    """P4-2: a config json.loads accepts but deepcopy cannot copy is a ConfigError
+    """A config json.loads accepts but deepcopy cannot copy is a ConfigError
     from load_config, parse, lint and lint_text, never a RecursionError."""
     from prosedag.linter import lint, lint_text
 
@@ -636,7 +636,7 @@ def _loads(source: Any) -> bool:
 
 
 def test_config_nesting_limit_does_not_depend_on_stack_depth(tmp_path: Path) -> None:
-    """P5-30: whether a config loads does not depend on the caller's stack depth, so
+    """Whether a config loads does not depend on the caller's stack depth, so
     the CLI's commands, which load it at different depths, agree."""
     config = tmp_path / "c.json"
     for n in range(10, 800, 10):
@@ -645,7 +645,7 @@ def test_config_nesting_limit_does_not_depend_on_stack_depth(tmp_path: Path) -> 
 
 
 def test_shared_value_counts_at_its_deepest_path_and_a_cycle_is_too_deep() -> None:
-    """P6-12, config-cycle: the depth of a shared value does not depend on the key
+    """The depth of a shared value does not depend on the key
     order, and a config that holds a cycle has no finite depth."""
     shallow: list[Any] = []
     for _ in range(59):
@@ -666,7 +666,7 @@ def test_shared_value_counts_at_its_deepest_path_and_a_cycle_is_too_deep() -> No
 def test_loaded_config_is_not_validated_or_copied_again(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """P5-30, P5-34: parse, lint and lint_text use a config load_config returned as it
+    """parse, lint and lint_text use a config load_config returned as it
     is: no second validation (a ConfigError naming no file) and no per-file copy."""
     from prosedag.linter import lint, lint_text
 
@@ -687,9 +687,9 @@ def test_loaded_config_is_not_validated_or_copied_again(
 
 
 def test_changed_loaded_config_is_validated_again(tmp_path: Path) -> None:
-    """P6-10, loaded-config-mutation: a top-level change of a load_config result clears
-    its mark before dict's method runs, so parse, lint and lint_text validate it again
-    at every call, and it reads like the same content in a plain dict."""
+    """A top-level change of a load_config result clears its mark before dict's method
+    runs, so parse, lint and lint_text validate it again at every call, and it reads
+    like the same content in a plain dict."""
     from prosedag.linter import lint, lint_text
 
     text = "**Claim (A):** a. [-> @claim:b (supports)]\n\n**Claim (B):** b.\n"
@@ -775,7 +775,7 @@ def test_changed_loaded_config_is_validated_again(tmp_path: Path) -> None:
 def test_unchanged_loaded_config_is_the_object_in_use(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """P6-14, P5-34: parse, lint and lint_text make no copy of an unchanged load_config
+    """parse, lint and lint_text make no copy of an unchanged load_config
     result, whole or per file: it is the object they use."""
     from prosedag.linter import lint, lint_text
 
@@ -796,7 +796,7 @@ def test_unchanged_loaded_config_is_the_object_in_use(
 
 
 def test_loaded_config_update_takes_a_self_keyword() -> None:
-    """P7-24: update takes self positional-only, so a keyword named self is a key, as on
+    """A loaded config's update takes self positional-only, so a keyword named self is a key, as on
     a dict."""
     for expected, args, kwargs in (
         (1, (), {"self": 1}),
@@ -812,7 +812,7 @@ def test_loaded_config_update_takes_a_self_keyword() -> None:
 
 
 # Calls of _LoadedConfig's eight mutators, as (name, args, kwargs): normal ones and
-# ones that fail on their arguments or halfway (loaded-config-dict-errors).
+# ones that fail on their arguments or halfway.
 _MUTATOR_CALLS: list[tuple[str, tuple[Any, ...], dict[str, Any]]] = [
     ("__setitem__", ("x", 1), {}),
     ("__setitem__", (), {"key": "x", "value": 1}),
@@ -876,10 +876,9 @@ def _mutator_outcome(
 
 
 def test_loaded_config_mutators_take_and_raise_what_dict_does() -> None:
-    """P7-25, loaded-config-dict-errors: each mutator of a load_config result returns,
-    raises (type and text, the class named _LoadedConfig) and leaves what dict's method
-    does on a plain dict with the same content, and clears the mark, also when the call
-    fails on its arguments."""
+    """Each mutator of a load_config result returns, raises (type and text, the class
+    named _LoadedConfig) and leaves what dict's method does on a plain dict with the
+    same content, and clears the mark, also when the call fails on its arguments."""
     for name, args, kwargs in _MUTATOR_CALLS:
         cfg = load_config()
         plain = copy.deepcopy(dict(cfg))
@@ -905,7 +904,7 @@ def _pickled(protocol: int) -> Callable[[Any], Any]:
 
 def _config_rebuilds() -> dict[str, Callable[[Any], Any]]:
     """The routes that rebuild a config with the same content, by name; the last two
-    run __init__ again on the config itself (loaded-config-mark)."""
+    run __init__ again on the config itself."""
     routes: dict[str, Callable[[Any], Any]] = {
         "type(c)(c)": lambda c: type(c)(c),
         "_LoadedConfig(dict(c))": lambda c: markdown_parser._LoadedConfig(dict(c)),
@@ -923,9 +922,9 @@ def _config_rebuilds() -> dict[str, Callable[[Any], Any]]:
 def test_every_load_config_result_is_marked(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """P7-26, loaded-config-mark: load_config marks every result, from the bundled
-    defaults, the packaged (or the amalgam's embedded) config, a dict, an explicit file
-    and a discovered one, so parse, lint and lint_text use it as it is."""
+    """load_config marks every result, from the bundled defaults, the packaged (or the
+    amalgam's embedded) config, a dict, an explicit file and a discovered one, so parse,
+    lint and lint_text use it as it is."""
     config = tmp_path / "c.json"
     config.write_text('{"relations": ["supports"]}', encoding="utf-8")
     results = [load_config(), load_config({}), load_config(str(config))]
@@ -942,10 +941,10 @@ def test_every_load_config_result_is_marked(
 
 
 def test_rebuilt_loaded_config_is_unmarked_and_validated_again(tmp_path: Path) -> None:
-    """P7-26, loaded-config-mark: only load_config sets the mark, so a config rebuilt
-    with the same content (its type called, a copy, a pickle at any protocol, asdict,
-    __init__ run again) is unmarked, and reads in parse, lint and lint_text as the
-    same content in a plain dict."""
+    """Only load_config sets the mark, so a config rebuilt with the same content (its
+    type called, a copy, a pickle at any protocol, asdict, __init__ run again) is
+    unmarked, and reads in parse, lint and lint_text as the same content in a plain
+    dict."""
     from prosedag.linter import lint, lint_text
 
     text = "**Claim (A):** a. [-> @claim:b (supports)]\n\n**Claim (B):** b.\n"
@@ -991,7 +990,7 @@ def test_rebuilt_loaded_config_is_unmarked_and_validated_again(tmp_path: Path) -
 
 
 def test_config_in_use_leaves_the_callers_dict_unchanged(tmp_path: Path) -> None:
-    """P7-32, R11: parse, lint and lint_text merge a plain dict config into a new
+    """R11 [mutable-input]: parse, lint and lint_text merge a plain dict config into a new
     result and leave the caller's dict as it was."""
     from prosedag.linter import lint, lint_text
 
@@ -1011,9 +1010,9 @@ def test_config_in_use_leaves_the_callers_dict_unchanged(tmp_path: Path) -> None
 
 
 def test_changed_loaded_config_reads_as_dict_after_each_mutator(tmp_path: Path) -> None:
-    """P7-32, loaded-config-mutation: after a keyword-only update, a pop, popitem or
-    setdefault, the config is validated again and reads as a plain dict; the mutators
-    return dict's values, and a pickle at protocols 0 and 1 is unmarked too."""
+    """After a keyword-only update, a pop, popitem or setdefault, the config is
+    validated again and reads as a plain dict; the mutators return dict's values, and a
+    pickle at protocols 0 and 1 is unmarked too."""
     doc = tmp_path / "a.md"
     doc.write_text("**Claim (A):** a.\n", encoding="utf-8")
     cfg = load_config()
@@ -1042,8 +1041,8 @@ class _SubConfig(markdown_parser._LoadedConfig):
 
 
 def test_copy_and_pickle_keep_instance_attributes_but_not_the_mark() -> None:
-    """Regression (P8-24, loaded-config-mark): a copy, a deepcopy and a pickle at every
-    protocol keep the instance attributes, a subclass's too, and stay unmarked."""
+    """Regression: a copy, a deepcopy and a pickle at every protocol keep the instance
+    attributes, a subclass's too, and stay unmarked."""
     routes: dict[str, Callable[[Any], Any]] = {
         "copy.copy": copy.copy,
         "copy.deepcopy": copy.deepcopy,
@@ -1084,7 +1083,7 @@ def _recording_read(name: str, readers: list[object]) -> Callable[..., Any]:
 def test_parse_and_lint_read_the_unchanged_loaded_config_itself(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """P7-33, P5-34: parse, lint and lint_text read an unchanged load_config result
+    """parse, lint and lint_text read an unchanged load_config result
     itself, never a copy of it (dict(), a JSON or a pickle round trip)."""
     from prosedag.linter import lint, lint_text
 
@@ -1125,10 +1124,10 @@ def _nest(levels: int, kinds: tuple[type[Any], ...]) -> Any:
 
 
 def test_config_cycle_through_a_tuple_is_too_deep(tmp_path: Path) -> None:
-    """P7-29, config-cycle-tuples: the depth and cycle walk enters tuples as it enters
-    lists, so a cycle through a tuple is the ConfigError 'nested too deeply' from
-    load_config, parse, lint and lint_text, after a shape error, and a value nested
-    through tuples loads exactly when the same nesting of lists does."""
+    """The depth and cycle walk enters tuples as it enters lists, so a cycle through a
+    tuple is the ConfigError 'nested too deeply' from load_config, parse, lint and
+    lint_text, after a shape error, and a value nested through tuples loads exactly when
+    the same nesting of lists does."""
     from prosedag.linter import lint, lint_text
 
     doc = tmp_path / "a.md"
@@ -1187,7 +1186,7 @@ class _CountedList(list):
 
 
 def test_config_nesting_limit_is_100_levels_whatever_the_containers() -> None:
-    """P7-31, P6-12: a config nested 100 levels deep loads and one 101 levels deep is a
+    """A config nested 100 levels deep loads and one 101 levels deep is a
     ConfigError, the top-level object being level 1, through objects, arrays and
     tuples alike."""
     for kinds in ((dict,), (dict, list), (dict, tuple), (dict, list, tuple, dict)):
@@ -1201,7 +1200,7 @@ def test_config_nesting_limit_is_100_levels_whatever_the_containers() -> None:
 
 
 def test_config_walk_enters_each_shared_value_once() -> None:
-    """P7-31, P6-12: a value shared by many paths is entered once, so x = [x, x] nested
+    """A value shared by many paths is entered once, so x = [x, x] nested
     98 times (2**98 paths) loads at once, and is copied once."""
     shared = _CountedList()
     for _ in range(98):
@@ -1219,7 +1218,7 @@ def test_config_walk_enters_each_shared_value_once() -> None:
 
 
 def test_config_walk_reads_dict_and_sequence_subclasses() -> None:
-    """P7-31, P6-12: a dict subclass (such as an OrderedDict, the config itself or a
+    """A dict subclass (such as an OrderedDict, the config itself or a
     value in it) is walked by its values, and list and tuple subclasses by their items,
     at every level."""
     for kinds in (
@@ -1239,7 +1238,7 @@ def test_config_walk_reads_dict_and_sequence_subclasses() -> None:
 def test_discovered_config_too_deep_to_copy_warns_and_falls_back(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """P4-2: discovery warns on such a config and falls back to the packaged one."""
+    """Discovery warns on such a config and falls back to the packaged one."""
     monkeypatch.chdir(tmp_path)
     (tmp_path / "graph_config.json").write_text(
         _UNCOPYABLE_CONFIGS["unknown-key"], encoding="utf-8"
@@ -1254,7 +1253,7 @@ def test_discovered_config_too_deep_to_copy_warns_and_falls_back(
 def test_discovery_propagates_a_non_config_error(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """P4-3: discovery warns and falls back on a ConfigError only; any other error
+    """Discovery warns and falls back on a ConfigError only; any other error
     from validation (a bug) propagates instead of reading as a bad config."""
     monkeypatch.chdir(tmp_path)
     (tmp_path / "graph_config.json").write_text("{}", encoding="utf-8")
@@ -1290,7 +1289,7 @@ _UNDECODABLE_CONFIGS = {
 
 @pytest.mark.parametrize("name", list(_UNDECODABLE_CONFIGS))
 def test_explicit_undecodable_config_raises(tmp_path: Path, name: str) -> None:
-    """P3-2: every json.loads failure of an explicit config is a ConfigError."""
+    """Every json.loads failure of an explicit config is a ConfigError."""
     text, message = _UNDECODABLE_CONFIGS[name]
     config = tmp_path / "big.json"
     config.write_text(text, encoding="utf-8")
@@ -1307,7 +1306,7 @@ def test_discovered_undecodable_config_warns_and_falls_back(
     capsys: pytest.CaptureFixture[str],
     name: str,
 ) -> None:
-    """P3-2: a discovered config json.loads cannot decode warns and falls back."""
+    """A discovered config json.loads cannot decode warns and falls back."""
     monkeypatch.chdir(tmp_path)
     text, message = _UNDECODABLE_CONFIGS[name]
     (tmp_path / "graph_config.json").write_text(text, encoding="utf-8")
@@ -1451,7 +1450,7 @@ def inline_prose_doc(case: str, arrow: str = "-> ") -> str:
 
 @pytest.mark.parametrize("case", list(INLINE_PROSE_CASES))
 def test_inline_prose_stream(tmp_path: Path, case: str) -> None:
-    """P2-26: link text is prose; link titles, image alt, autolinks and HTML attributes are not."""
+    """Link text is prose; link titles, image alt, autolinks and HTML attributes are not."""
     path = tmp_path / "t.md"
     path.write_text(inline_prose_doc(case), encoding="utf-8")
     ir = parse(str(path), _TEST_CONFIG)
@@ -1465,7 +1464,7 @@ def test_inline_prose_stream(tmp_path: Path, case: str) -> None:
 
 @pytest.mark.parametrize("case", list(INLINE_PROSE_CASES))
 def test_unspaced_arrow_lint_agrees_with_parser(tmp_path: Path, case: str) -> None:
-    """P2-26 / P4: W_UNSPACED_ARROW fires exactly where the parser sees a citation."""
+    """P4 [compiler-linter-parity]: W_UNSPACED_ARROW fires exactly where the parser sees a citation."""
     from prosedag.linter import lint
 
     path = tmp_path / "t.md"
@@ -1553,7 +1552,7 @@ def test_read_counting_str_counts_what_each_read_covers() -> None:
 def test_inline_line_tagging_is_linear_in_the_inline_size(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """P4-32: inline_tokens counts each token's line from the last token's, not from the start.
+    """inline_tokens counts each token's line from the last token's, not from the start.
 
     The work is counted, not timed: the characters of the inline's source that the
     parse and the tagging read (slices, iteration, counts, finds), so a busy machine
@@ -1586,7 +1585,7 @@ def test_inline_line_tagging_is_linear_in_the_inline_size(
 
 
 def test_line_tagging_counts_back_when_pos_moves_back() -> None:
-    """Regression (P5-68): when pos moves back, the line is the new pos's, also after a
+    """Regression: when pos moves back, the line is the new pos's, also after a
     later move forward. No preset rule moves it back, so the state is built here."""
     src = "a\nb\nc\nd\n"
     state = markdown_parser._LinedStateInline(src, markdown_parser._prose_md(), {}, [])
@@ -1597,7 +1596,7 @@ def test_line_tagging_counts_back_when_pos_moves_back() -> None:
 
 @pytest.mark.parametrize("any_alias", [False, True])
 def test_header_shape_reads_past_one_final_newline(any_alias: bool) -> None:
-    """Regression (P5-68): the alias tags end where '$' matches, before a final newline,
+    """Regression: the alias tags end where '$' matches, before a final newline,
     so such a header reads as it does without one. Both callers strip the span first."""
     shape = markdown_parser.header_shape("Decision (a) [@b]", any_alias)
     assert shape == ("Decision", None, "a", ["@b"])
@@ -1614,7 +1613,7 @@ def _unclosed_openers_ratio(scan: Callable[[str], object], text: str) -> float:
 
 
 def test_lead_sentence_split_is_linear_in_unclosed_citation_openers() -> None:
-    """P5-39: an opener '[->' with no ']' on its line is scanned past once, not from each one.
+    """An opener '[->' with no ']' on its line is scanned past once, not from each one.
 
     The lead is as before: no citation is removed, and one that closes still is.
     """
@@ -1628,7 +1627,7 @@ def test_lead_sentence_split_is_linear_in_unclosed_citation_openers() -> None:
 
 
 def test_citation_scan_is_linear_in_unclosed_citation_openers() -> None:
-    """P6-29: once no ']' follows an opener '[->', the scan stops, not restarts at each one.
+    """Once no ']' follows an opener '[->', the scan stops, not restarts at each one.
 
     The clauses are as before: a citation that closes after the openers is still read.
     """
@@ -1643,9 +1642,9 @@ def test_citation_scan_is_linear_in_unclosed_citation_openers() -> None:
 
 
 def test_scan_citations_lists_targets_with_their_relations() -> None:
-    """P2-5: scan_citations is module level; clauses, shared relations and untyped targets, in order.
+    """scan_citations is module level; clauses, shared relations and untyped targets, in order.
 
-    P3-34: each with its own line in the inline, also past a break in a code span.
+    Each with its own line in the inline, also past a break in a code span.
     """
     tok, env = _first_inline(
         "a [-> @x, @y (supports); @z (refutes)] b `code\n"
@@ -1662,14 +1661,14 @@ def test_scan_citations_lists_targets_with_their_relations() -> None:
 
 
 def test_inline_prose_env_is_required() -> None:
-    """P2-31: no caller can build the stream without the block parse's env."""
+    """No caller can build the stream without the block parse's env."""
     tok, _ = _first_inline("a [-> @x (supports)]\n")
     with pytest.raises(TypeError):
         markdown_parser.inline_prose(tok)  # type: ignore[call-arg]
 
 
 def test_inline_prose_reads_the_block_env(tmp_path: Path) -> None:
-    """P2-30: the second tokeniser gets the block env, so a definition makes the label inert.
+    """The second tokeniser gets the block env, so a definition makes the label inert.
 
     With an empty env (`parseInline(tok.content, {})`) the label would be prose and
     give the edge.
@@ -1703,7 +1702,8 @@ def test_inline_prose_reads_the_block_env(tmp_path: Path) -> None:
 def test_only_escaped_or_encoded_brackets_are_literal(
     tmp_path: Path, prose: str, is_citation: bool
 ) -> None:
-    """P2-28 (escape-decoding, S6 *Literal*): other escapes and entities read as rendered text."""
+    """S6 [citation-grammar] *Literal*: other escapes and entities read as rendered text
+    (escape-decoding)."""
     path = tmp_path / "t.md"
     path.write_text(f"# Doc\n\n**Claim (A):** a. {prose}\n\n**Claim (X):** x.\n", encoding="utf-8")
     ir = parse(str(path), _TEST_CONFIG)
@@ -1723,7 +1723,7 @@ def test_only_escaped_or_encoded_brackets_are_literal(
 def test_definition_decides_only_the_two_inert_positions(
     tmp_path: Path, text: str, definition: str, with_definition: bool
 ) -> None:
-    """P2-27 (prose-stream-invariant, S6): a definition makes the label or alt text inert.
+    """S6 [citation-grammar]: a definition makes the label or alt text inert (prose-stream-invariant).
 
     Without the definition the bracket text is prose and gives the edge.
     """
@@ -1737,7 +1737,7 @@ def test_definition_decides_only_the_two_inert_positions(
 
 
 def test_escaped_backslash_before_citation_still_counts(tmp_path: Path) -> None:
-    """P2-1 control: `\\\\` is an escaped backslash, so the bracket after it is live."""
+    """Control: `\\\\` is an escaped backslash, so the bracket after it is live."""
     ir = _parse_doc(
         r"""# Doc
 
@@ -1751,7 +1751,7 @@ def test_escaped_backslash_before_citation_still_counts(tmp_path: Path) -> None:
 
 
 def test_citation_outside_code_span_still_counts(tmp_path: Path) -> None:
-    """H14c control: the same citation outside a code span is an edge and a ref."""
+    """Control: the same citation outside a code span is an edge and a ref."""
     ir = _parse_doc(
         """\
         # Doc
@@ -1767,7 +1767,7 @@ def test_citation_outside_code_span_still_counts(tmp_path: Path) -> None:
 
 
 def test_citation_bracket_starts_at_the_last_arrow(tmp_path: Path) -> None:
-    """Regression (P7-39, P7-40, citation-bracket-start): a later arrow in an open bracket starts it over."""
+    """Regression (citation-bracket-start): a later arrow in an open bracket starts it over."""
     ir = _parse_doc(
         """\
         **Claim (S):** s.
@@ -1782,7 +1782,7 @@ def test_citation_bracket_starts_at_the_last_arrow(tmp_path: Path) -> None:
 
 
 def test_lead_sentence_strips_a_bracket_from_its_last_arrow(tmp_path: Path) -> None:
-    """Regression (P7-39, P7-40, citation-lead-start): the text before a later arrow stays in the lead."""
+    """Regression (citation-lead-start): the text before a later arrow stays in the lead."""
 
     def lead(text: str, nid: str) -> str:
         return _parse_doc(text, tmp_path).attrs[nid].lead_sentence
@@ -1799,7 +1799,7 @@ def test_lead_sentence_strips_a_bracket_from_its_last_arrow(tmp_path: Path) -> N
 
 
 def test_relation_only_clause_after_commas_keeps_the_parse(tmp_path: Path) -> None:
-    """Regression (P7-41, comma-relation-clause): the other clause's edge stands; the relation gives none."""
+    """Regression (comma-relation-clause): the other clause's edge stands; the relation gives none."""
     ir = _parse_doc(
         """\
         **Claim (S):** s.
@@ -1825,9 +1825,9 @@ _DUPLICATE_HINT = (
 def test_duplicate_message_writes_a_site_file_name_on_one_line(
     tmp_path: Path, brk: str, ref: str
 ) -> None:
-    """Regression (P8-13, duplicate-site-one-line): the E_DUPLICATE_NODE_ID message
-    writes each site's file name with its line break as a character reference, so the
-    message keeps its lines; nid stays raw and an unknown site stays '<unknown>'."""
+    """Regression: the E_DUPLICATE_NODE_ID message writes each site's file name with its
+    line break as a character reference, so the message keeps its lines; nid stays raw
+    and an unknown site stays '<unknown>'."""
     from prosedag.ir import NodeAttr
 
     odd, b = tmp_path / f"we{brk}ird.md", tmp_path / "b.md"
@@ -2133,7 +2133,7 @@ def test_lead_sentence_drops_a_ref_citation_and_keeps_a_prose_ref_bracket(tmp_pa
 
 
 def test_lead_sentence_drops_a_ref_bracket_as_the_prose_stream_reads_it(tmp_path: Path) -> None:
-    """Regression (RK-18): whether a '[ref:' bracket is a citation, and where it ends,
+    """Regression: whether a '[ref:' bracket is a citation, and where it ends,
     come from the inline prose stream; an arrow bracket keeps its rendered-text rule."""
 
     def lead(body: str) -> str:

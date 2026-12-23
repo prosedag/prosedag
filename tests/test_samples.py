@@ -55,7 +55,7 @@ def test_demo_parses_without_crash() -> None:
     assert DEMO.exists(), f"argument.md not found at {DEMO}"
     c = compile_docs(DEMO)
     c.assert_valid()
-    assert set(c.dag.nodes) == c.ir.nodes  # no phantom alias nodes (H12b)
+    assert set(c.dag.nodes) == c.ir.nodes  # no phantom alias nodes
 
 
 def test_demo_is_acyclic() -> None:
@@ -87,7 +87,7 @@ def test_demo_has_longest_path() -> None:
 def test_library_longest_path_matches_cli_chain(
     runner: Callable[..., subprocess.CompletedProcess[str]], target: Path
 ) -> None:
-    """Regression (P2-35): the library Graph.longest_path() and the CLI 'chain' agree."""
+    """Regression: the library Graph.longest_path() and the CLI 'chain' agree."""
     files = sorted(target.rglob("*.md")) if target.is_dir() else [target]
     library = compile_docs(*files).dag.longest_path()
     proc = runner(str(target), "chain")
@@ -104,7 +104,7 @@ def test_adr_parses_cleanly() -> None:
     c.assert_valid()
     assert c.dag.find_cycle() is None
     assert c.dag.orphans() == []
-    assert set(c.dag.nodes) == c.ir.nodes  # no phantom alias nodes (H12b)
+    assert set(c.dag.nodes) == c.ir.nodes  # no phantom alias nodes
     assert len(c.dag.longest_path()) == 4
 
 
@@ -202,9 +202,7 @@ def test_sample_config_table_covers_every_sample() -> None:
 def test_sample_lints_clean_under_strict_lint(
     run: Callable[..., subprocess.CompletedProcess[str]], sample: str, tmp_path: Path
 ) -> None:
-    """P3-8 (sample-relation-configs), P3-41 (samples-lint-clean): each sample, with its
-    own config or the default, has no lint warning at all.
-    """
+    """Each sample, with its own config or the default, has no lint warning at all."""
     cfg = _SAMPLE_CONFIGS[sample]
     config = ["--config", str(ROOT / "samples" / cfg)] if cfg else []
     proc = run(str(ROOT / "samples" / sample), *config, "lint", "--strict-lint", cwd=tmp_path)

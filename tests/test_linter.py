@@ -169,7 +169,7 @@ def test_shapes_beside_the_near_misses_are_prose(header: str) -> None:
     ids=["two-groups-no-colon", "three-groups-no-colon", "two-groups", "claim-and-claim"],
 )
 def test_topic_of_several_groups_needs_the_colon(text: str, codes: list[str]) -> None:
-    """Regression (P4-26, header-topic-groups): a topic of several parenthesised groups
+    """Regression (header-topic-groups): a topic of several parenthesised groups
     is prose without the terminal colon; with it, W_MALFORMED_HEADER names the rule."""
     ws = _lint(text)
     assert [w.code for w in ws] == codes
@@ -202,7 +202,7 @@ def test_topic_of_several_groups_needs_the_colon(text: str, codes: list[str]) ->
     ],
 )
 def test_malformed_alias_is_flagged(text: str, codes: list[str]) -> None:
-    """Regression (P4-9, header-alias-grammar / header-alias-scope): a header whose alias
+    """Regression (header-alias-scope): a header whose alias
     tag breaks the Alias grammar declares no node and gets W_MALFORMED_HEADER."""
     ws = _lint(text)
     assert [w.code for w in ws] == codes
@@ -228,8 +228,8 @@ def test_malformed_alias_is_flagged(text: str, codes: list[str]) -> None:
 def test_strong_header_message_quotes_the_header_as_written(
     text: str, code: str, quote: str
 ) -> None:
-    """Regression (P4-27, lint-message-fixes): the quote keeps the header's own
-    delimiters, its spaces, its qualifier and alias, and the colon where it stands."""
+    """Regression: the quote keeps the header's own delimiters, its spaces, its
+    qualifier and alias, and the colon where it stands."""
     ws = _lint(text)
     assert [w.code for w in ws] == [code]
     assert f"'{quote}'" in ws[0].message
@@ -253,11 +253,11 @@ def test_strong_header_message_quotes_the_header_as_written(
 def test_header_with_long_alias_tag_run_lints_in_linear_time(
     opening: str, tag: str, closing: str
 ) -> None:
-    """Regression (P4-25, P5-44, P5-53): a run of alias tags not at the header's end,
+    """Regression: a run of alias tags not at the header's end,
     in a Strong or an emphasis header, is scanned once, not from every start.
 
     Sixteen times the tags take 14-18 times the CPU time with the fix and 103-200
-    times before it (P5-67, measured idle and under load); the bound sits between.
+    times before it (measured idle and under load); the bound sits between.
     """
     small, big = (opening + tag * n + closing for n in (150, 2400))
     assert lint_text(small, _CONFIG, file_path="test.md") == []
@@ -268,7 +268,7 @@ def test_header_with_long_alias_tag_run_lints_in_linear_time(
 
 
 def test_citation_list_item_that_is_not_a_target_is_reported() -> None:
-    """Regression (P5-40, citation-list-items, citation-list-items-scope): each non-empty
+    """Regression (citation-list-items, citation-list-items-scope): each non-empty
     list item that is not a target is W_MALFORMED_CITATION, quoted, at its citation's
     line, only in a bracket that holds a valid target; empty items and clauses are not."""
 
@@ -297,7 +297,7 @@ def test_citation_list_item_that_is_not_a_target_is_reported() -> None:
 
 @pytest.mark.parametrize("citation", ["[-> ,; @claim:a]", "[-> @claim:a; ,]"])
 def test_clause_of_empty_list_items_is_ignored(citation: str) -> None:
-    """Regression (P6-33, citation-list-items): a clause made only of empty list items
+    """Regression (citation-list-items): a clause made only of empty list items
     is ignored like an empty clause: the target stands and nothing is reported."""
     prose = f"x {citation}."
     assert [t for _, targets, _ in citation_clauses(prose) for t in targets] == ["@claim:a"]
@@ -306,7 +306,7 @@ def test_clause_of_empty_list_items_is_ignored(citation: str) -> None:
 
 
 def test_relation_only_clause_keeps_the_parse_and_is_reported() -> None:
-    """Regression (P6-39, relation-only-clause): a clause that holds only a relation keeps
+    """Regression (relation-only-clause): a clause that holds only a relation keeps
     the parse: the other clauses stand, the relation gives no edge and no
     W_UNKNOWN_RELATION, and lint reports W_MALFORMED_CITATION quoting it. A bracket with
     no valid target stays prose."""
@@ -325,7 +325,7 @@ def test_relation_only_clause_keeps_the_parse_and_is_reported() -> None:
 
 
 def test_brackets_after_topic_that_are_no_alias_tag_run_are_malformed_header() -> None:
-    """Regression (P5-41, header-alias-scope): a configured type, a colon and brackets
+    """Regression (header-alias-scope): a configured type, a colon and brackets
     after the topic that are no run of ' [@Alias]' tags give one W_MALFORMED_HEADER."""
     for header in (
         "**Claim (A) [@a[b]]:**",
@@ -348,7 +348,7 @@ def test_brackets_after_topic_that_are_no_alias_tag_run_are_malformed_header() -
 
 
 def test_broken_alias_tag_hides_no_other_header_warning() -> None:
-    """Regression (P5-49, alias-warnings-shown): a header whose alias tag is broken gets
+    """Regression (alias-warnings-shown): a header whose alias tag is broken gets
     the warnings its span would get otherwise, each quoting the header."""
     cases = {
         "**Requirement [Zzz] (E) [@a#]:** e.": ["W_MALFORMED_HEADER", "W_UNKNOWN_QUALIFIER"],
@@ -433,13 +433,13 @@ def test_line_before_a_metadata_line_is_said_to_be_beside_it(markers: str, quote
 
 
 def test_lazy_prose_line_with_no_valid_edge_line_gets_no_warning() -> None:
-    """Regression (P5-47): a lazy line is reported when it is an '[edge:' line, not for
+    """Regression: a lazy line is reported when it is an '[edge:' line, not for
     being lazy; a lazy line of prose is reported only beside a valid edge line."""
     assert _lint("> Context\nlazy prose\n") == []
 
 
 def test_topic_with_two_closes_below_the_outer_pair_breaks_the_balance_rule() -> None:
-    """Regression (P5-47): a topic of several groups closes the outer '(' once; one that
+    """Regression: a topic of several groups closes the outer '(' once; one that
     closes it twice is unbalanced, though its counts end equal."""
     ws = _lint("**Decision (a)) ((b):** x.\n")
     assert [w.code for w in ws] == ["W_MALFORMED_HEADER"]
@@ -448,7 +448,7 @@ def test_topic_with_two_closes_below_the_outer_pair_breaks_the_balance_rule() ->
 
 
 def test_edge_line_with_fewer_quote_markers_than_its_depth_lints_as_lazy() -> None:
-    """Regression (P5-42, P5-43, lazy-line-depth): '> [edge: ...]' after '> > Context'
+    """Regression (lazy-line-depth): '> [edge: ...]' after '> > Context'
     gets one W_MALFORMED_EDGE as a lazy line, the codes a lazy line with no '>' gets;
     the prose beside it gets none."""
     head = "**Claim (A):** a.\n\n> > Context\n"
@@ -470,7 +470,7 @@ def test_edge_line_with_fewer_quote_markers_than_its_depth_lints_as_lazy() -> No
 
 
 def test_lazy_edge_line_hint_depends_on_whether_it_has_a_gt() -> None:
-    """Regression (P6-40, lazy-line-hint): a lazy '[edge:' line with some '>' but fewer
+    """Regression: a lazy '[edge:' line with some '>' but fewer
     than its depth gets the hint to write it with as many '>' as the depth; a lazy line
     with no '>' gets the add-the-'>' hint."""
     head = "**Claim (A):** a.\n\n> > > Context\n"
@@ -487,11 +487,11 @@ def test_lazy_edge_line_hint_depends_on_whether_it_has_a_gt() -> None:
 
 
 def test_lazy_invalid_edge_line_hint_depends_on_whether_it_has_a_gt() -> None:
-    """Regression (P6-40, lazy-line-hint-scope): a lazy '[edge:' line with some '>' whose
-    form is no valid edge names the depth where a lazy line with no '>' names the '>', and
-    each keeps what follows those words: the line's own message, or 'fix the line too'
-    beside the W_UNQUOTED_PATH_WITH_SPACES it keeps. A line with two '>' at depth 3 has
-    some '>' too, and the note says which the line has (P7-43)."""
+    """Regression: a lazy '[edge:' line with some '>' whose form is no valid edge names
+    the depth where a lazy line with no '>' names the '>', and each keeps what follows
+    those words: the line's own message, or 'fix the line too' beside the
+    W_UNQUOTED_PATH_WITH_SPACES it keeps. A line with two '>' at depth 3 has some '>'
+    too, and the note says which the line has."""
     with_gt = "Writing it with as many '>' as the blockquote's depth is not enough"
     no_gt = "Adding the '>' is not enough"
     for line, follows, others in (
@@ -521,7 +521,7 @@ def test_lazy_invalid_edge_line_hint_depends_on_whether_it_has_a_gt() -> None:
 
 
 def test_malformed_edge_line_says_it_gives_no_edge_not_that_it_is_ignored() -> None:
-    """Regression (P6-38, H14g): a W_MALFORMED_EDGE for a prose line beside a valid edge
+    """Regression: a W_MALFORMED_EDGE for a prose line beside a valid edge
     line, or for an '[edge:' line that is not valid, says the line gives no edge: the
     citations on a prose line still count, so 'is ignored' would mislead."""
     beside = _lint(
@@ -536,7 +536,7 @@ def test_malformed_edge_line_says_it_gives_no_edge_not_that_it_is_ignored() -> N
 
 
 def test_emphasis_suggestion_keeps_a_backslash_before_the_topic_close(tmp_path: Path) -> None:
-    """Regression (P6-20): the suggested Strong header declares what the Strong form of the
+    """Regression: the suggested Strong header declares what the Strong form of the
     header declares; a backslash before the topic's ')' keeps its escape, and the bracket
     escape stays in the topic."""
     for text in (
@@ -562,7 +562,7 @@ def test_emphasis_suggestion_keeps_a_backslash_before_the_topic_close(tmp_path: 
 
 
 def test_header_warning_quotes_an_escaped_or_encoded_colon_as_written() -> None:
-    """Regression (P6-21): the terminal colon after the closer is quoted as the source
+    """Regression: the terminal colon after the closer is quoted as the source
     writes it, also as '\\:' or a character reference."""
     for text, quote in (
         ("**Decisoin (a)**\\: x.", "**Decisoin (a)**\\:"),
@@ -613,9 +613,9 @@ def test_unspaced_arrow_fires_warning() -> None:
 
 
 def test_unspaced_arrow_fires_only_in_a_closed_bracket_with_a_valid_target() -> None:
-    """Regression (P6-32, unspaced-arrow-scope): W_UNSPACED_ARROW is reported only in a
-    closed bracket that holds a valid target, the citation the parser reads; a bracket
-    with no valid target, or an unclosed one, is prose and gets no warning."""
+    """Regression: W_UNSPACED_ARROW is reported only in a closed bracket that holds a
+    valid target, the citation the parser reads; a bracket with no valid target, or an
+    unclosed one, is prose and gets no warning."""
 
     def unspaced(prose: str) -> list[int]:
         warnings = lint_text("**Claim (A):** a.\n\n" + prose + "\n", _CONFIG)
@@ -639,7 +639,7 @@ def test_unspaced_arrow_fires_only_in_a_closed_bracket_with_a_valid_target() -> 
 
 
 # ===========================================================================
-# Scanner 6: W_MALFORMED_EDGE (H14g, `[edge:` lines; edge-block-quote)
+# Scanner 6: W_MALFORMED_EDGE (`[edge:` lines; edge-block-quote)
 # ===========================================================================
 
 
@@ -652,7 +652,7 @@ def test_unspaced_arrow_fires_only_in_a_closed_bracket_with_a_valid_target() -> 
 
 
 def test_blockquote_edge_warnings_name_their_own_line() -> None:
-    """Regression (P2-3): each warning names its line, not the paragraph's first line."""
+    """Regression: each warning names its line, not the paragraph's first line."""
     ws = _lint("""\
         # Doc
 
@@ -690,7 +690,7 @@ def test_blockquote_edge_warnings_name_their_own_line() -> None:
 def test_edge_line_outside_blockquote_is_flagged(block: str) -> None:
     """edge-block-quote: an `[edge:` line outside a blockquote paragraph gives no edge and is flagged once.
 
-    A heading (P3-22) or list item (blockquote-list-edge, P3-28) inside a blockquote
+    A heading or list item (blockquote-list-edge) inside a blockquote
     is not a blockquote paragraph.
     """
     ws = _lint("# Doc\n\n**Claim (A):** a.\n\n" + block + "\n")
@@ -716,7 +716,7 @@ def test_each_edge_line_outside_blockquote_is_flagged_at_its_line() -> None:
 
 
 def test_each_unspaced_arrow_is_flagged_at_its_line() -> None:
-    """Regression (P4-37): one W_UNSPACED_ARROW per unspaced arrow, at its own line,
+    """Regression: one W_UNSPACED_ARROW per unspaced arrow, at its own line,
     also two on one line and in a list item; '[->]' and spaced arrows get none."""
     ws = _lint("""\
         **Claim (A):** a.
@@ -768,7 +768,7 @@ _SRC = "**Claim (S):** s.\n\n"
 def test_lazy_edge_line_is_not_f6(
     tmp_path: Path, text: str, edges: list[tuple[str, str, str]], warned: list[int]
 ) -> None:
-    """Regression (P4-29, edge-block-lazy-line): an F6 line needs its own '>'.
+    """Regression (edge-block-lazy-line): an F6 line needs its own '>'.
 
     A lazy continuation line of a blockquote paragraph gives no edge and no
     W_UNKNOWN_RELATION; it lints W_MALFORMED_EDGE at its own line with a hint to
@@ -1018,7 +1018,7 @@ def check_emphasis_message(message: str, case: EmphasisCase) -> None:
 
 
 def test_emphasis_header_suggestions_roundtrip(tmp_path: Path) -> None:
-    """P4-24: every emphasis-header case declares no node, and each suggested Strong
+    """Every emphasis-header case declares no node, and each suggested Strong
     header lints clean and declares the expected node."""
     cfg = load_config()
     doc = tmp_path / "t.md"
@@ -1034,7 +1034,7 @@ def test_emphasis_header_suggestions_roundtrip(tmp_path: Path) -> None:
 
 
 def test_emphasis_header_cases_as_one_document() -> None:
-    """P4-24: the whole table in one document, as the CLI layer lints it."""
+    """The whole table in one document, as the CLI layer lints it."""
     text, flagged = emphasis_header_doc()
     ws = lint_text(text, load_config(), file_path="t.md")
     assert [(w.code, w.line) for w in ws] == [("W_EMPHASIS_HEADER", n) for n, _ in flagged]
@@ -1064,7 +1064,7 @@ def test_emphasis_header_cases_as_one_document() -> None:
 def test_emphasis_header_suggestion_declares_the_strong_node(
     header: str, strong: str, tmp_path: Path
 ) -> None:
-    """Regression (P5-58): the suggested Strong header keeps the escapes and entities the
+    """Regression: the suggested Strong header keeps the escapes and entities the
     span needs, so it declares the node the header declares in Strong."""
     ws = lint_text(header + " x.\n", load_config(), file_path="t.md")
     assert [(w.code, w.line) for w in ws] == [("W_EMPHASIS_HEADER", 1)], ws
@@ -1081,7 +1081,7 @@ def test_emphasis_header_suggestion_declares_the_strong_node(
 
 @pytest.mark.parametrize("topic", ["a_b", "R&D"], ids=["underscore-in-a-word", "ampersand-no-entity"])
 def test_emphasis_header_suggestion_escapes_only_what_it_must(topic: str) -> None:
-    """Regression (P5-60): an '_' between word characters and an '&' that starts no entity
+    """Regression: an '_' between word characters and an '&' that starts no entity
     stay as written, so the suggestion is the header the author would write."""
     ws = _lint(f"*Decision ({topic}):* x.\n")
     assert [w.code for w in ws] == ["W_EMPHASIS_HEADER"]
@@ -1110,7 +1110,7 @@ def test_emphasis_header_suggestion_escapes_only_what_it_must(topic: str) -> Non
 def test_header_quote_keeps_breaks_as_one_space_and_code_spans(
     text: str, code: str, quote: str
 ) -> None:
-    """Regression (P5-55): a Strong or emphasis header is quoted as written, on one line:
+    """Regression: a Strong or emphasis header is quoted as written, on one line:
     a line break in it as one space, a code span with its backticks."""
     ws = lint_text(text, load_config(), file_path="t.md")
     assert [(w.code, w.line) for w in ws] == [(code, 1)], ws
@@ -1125,7 +1125,7 @@ def test_header_quote_keeps_breaks_as_one_space_and_code_spans(
 
 
 def test_unconfigured_header_does_not_stop_linting() -> None:
-    """Regression (H3): a non-node strong header skips only its own line."""
+    """Regression: a non-node strong header skips only its own line."""
     ws = _lint("""\
         # Doc
 
@@ -1183,7 +1183,7 @@ def test_unknown_relation_in_typed_citation_and_edge_block() -> None:
 
 
 def test_relation_and_arrow_warnings_are_at_the_citation_line() -> None:
-    """Regression (P3-34): a citation or edge line past the paragraph's first is reported at its line."""
+    """Regression: a citation or edge line past the paragraph's first is reported at its line."""
     assert _lint_rel("""\
         **Claim (A):** a.
         Then [-> @claim:b (refines)] on line 2,
@@ -1212,7 +1212,7 @@ def test_relation_and_arrow_warnings_are_at_the_citation_line() -> None:
 
 
 # ===========================================================================
-# Config dicts go through load_config (P3-4, P3-12)
+# Config dicts go through load_config
 # ===========================================================================
 
 _DICT_DOC = (
@@ -1239,7 +1239,7 @@ _DICT_DOC = (
 def test_lint_dict_config_is_merged_like_a_file(
     config: dict[str, Any], expected: list[tuple[str, int]], tmp_path: Path
 ) -> None:
-    """P3-4: lint(path, d) validates and merges d like a config file holding d;
+    """`lint(path, d)` validates and merges d like a config file holding d;
     a dict load_config already returned lints the same (it is idempotent)."""
     doc = tmp_path / "doc.md"
     doc.write_text(_DICT_DOC, encoding="utf-8")
@@ -1266,7 +1266,7 @@ def test_lint_dict_config_is_merged_like_a_file(
 def test_lint_malformed_dict_config_raises_config_error(
     config: dict[str, Any], message: str, tmp_path: Path
 ) -> None:
-    """P3-4, P3-12: a malformed dict is a ConfigError, never KeyError or TypeError."""
+    """A malformed dict is a ConfigError, never KeyError or TypeError."""
     doc = tmp_path / "doc.md"
     doc.write_text("**Claim (A):** a.\n", encoding="utf-8")
     with pytest.raises(ConfigError, match=f"^invalid config: {message}"):
@@ -1276,7 +1276,7 @@ def test_lint_malformed_dict_config_raises_config_error(
 
 
 def test_lint_loads_config_before_the_path(tmp_path: Path) -> None:
-    """P4-5: lint, like parse, loads the config first: a malformed one is a
+    """`lint`, like `parse`, loads the config first: a malformed one is a
     ConfigError for a missing path too; a valid one or none gives E_FILE_NOT_FOUND."""
     missing = str(tmp_path / "missing.md")
     with pytest.raises(ConfigError, match="^invalid config: 'types' must be a list"):
@@ -1306,7 +1306,7 @@ def _nodes_and_lint(tmp_path: Path, text: str) -> tuple[dict[str, str], list[Lin
 def test_strong_header_holding_nested_strong_declares_its_node(
     tmp_path: Path, text: str, node: str, lead: str
 ) -> None:
-    """Regression (P5-52): the header's Strong span ends at its own closer, not at a
+    """Regression: the header's Strong span ends at its own closer, not at a
     nested Strong span's, so the header declares its node and lints clean."""
     nodes, warnings = _nodes_and_lint(tmp_path, text)
     assert nodes == {node: lead}
@@ -1324,7 +1324,7 @@ def test_strong_header_holding_nested_strong_declares_its_node(
 def test_near_miss_holding_nested_strong_is_flagged(
     tmp_path: Path, text: str, code: str, quote: str
 ) -> None:
-    """Regression (P5-52): a near miss whose Strong span holds a nested one is flagged,
+    """Regression: a near miss whose Strong span holds a nested one is flagged,
     quoting the header with its nested '__'."""
     nodes, warnings = _nodes_and_lint(tmp_path, text)
     assert nodes == {}
@@ -1344,7 +1344,7 @@ def test_near_miss_holding_nested_strong_is_flagged(
 def test_emphasis_in_emphasis_header_is_quoted_whole(
     tmp_path: Path, text: str, quote: str, form: str, node: str
 ) -> None:
-    """Regression (P5-64): an emphasis header holding emphasis ends at its own closer:
+    """Regression: an emphasis header holding emphasis ends at its own closer:
     one W_EMPHASIS_HEADER quotes it whole, is named by the outer delimiter and
     suggests a Strong header that declares the node."""
     nodes, warnings = _nodes_and_lint(tmp_path, text)
@@ -1372,7 +1372,7 @@ def test_emphasis_in_emphasis_header_is_quoted_whole(
     ],
 )
 def test_header_warning_quotes_the_source_text(header: str) -> None:
-    """Regression (P5-54): a header warning quotes the header's source, its escapes,
+    """Regression: a header warning quotes the header's source, its escapes,
     links, inline HTML and entities as written, not text rebuilt from tokens."""
     warnings = lint_text(header + " x.\n", load_config(), file_path="t.md")
     assert len(warnings) == 1, warnings
@@ -1476,7 +1476,7 @@ def test_unclosed_citation_quotes_a_line_break_as_one_space(line_break: str) -> 
 def test_entity_line_break_in_a_header_keeps_the_warning_on_one_line(
     tmp_path: Path, entity: str, header: str, code: str
 ) -> None:
-    """Regression (P5-63): an entity-encoded line break stays encoded in the quote and
+    """Regression: an entity-encoded line break stays encoded in the quote and
     in the suggestion, which still declares what the Strong form declares."""
     written = header.format(entity)
     warnings = lint_text(f"# D\n\n{written} x.\n", load_config())
@@ -1495,7 +1495,7 @@ def test_entity_line_break_in_a_header_keeps_the_warning_on_one_line(
     "char", ["\n", "\r", "\x0b", "\x0c", "\x1c", "\x1d", "\x1e", "\x85", "\u2028", "\u2029"]
 )
 def test_missing_file_message_stays_on_one_line(tmp_path: Path, char: str) -> None:
-    """Regression (P6-24): a missing file's name holds any line-splitting character, also
+    """Regression: a missing file's name holds any line-splitting character, also
     those markdown-it does not decode from an entity, so a path is the way to reach them."""
     warnings = lint(str(tmp_path / f"no{char}such.md"))
     assert [w.code for w in warnings] == ["E_FILE_NOT_FOUND"]
@@ -1518,7 +1518,7 @@ def test_missing_file_message_stays_on_one_line(tmp_path: Path, char: str) -> No
 def test_emphasis_header_suggestion_keeps_topic_brackets_as_text(
     tmp_path: Path, text: str
 ) -> None:
-    """Regression (P5-59): the suggestion declares the node the Strong form declares,
+    """Regression: the suggestion declares the node the Strong form declares,
     also when the topic holds brackets that are text, not a link."""
     warnings = lint_text(text, load_config())
     assert [w.code for w in warnings] == ["W_EMPHASIS_HEADER"]
@@ -1542,7 +1542,7 @@ def test_emphasis_header_suggestion_keeps_topic_brackets_as_text(
     ],
 )
 def test_lazy_edge_line_hint_is_what_its_own_gt_would_give(line: str) -> None:
-    """Regression (P5-45): when a '>' alone would not make a lazy `[edge:` line an
+    """Regression: when a '>' alone would not make a lazy `[edge:` line an
     edge, its one W_MALFORMED_EDGE keeps the lazy note but not the add-the-'>' hint:
     it quotes the line's own W_MALFORMED_EDGE message, and the line also gets every
     other warning it gets with its own '>'."""
@@ -1561,28 +1561,28 @@ def test_lazy_edge_line_hint_is_what_its_own_gt_would_give(line: str) -> None:
 
 
 def test_header_quote_from_source_keeps_a_break_as_one_space() -> None:
-    """Regression (P5-54): a line break in a header quoted from its source is one space."""
+    """Regression: a line break in a header quoted from its source is one space."""
     warnings = lint_text("**Decisoin (a [l](u)\nb):** x.\n", load_config())
     assert [w.code for w in warnings] == ["W_SUSPECTED_TYPO"]
     assert "'**Decisoin (a [l](u) b):**'" in warnings[0].message
 
 
 def test_header_quote_keeps_a_backslash_in_a_code_span_across_a_break() -> None:
-    """Regression (P6-22): a backslash in a code span before a line break is quoted as written."""
+    """Regression: a backslash in a code span before a line break is quoted as written."""
     warnings = lint_text("**Decisoin (`a\\\nb`):** x.\n", load_config())
     assert [w.code for w in warnings] == ["W_SUSPECTED_TYPO"]
     assert "'**Decisoin (`a\\ b`):**'" in warnings[0].message
 
 
 def test_header_quote_keeps_a_code_span_backslash_after_an_escaped_backslash() -> None:
-    """Regression (P6-22): a code span after an escaped backslash keeps its backslash across a break."""
+    """Regression: a code span after an escaped backslash keeps its backslash across a break."""
     warnings = lint_text("**Decisoin (\\\\`a\\\nb`):** x.\n", load_config())
     assert [w.code for w in warnings] == ["W_SUSPECTED_TYPO"]
     assert "`a\\ b`" in warnings[0].message
 
 
 def test_malformed_citation_quotes_its_item_from_source() -> None:
-    """Regression (P6-30): a code span in a non-target item is not NUL, and an entity is quoted as written."""
+    """Regression: a code span in a non-target item is not NUL, and an entity is quoted as written."""
     code = _lint("**Claim (A):** a [-> @claim:a, `x`].\n")
     assert [w.code for w in code] == ["W_MALFORMED_CITATION"]
     assert "'`x`' in a citation" in code[0].message
@@ -1630,14 +1630,14 @@ def test_other_messages_quote_autolinks_and_code_spans_as_written(text: str, quo
 
 
 def test_alias_run_message_says_whitespace_not_a_space() -> None:
-    """Regression (P6-36): the brackets-after-topic message says the separator is whitespace, as S4's HeaderWs is."""
+    """Regression: the brackets-after-topic message says the separator is whitespace, as S4's HeaderWs is."""
     ws = _lint("**Claim (A) [@a] x:** a.\n")
     assert [w.code for w in ws] == ["W_MALFORMED_HEADER"]
     assert "each whitespace (spaces or tabs) and then '[@Alias]'" in ws[0].message
 
 
 def test_emphasis_header_with_brackets_after_the_topic_is_flagged() -> None:
-    """Regression (P6-37): a header in emphasis whose brackets after the topic are no run of alias tags is W_EMPHASIS_HEADER."""
+    """Regression: a header in emphasis whose brackets after the topic are no run of alias tags is W_EMPHASIS_HEADER."""
     for text, header in (
         ("*Claim (A) [@a[b]]:* a.\n", "*Claim (A) [@a[b]]:*"),
         ("_Claim (A)[@x]:_ a.\n", "_Claim (A)[@x]:_"),
@@ -1660,7 +1660,7 @@ _UNCLOSED_REF = (
 
 
 def test_unclosed_citation_with_a_target_is_malformed() -> None:
-    """Regression (P7-39, citation-unclosed, citation-unclosed-target): an arrow no ']' closes, with a target after it, lints once."""
+    """Regression (citation-unclosed, citation-unclosed-target): an arrow no ']' closes, with a target after it, lints once."""
     for text, quote in (
         ("**Claim (D):** d [->@claim:a\n", "[->@claim:a"),
         ("x [-> @claim:a and then\n", "[-> @claim:a"),
@@ -1688,7 +1688,7 @@ def test_unclosed_citation_with_a_target_is_malformed() -> None:
 
 
 def test_unclosed_citation_before_a_later_arrow() -> None:
-    """Regression (P7-39, P7-40, citation-bracket-start): a later arrow starts the bracket over; the first lints as unclosed."""
+    """Regression (citation-bracket-start): a later arrow starts the bracket over; the first lints as unclosed."""
     ws = _lint("x [->@claim:a[->@claim:b]\n")
     assert [(w.code, w.message) for w in ws if w.code == "W_MALFORMED_CITATION"] == [
         ("W_MALFORMED_CITATION", f"'[->@claim:a{_UNCLOSED}")
@@ -1702,7 +1702,7 @@ def test_unclosed_citation_before_a_later_arrow() -> None:
 
 
 def test_unclosed_arrow_with_no_target_after_it_is_prose() -> None:
-    """Regression (P7-39, citation-unclosed-target): an unclosed arrow with no target right after it gets no warning."""
+    """Regression (citation-unclosed-target): an unclosed arrow with no target right after it gets no warning."""
     for text in (
         "x [-> @REQ#3\n",
         "x [-> @claim:a)\n",
@@ -1718,7 +1718,7 @@ def test_unclosed_arrow_with_no_target_after_it_is_prose() -> None:
 
 
 def test_relation_only_clause_after_commas_quotes_the_relation() -> None:
-    """Regression (P7-41, comma-relation-clause): commas before a relation-only clause are empty items, not quoted."""
+    """Regression (comma-relation-clause): commas before a relation-only clause are empty items, not quoted."""
     for text, quote in (
         ("x [-> @claim:a (supports); , (refutes)].\n", "(refutes)"),
         ("x [-> @claim:a (supports); ,, ( refutes )].\n", "( refutes )"),
@@ -1730,7 +1730,7 @@ def test_relation_only_clause_after_commas_quotes_the_relation() -> None:
 
 
 def test_malformed_citation_quotes_an_image_as_written() -> None:
-    """Regression (P7-35): an image item is quoted as the source writes it, not by its alt text alone."""
+    """Regression: an image item is quoted as the source writes it, not by its alt text alone."""
     for item, below in (
         ("![i](y)", ""),
         ('![i](y "t")', ""),
@@ -1745,7 +1745,7 @@ def test_malformed_citation_quotes_an_image_as_written() -> None:
 
 
 def test_malformed_edge_messages_say_the_line_gives_no_f6_edge() -> None:
-    """Regression (P7-42, f6-no-edge-words): each W_MALFORMED_EDGE message says the line gives no F6 edge; its hint stays."""
+    """Regression: each W_MALFORMED_EDGE message says the line gives no F6 edge; its hint stays."""
     for text, hint in (
         ("> **Claim (E):** e.\n[edge: supports] -> @claim:a\n", "Add the '>'"),
         ("> > **Claim (E):** e.\n> [edge: supports] -> @claim:a\n", "as many '>'"),
@@ -1776,7 +1776,7 @@ def test_malformed_edge_messages_say_the_line_gives_no_f6_edge() -> None:
     ],
 )
 def test_inert_part_in_a_cited_path_is_prose_or_malformed(tmp_path: Path, path: str) -> None:
-    """Regression (P8-30, citation-inert-path): alone such an item is prose (no edge,
+    """Regression (citation-inert-path): alone such an item is prose (no edge,
     no warning, unclosed or unspaced too); beside a valid target it is dropped and
     linted as W_MALFORMED_CITATION, quoted from its source."""
     alone = (
@@ -2055,7 +2055,7 @@ def test_hint_for_a_mixed_block_splits_it_and_keeps_the_arrow_as_rendered() -> N
 
 
 def test_hint_joins_two_typed_clauses_with_a_semicolon() -> None:
-    """Regression (RK-23, M17): the typed clauses of the rewrite are joined by '; ',
+    """Regression: the typed clauses of the rewrite are joined by '; ',
     each clause's targets by ', '."""
     head = _HINT_HEAD + "**Claim (C):** c.\n\n**Claim (D):** d.\n\n"
     ((line, message),) = _hints(
@@ -2181,7 +2181,7 @@ def test_unclosed_reference_opener_is_reported_when_a_target_follows() -> None:
 
 
 def test_unclosed_opener_message_names_what_each_kind_loses() -> None:
-    """Regression (RK-20): an unclosed '[ref:' gives no ref, an unclosed arrow no edge;
+    """Regression: an unclosed '[ref:' gives no ref, an unclosed arrow no edge;
     the next opener that cuts either short can be of either kind."""
 
     def messages(text: str) -> list[str]:
@@ -2303,7 +2303,8 @@ def test_continuation_header_quotes_a_heading_from_its_first_hash() -> None:
 def test_continuation_header_in_a_blockquote_advises_a_quote_line(
     text: str, line: int, first: int, quote_line: str
 ) -> None:
-    """S20 item 1, CN-19: one '>' per blockquote that holds the paragraph; EC7."""
+    """S20 [indentation-guards] item 1: one '>' per blockquote that holds the paragraph
+    (EC7 [alert-in-blockquote])."""
     assert _guards(text) == [
         (
             line,
@@ -2481,7 +2482,7 @@ def test_misaligned_indent_empty_item_advises_the_indentation_at_c_plus_4(
 
 
 def test_misaligned_indent_counts_in_the_items_blockquote() -> None:
-    """S20 item 2, CN-11: the indentations are counted in the frame of the item's
+    """S20 [indentation-guards] item 2: the indentations are counted in the frame of the item's
     innermost blockquote, from its content column, here 4 (after '- > ')."""
     text = "- > - **Decision (D):** d.\n  >\n  >  **Risk (R):** r.\n"
     assert _guards(text) == [
@@ -2824,7 +2825,7 @@ def test_empty_inline_tokens_produce_no_warnings() -> None:
 
 
 def test_unquoted_spaced_path_after_valid_edge_line_is_reported_at_its_line() -> None:
-    """Regression (P3-33): W_UNQUOTED_PATH_WITH_SPACES names its own line."""
+    """Regression: W_UNQUOTED_PATH_WITH_SPACES names its own line."""
     ws = _lint(
         "# Doc\n\n**Claim (A):** a.\n\n**Claim (B):** b.\n\n"
         "> [edge: supports] -> @claim:a\n"

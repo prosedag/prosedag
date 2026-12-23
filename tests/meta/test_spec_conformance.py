@@ -1133,7 +1133,7 @@ def test_diagnostic_code_table_parser() -> None:
 
 
 def test_diagnostic_code_table_of_the_spec_holds_the_hint() -> None:
-    """Regression (RK-5, RK-23 M24): the table's H_ row is read, so a hint is a code
+    """Regression: the table's H_ row is read, so a hint is a code
     that some example must name, as a warning is."""
     assert diagnostic_codes(_SPEC.read_text(encoding="utf-8")).get("H_UNTYPED_ARROW") == "emitted"
 

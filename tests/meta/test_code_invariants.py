@@ -257,7 +257,7 @@ def _call_name(node: ast.AST) -> str | None:
 
 
 def _audit_build_on_parse_output(tree: ast.AST) -> list[str]:
-    """engine.build() on parse() / merge() output, outside the shared harness (H12b)."""
+    """engine.build() on parse() / merge() output, outside the shared harness."""
     violations: list[str] = []
     for fn in ast.walk(tree):
         if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -278,7 +278,7 @@ def _audit_build_on_parse_output(tree: ast.AST) -> list[str]:
             ):
                 violations.append(
                     f"line {node.lineno}: {fn.name} builds parse() output directly; "
-                    "use tests/harness.py compile_docs() (R4 [internal-invariants], H12b)"
+                    "use tests/harness.py compile_docs() (R4 [internal-invariants])"
                 )
     return violations
 
@@ -303,10 +303,10 @@ def test_c():
 
 
 def test_test_module_discovery_is_non_empty() -> None:
-    """P2-39: an empty _TEST_MODULES would make test_no_build_on_parse_output vacuous.
+    """An empty _TEST_MODULES would make test_no_build_on_parse_output vacuous.
 
-    P3-42: both directories count, so dropping top-level tests/ fails too.
-    P4-38: compared with a glob, not a count, so losing any one module fails.
+    Both directories count, so dropping top-level tests/ fails too.
+    Compared with a glob, not a count, so losing any one module fails.
     """
     tests_dir = _REPO_ROOT / "tests"
     expected = sorted([*tests_dir.glob("test_*.py"), *(tests_dir / "meta").glob("test_*.py")])

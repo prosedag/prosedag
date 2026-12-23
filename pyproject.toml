@@ -10,7 +10,7 @@ readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.10"
-dependencies = ["markdown-it-py>=3.0"]  # P2-32: disable("text_join") needs 3.0
+dependencies = ["markdown-it-py>=3.0"]  # disable("text_join") needs 3.0
 
 [project.optional-dependencies]
 dev = [

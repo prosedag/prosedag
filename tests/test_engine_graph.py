@@ -11,7 +11,7 @@ Each fixture embeds its expectations in a YAML-like frontmatter block:
     ---
 
 Supported keys: nodes (int), has_cycle (bool), orphans (int), longest_path (int),
-dangling_edges (int, default 0). Graphs come from tests/harness.py (H12b).
+dangling_edges (int, default 0). Graphs come from tests/harness.py.
 """
 
 from __future__ import annotations
@@ -127,10 +127,10 @@ def test_root_node_not_reported_as_orphan() -> None:
 
 
 def test_orphans_are_sorted() -> None:
-    """Regression (P3-17): orphans() is sorted by ID, so it never shows set order.
+    """Regression: orphans() is sorted by ID, so it never shows set order.
 
     Twelve orphans: an unsorted orphans() comes out sorted by chance under
-    about one hash seed in 12! (P8).
+    about one hash seed in 12! (P8 [output-determinism]).
     """
     from prosedag.engine import build
     from prosedag.ir import GraphIR
@@ -141,7 +141,7 @@ def test_orphans_are_sorted() -> None:
 
 
 def test_build_gives_an_ambiguous_alias_no_attr() -> None:
-    """Regression (chain-alias-label): a parser may also key attrs by alias. An alias two
+    """Regression: a parser may also key attrs by alias. An alias two
     nodes declare binds to neither (FR2 [id-collision]), so its vertex has no type or
     topic. Display attrs for an undeclared endpoint that is no node's alias still apply."""
     from prosedag.engine import build
@@ -501,7 +501,7 @@ def test_json_export_writes_metadata_and_an_attr_without_it_exports_empty() -> N
 
 
 def test_validate_workspace_does_not_modify_ir() -> None:
-    """H12a: validate_workspace is repeatable and leaves the input GraphIR unchanged."""
+    """validate_workspace is repeatable and leaves the input GraphIR unchanged."""
     from prosedag.engine import build
     from prosedag.ir import GraphIR, NodeAttr, bind_targets, validate_workspace
 
@@ -524,7 +524,7 @@ def test_validate_workspace_does_not_modify_ir() -> None:
 
 
 def test_bind_targets_is_idempotent() -> None:
-    """Regression (P3-19): binding bind_targets() output again changes nothing."""
+    """Regression: binding bind_targets() output again changes nothing."""
     from prosedag.engine import build
     from prosedag.ir import GraphIR, NodeAttr, bind_targets
 

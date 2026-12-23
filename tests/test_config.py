@@ -40,7 +40,7 @@ def _mutate_nested(value: Any) -> None:
 def test_load_config_results_share_no_mutable_state(
     runner: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """P2-40: a load_config() result shares no list or dict with the defaults,
+    """A load_config() result shares no list or dict with the defaults,
     the caller's dict or another result."""
     if runner == "package":
         from prosedag.parsers import markdown_parser as module
@@ -73,7 +73,7 @@ def test_load_config_results_share_no_mutable_state(
         ("packaged", 1),  # packaged config: Requirement has no Speed qualifier
         ("cwd-config", 0),
         ("explicit-config", 0),
-        ("missing-config", 1),  # H8: config error, not _BUNDLED_DEFAULTS
+        ("missing-config", 1),  # config error, not _BUNDLED_DEFAULTS
         ("invalid-config", 1),
     ],
 )
@@ -102,7 +102,7 @@ def test_config_branch_decides_strict_qualifiers(
 def test_missing_config_checked_before_dispatch(
     layout: str, argv: list[str], tmp_path: Path
 ) -> None:
-    """H4 item 7: a missing --config fails for every parser, command and target."""
+    """A missing --config fails for every parser, command and target."""
     doc = tmp_path / "ws"
     doc.mkdir()
     if layout == "file":
@@ -129,7 +129,7 @@ def test_missing_config_checked_before_dispatch(
 def test_explicit_config_error_exits_nonzero(
     branch: str, message: str, command: list[str], tmp_path: Path
 ) -> None:
-    """Regression (H8): a bad --config path fails loudly in both runners."""
+    """Regression: a bad --config path fails loudly in both runners."""
     argv, cwd = _parity_setup(tmp_path, "unknown-qualifier", branch)
     expected = message.format(path=argv[argv.index("--config") + 1])
     for result in (
@@ -180,9 +180,9 @@ def test_explicit_config_error_every_command_and_layout(
 def test_empty_directory_reports_an_invalid_config(
     run: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
 ) -> None:
-    """P4-7: a graph command on a directory with no .md file reports an invalid
+    """A graph command on a directory with no .md file reports an invalid
     explicit --config (exit 1, naming the file); with a valid config or none it
-    stays 'No .md files found'. P4-5: 'missing.md --config <bad> lint' exits 1."""
+    stays 'No .md files found'. 'missing.md --config <bad> lint' exits 1."""
     empty = tmp_path / "empty"
     empty.mkdir()
     bad = tmp_path / "shape.json"
@@ -215,7 +215,7 @@ _CONFIG_RECORDING_PARSER = (
 def test_cli_reads_the_config_once(
     run: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
 ) -> None:
-    """P4-6: a command reads the config once, so an invalid cwd graph_config.json
+    """A command reads the config once, so an invalid cwd graph_config.json
     warns once, and the output is that of the same command without the file; a
     --parser module still receives the --config value unchanged."""
     docs = {
@@ -264,8 +264,8 @@ _ALL_COMMANDS = [
 def test_config_error_comes_before_a_missing_path(
     run: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
 ) -> None:
-    """P5-33 (config-error-first): every command loads the config before it looks at
-    the input path; with a valid config or none, the missing path is reported."""
+    """Every command loads the config before it looks at the input path; with a valid
+    config or none, the missing path is reported."""
     (tmp_path / "shape.json").write_text('{"types": 5}', encoding="utf-8")
     (tmp_path / "ok.json").write_text("{}", encoding="utf-8")
     for command in _ALL_COMMANDS:
@@ -301,7 +301,7 @@ _BAD_SHAPE_CONFIGS = {
 def test_config_with_bad_shape_exits_1(
     name: str, layout: str, command: list[str], tmp_path: Path
 ) -> None:
-    """config-json-shape: a ConfigError naming the file, both runners."""
+    """A ConfigError naming the file, both runners."""
     text, message = _BAD_SHAPE_CONFIGS[name]
     config = tmp_path / "bad.json"
     config.write_text(text, encoding="utf-8")
@@ -321,7 +321,7 @@ def test_config_with_bad_shape_exits_1(
 
 @pytest.mark.parametrize("name", [*_BAD_SHAPE_CONFIGS, "missing", "undecodable"])
 def test_lint_validates_config_with_no_files(name: str, tmp_path: Path) -> None:
-    """P3-3: lint on a directory with no .md files still validates an explicit
+    """`lint` on a directory with no .md files still validates an explicit
     --config: a missing, undecodable or wrongly shaped one exits 1, both runners."""
     empty = tmp_path / "empty"
     empty.mkdir()
@@ -355,7 +355,7 @@ _UNDECODABLE_CONFIGS = {
 
 @pytest.mark.parametrize("name", list(_UNDECODABLE_CONFIGS))
 def test_undecodable_config_is_a_config_error(name: str, tmp_path: Path) -> None:
-    """P3-2: an explicit --config json.loads cannot decode exits 1 without a
+    """An explicit --config json.loads cannot decode exits 1 without a
     traceback; as a discovered cwd graph_config.json it warns and falls back."""
     doc = tmp_path / "a.md"
     doc.write_text("# A\n\n- **Goal (P):** p.\n  - **Claim (A):** a.\n", encoding="utf-8")
@@ -385,7 +385,7 @@ def test_undecodable_config_is_a_config_error(name: str, tmp_path: Path) -> None
 def test_config_too_deep_to_copy_is_a_config_error_in_cli(
     run: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
 ) -> None:
-    """P4-2: an explicit --config deepcopy cannot copy exits 1 naming the file, no
+    """An explicit --config deepcopy cannot copy exits 1 naming the file, no
     traceback; as a discovered cwd graph_config.json it warns and falls back."""
     doc = tmp_path / "a.md"
     doc.write_text("# A\n\n- **Goal (P):** p.\n  - **Claim (A):** a.\n", encoding="utf-8")
@@ -408,8 +408,8 @@ def test_config_too_deep_to_copy_is_a_config_error_in_cli(
 def test_config_without_relations_has_an_open_vocabulary(
     run: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
 ) -> None:
-    """P3-8 (relation-vocabulary-scope): a config file that omits 'relations' checks no
-    relation; with no config the default list applies; a user list is never merged."""
+    """A config file that omits 'relations' checks no relation; with no config the default
+    list applies; a user list is never merged (relation-vocabulary-scope)."""
     doc = "# Doc\n\n**Claim (A):** a. [-> @claim:b ({rel})]\n\n**Claim (B):** b.\n"
     for rel in ("frobnicates", "depends_on"):
         (tmp_path / f"{rel}.md").write_text(doc.format(rel=rel), encoding="utf-8")
@@ -433,8 +433,8 @@ def test_config_without_relations_has_an_open_vocabulary(
 def test_config_setting_only_relations_keeps_packaged_types(
     run: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
 ) -> None:
-    """P4-54 (config-defaults-source): a config that sets only 'relations' takes
-    'types' and 'containment_defaults' from the packaged config."""
+    """A config that sets only 'relations' takes 'types' and 'containment_defaults' from
+    the packaged config (config-defaults-source)."""
     doc = tmp_path / "t.md"
     doc.write_text(
         "**Goal (G):** g.\n\n- **Mitigation (M):** m.\n- **Question (Q):** q.\n",
@@ -457,8 +457,8 @@ def test_config_error_line_is_one_line(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Regression (P8-10): a line-splitting character in a --config name is a numeric
-    character reference in the Error: line (P6-25), for every config error, parser and
+    """Regression: a line-splitting character in a --config name is a numeric
+    character reference in the Error: line, for every config error, parser and
     command; ConfigError itself keeps the raw name."""
     from prosedag.parsers.markdown_parser import ConfigError, load_config
 
