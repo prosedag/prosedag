@@ -13,16 +13,6 @@ This page says what is planned for proseDAG, in which order, and what stays out.
 
 That is not shown yet. proseDAG can check that a graph is sound. No measurement shows so far that the graph helps a person or an agent to find mistakes, or to answer questions, better than plain text and a search do. The steps below make the tool complete enough to measure this. The experiments come after them.
 
-## Next: outputs and queries
-
-These make an annotated workspace useful in daily work. They do not depend on each other.
-
-- **Clean Markdown export** ([#159](https://github.com/prosedag/prosedag/issues/159)). Writes the document without the proseDAG syntax, for readers who do not need it. The annotated file stays as it is.
-- **SARIF output** ([#160](https://github.com/prosedag/prosedag/issues/160)). Writes the findings of `check` and `lint` in a standard format, so that GitHub and editors show each one at its line.
-- **A diff command** ([#161](https://github.com/prosedag/prosedag/issues/161)). Compares two versions of a workspace. It says what changed in the graph and which nodes depend on the change, which a text diff does not show.
-- **A search command** ([#162](https://github.com/prosedag/prosedag/issues/162)). Finds a node by its words. The other queries need an exact ID or alias.
-- **Options for `ancestors` and `descendants`** ([#163](https://github.com/prosedag/prosedag/issues/163)). A depth limit, a relation filter and JSON output, so that an answer on a large graph stays short enough to use.
-
 ## Then: agents without a shell
 
 - **MCP server** ([#164](https://github.com/prosedag/prosedag/issues/164)). Lets chat apps and assistants that cannot run a command query a workspace. It only reads, and it holds no graph logic of its own, so its answers are those of the command line. It comes after the search and query options, so that the tools it offers are stable.

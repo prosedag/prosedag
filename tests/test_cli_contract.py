@@ -2680,7 +2680,7 @@ def test_format_value_stays_on_one_export_error_line(
     brk = _NAME_BREAKS[breaks]
     value, written = (_FORMAT_VALUE_KINDS[kind].format(b=b) for b in (brk, _one_line(brk)))
     line = {
-        "unknown": f"Unknown format '{written}'. Built-ins: json, mermaid. "
+        "unknown": f"Unknown format '{written}'. Built-ins: json, mermaid, and markdown in the export command. "
         "Or pass a module path: 'pkg.module:function'.",
         "unloadable": f"cannot load formatter '{written}': ModuleNotFoundError: "
         f"No module named {'no' + brk + 'mod'!r}",

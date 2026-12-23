@@ -81,7 +81,7 @@ prosedag diff OLD NEW [--config PATH] [--parser MODULE] [--json]
 | `search "<words>" [--type TYPE] [--limit N] [--json]` | Nodes that match the words, best first, over ID, aliases, topic and lead sentence; an exact ID or alias comes first. One line each: ID, aliases, `file:line`, lead sentence |
 | `ancestors <id> [--depth N] [--relation NAME] [--json]` | All nodes that reach `<id>` upstream. `--depth` stops after N steps, `--relation` (repeatable) follows only those relations, and `--json` gives each node's place, distance and the edge that reached it |
 | `descendants <id> [--depth N] [--relation NAME] [--json]` | All nodes reachable downstream from `<id>`, with the same options |
-| `export [--format FORMAT]` | Export graph: `mermaid` (default), `json`, or registered plugin |
+| `export [--format FORMAT]` | Export graph: `mermaid` (default), `json`, or registered plugin. `markdown` writes the documents as [plain Markdown](docs/agentic_use.md#clean-markdown-export) without the proseDAG syntax (`--headers keep\|drop`, `--out-dir DIR`) |
 | `diff OLD NEW [--json]` | What changed in the graph between two files or two directories: nodes and edges, who cited a removed or renamed node, what has a path to a changed one, new cycles. It takes no `<document>` before it, and it does not compare the text of nodes |
 | `lint [--strict-lint] [--format sarif]` | Advisory near-miss warnings for the default grammar (e.g. a misspelled type, a missing colon), and hints (`H_` codes: `H_UNTYPED_ARROW` for an arrow reference such as `[→ @a]`, with the `[ref: @a]` to write instead); the summary counts them apart (`N warning(s), M hint(s)`); `--strict-lint` exits 1 on any warning and ignores hints; `--format sarif` writes the findings as SARIF 2.1.0 |
 

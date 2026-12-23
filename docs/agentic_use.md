@@ -47,6 +47,37 @@ An agent that can run shell commands can call the CLI as a tool and read both ou
 
 ---
 
+## Clean Markdown export
+
+The annotated file is the source of truth. `export --format markdown` writes the same text without the proseDAG syntax, for reading, publishing, evaluation or training data.
+
+```bash
+prosedag doc.md export --format markdown > clean.md
+prosedag ./docs export --format markdown --out-dir ./clean
+```
+
+| Source | Default (`--headers keep`) | `--headers drop` |
+|---|---|---|
+| `**Decision (Use Postgres) [@DB]:** We chose it.` | `**Use Postgres:** We chose it.` | `We chose it.` |
+
+**What goes.** The type, qualifier and alias tags of a declaration; typed, untyped and `[ref: ]` citations, with the spaces before them; `> [edge: ]` and `> [meta: ]` lines. A line, list item or blockquote that nothing is left in goes too, with one of the two blank lines around it. A citation that is a link's text goes with its link. The text never gets the cited node's topic.
+
+**What stays.** Everything the parser does not read as syntax: code, HTML comments, front matter, a malformed header or citation, a header that stands after other words. Every character outside what is removed stays, line endings included, so a document with no annotation comes out byte for byte the same. The command never writes to an input.
+
+**A sentence built around a citation reads worse without it.** `As [ref: @a] shows, ...` becomes `As shows, ...`. A relation written only in the syntax is also gone, so compare the annotated and the clean text only on questions that the clean text can answer.
+
+**When the text left would become something else.** Where removing a citation leaves a line that would start a list, a quote, a heading or another block, its first punctuation mark gets a backslash (`[ref: @a] - x` becomes `\- x`). The spaces before a citation go with it, but one stays unless a space, the end of the line or closing punctuation follows (`see [ref: @a](x)` keeps the space before `(x)`). A `<` gets no backslash, so a hidden comment never turns into visible text, and neither does `[^`, so a footnote stays a footnote. With `--headers drop`, a header stays as a bold label if the text after it would otherwise be read as another block (`**Claim (A):** - x` becomes `**A:** - x`). A blank line is added where removing a block would join the blocks around it.
+
+**The result is checked.** Before anything is written, the command parses the result again, and compares the source and the result as CommonMark with tables. It writes nothing and exits 1 if the result would still declare a node, cite something or hold a metadata or edge line; if a character that is not part of the syntax would be lost; or if the Markdown would change: a line that moves into or out of a list, quote, code block or table, or a paragraph or heading that shows something else, such as a new link or a lost hard break. The message names the line of the syntax, the line where the change would show if that is another one, and what to change. Two cases have their own advice. A list item that continues after a `> [meta: ]` or `> [edge: ]` quote written at the margin needs the quote indented into the item. A `[meta: ]` or `[edge: ]` line without `>` under a quoted one needs its own `>`.
+
+Some changes follow from removing text and are accepted. Two lists that had only the removed text between them become one list, which may then have space between its items, and its numbers run on. Two indented code blocks in the same position join into one. A quote joins a deeper quote that follows the removed text. An empty `>` line next to removed text can go with it.
+
+**Folders.** A folder needs `--out-dir DIR`, which gets one file per input at the same relative path. The command checks every input and output before it writes the first file, and refuses with exit 1 an output that is an input, lies inside the input folder or exists already. There is no option to overwrite. If writing a later file fails (a full disk, say), the files written before it stay. As with every command on a folder, two declarations of one ID are an error.
+
+The command reads the default grammar only, so another `--parser` is an error.
+
+---
+
 ## Citation resolution
 
 A citation can name its target in four forms:

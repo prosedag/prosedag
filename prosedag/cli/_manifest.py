@@ -494,8 +494,23 @@ COMMANDS: list[dict[str, Any]] = [
         "name": "export",
         "description": (
             "Serialise the graph in a named format. "
-            "Built-ins: json, mermaid. "
-            "Third-party: entry-point name or 'pkg.module:fn'. Exit 1 on an unknown format, "
+            "Built-ins: json, mermaid, and markdown, which writes the documents "
+            "themselves without their proseDAG syntax. "
+            "Third-party: entry-point name or 'pkg.module:fn'. "
+            "--format markdown removes type, qualifier and alias tags, typed, untyped "
+            "and [ref: ] citations, and '> [edge: ]' and '> [meta: ]' lines, as the "
+            "default parser reads them; what it does not read (code, HTML comments, a "
+            "malformed header or citation) stays. It never writes to an input, and every "
+            "character outside what it removes stays, line endings included. A file is "
+            "written to stdout; a folder needs --out-dir (else exit 2). It takes the "
+            "default --parser only. It exits 1, with nothing written, when an output "
+            "would be an input, lies inside the input folder or exists already, when "
+            "removing the syntax would lose other text or change how the Markdown "
+            "left is read, or when "
+            "the result, parsed again, would still hold a node, edge, ref or metadata "
+            "line; the message names the source line. A write error on a later file "
+            "leaves the files written before it. "
+            "Exit 1 on an unknown format, "
             "a formatter that cannot be loaded, a third-party formatter that raises an "
             "exception, or a mermaid label or relation whose str() raises."
         ),
@@ -504,7 +519,28 @@ COMMANDS: list[dict[str, Any]] = [
             "--format": {
                 "type": "string",
                 "default": "mermaid",
-                "description": "Output format. Built-ins: json, mermaid. Or 'pkg.module:fn'.",
+                "description": (
+                    "Output format. Built-ins: json, mermaid, markdown. Or 'pkg.module:fn'."
+                ),
+            },
+            "--headers": {
+                "type": "string",
+                "default": None,
+                "description": (
+                    "--format markdown only (else exit 2). keep, the default: a header "
+                    "becomes a bold label with its topic and colon, '**Use Postgres:**'. "
+                    "drop: the whole header goes; a label stays where the text after it "
+                    "would otherwise become a list, quote, heading, table or other block."
+                ),
+            },
+            "--out-dir": {
+                "type": "string",
+                "default": None,
+                "description": (
+                    "--format markdown only (else exit 2). Write one file per input "
+                    "under this folder, at the input's path relative to the input "
+                    "folder. There is no overwrite option. An empty name is exit 2."
+                ),
             },
         },
         "output": {
@@ -520,11 +556,14 @@ COMMANDS: list[dict[str, Any]] = [
                 "Mermaid graph TD block (fenced code block). A flow edge is drawn "
                 "dashed (A -. \"rel\" .-> B)."
             ),
+            "markdown": "The document without its proseDAG syntax; with --out-dir, files.",
             "custom": "Return value of the named formatter function.",
         },
         "examples": [
             "prosedag doc.md export --format json",
             "prosedag doc.md export --format mermaid",
+            "prosedag doc.md export --format markdown",
+            "prosedag ./docs export --format markdown --out-dir ./clean",
             "prosedag doc.md export --format 'my_pkg.d2:format_d2'",
         ],
     },
@@ -831,6 +870,7 @@ GLOBAL_FLAGS: dict[str, dict[str, Any]] = {
         "default": "prosedag.parsers.markdown_parser",
         "description": (
             "Importable module exporting parse(doc_path, config=None) -> GraphIR. "
+            "export --format markdown takes only the default. "
             "lint and check's strict flags accept only the default."
         ),
     },
@@ -857,7 +897,7 @@ NOTES = [
     "Usage: 'prosedag <document> [--config PATH] [--parser MODULE] <command> [command arguments]'. <document>, a Markdown file or a directory of them, is required except with --schema, --version or --help, and for diff, which is called as 'prosedag diff OLD NEW'.",
     "Node IDs use the format @type:slug (e.g. @argument:source-orthogonality). Aliases [@ALIAS] and file.md#@id targets resolve to that ID through one workspace-wide resolver.",
     "The 'nodes' field in check --json counts declared nodes only; edge endpoints that resolve to no declared node are not counted.",
-    "Exit codes: 0 = success; 1 = a check / cycles failure, lint --strict-lint warnings, or an error (missing input path, a path or directory that cannot be read, a found path that is not a regular file, a file that is not UTF-8 text, a document with content nested 100 or more levels deep, missing or invalid --config, parser import failure, a --parser result that is not a GraphIR, lint with a --parser other than the default, check --strict-qualifiers or --strict-metadata with a --parser other than the default, an ancestors or descendants --relation that no edge has, diff of one file and one directory, unknown or unloadable export format, a third-party formatter that raises, a mermaid label or relation that cannot be written, node not found); 2 = usage error (argparse: no command, unknown argument, missing node ID; check --json with a --format other than json; or --schema followed by a word when no command name is given); 120 = stdout was closed before all output was written (for example by 'head'); the command's own exit code is lost.",
+    "Exit codes: 0 = success; 1 = a check / cycles failure, lint --strict-lint warnings, or an error (missing input path, a path or directory that cannot be read, a found path that is not a regular file, a file that is not UTF-8 text, a document with content nested 100 or more levels deep, missing or invalid --config, parser import failure, a --parser result that is not a GraphIR, lint with a --parser other than the default, check --strict-qualifiers or --strict-metadata with a --parser other than the default, export --format markdown with another parser, a refused output or a result it cannot make safely, an ancestors or descendants --relation that no edge has, diff of one file and one directory, unknown or unloadable export format, a third-party formatter that raises, a mermaid label or relation that cannot be written, node not found); 2 = usage error (argparse: no command, unknown argument, missing node ID; check --json with a --format other than json; export --format markdown of a folder without --out-dir, or --headers or --out-dir with another format or an empty folder name; or --schema followed by a word when no command name is given); 120 = stdout was closed before all output was written (for example by 'head'); the command's own exit code is lost.",
     "Fatal, exit 1, message prefixed with the code: E_DUPLICATE_NODE_ID (two declarations produce one canonical ID, or an alias equals another node's canonical ID).",
     "Single-file variant: standalone/prosedag_cli.py — same parser and engine, no package install required.",
 ]

@@ -50,15 +50,16 @@ from __future__ import annotations
 SECTIONS = [
     ("1. IR", PKG / "ir.py"),
     ("2. Parser", PKG / "parsers" / "markdown_parser.py"),
-    ("3. Linter", PKG / "linter.py"),  # needs load_config from the parser
-    ("4. Engine", PKG / "engine.py"),
-    ("5. Search", PKG / "search.py"),
-    ("6. SARIF", PKG / "sarif.py"),
-    ("7. Diff", PKG / "diff.py"),
-    ("8. Formatters", PKG / "formatters" / "mermaid.py"),
-    ("9. Formatter registry", PKG / "formatters" / "__init__.py"),
-    ("10. Manifest", PKG / "cli" / "_manifest.py"),
-    ("11. CLI", PKG / "cli" / "query.py"),
+    ("3. Clean export", PKG / "parsers" / "markdown_clean.py"),
+    ("4. Linter", PKG / "linter.py"),  # needs load_config from the parser
+    ("5. Engine", PKG / "engine.py"),
+    ("6. Search", PKG / "search.py"),
+    ("7. SARIF", PKG / "sarif.py"),
+    ("8. Diff", PKG / "diff.py"),
+    ("9. Formatters", PKG / "formatters" / "mermaid.py"),
+    ("10. Formatter registry", PKG / "formatters" / "__init__.py"),
+    ("11. Manifest", PKG / "cli" / "_manifest.py"),
+    ("12. CLI", PKG / "cli" / "query.py"),
 ]
 
 # Lines matching these patterns are removed from every section body.

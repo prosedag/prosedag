@@ -121,6 +121,6 @@ def get_formatter(name: str) -> Callable[..., str]:
 
     raise ValueError(
         f"Unknown format '{name}'. "
-        f"Built-ins: {', '.join(_BUILTINS)}. "
+        f"Built-ins: {', '.join(_BUILTINS)}, and markdown in the export command. "
         "Or pass a module path: 'pkg.module:function'."
     )
