@@ -8,6 +8,8 @@ import importlib.metadata
 import io
 import json
 import os
+import random
+import re
 import subprocess
 import sys
 from collections.abc import Callable
@@ -920,6 +922,8 @@ def test_ambiguous_alias_citation_fails_check(
         assert ambiguous == []
         return
     assert proc.returncode == 1
+    first = str(tmp_path / "a.md")
+    second = str(tmp_path / "b.md") if layout == "cross-file" else first
     assert ambiguous == [
         {
             "code": "E_AMBIGUOUS_TARGET",
@@ -927,6 +931,9 @@ def test_ambiguous_alias_citation_fails_check(
             "message": "Alias '@DUP' is declared by 2 nodes: @claim:one, @claim:two",
             "target": "@DUP",
             "candidates": ["@claim:one", "@claim:two"],
+            "file": first,
+            "line": 5,
+            "locations": [[first, 3], [second, 3 if layout == "cross-file" else 7]],
         }
     ]
     assert report["ambiguous_targets"] == {"@DUP": ["@claim:one", "@claim:two"]}
@@ -1063,6 +1070,8 @@ def test_sourceless_edge_is_orphan_edge(
             "source": f"{path}:root",
             "target": "@claim:x",
             "relation": "supports",
+            "file": str(path),
+            "line": next(i for i, line in enumerate(doc.splitlines(), 1) if "@claim:x" in line),
         }
     ]
     text = run(str(path), "check")
@@ -1342,18 +1351,25 @@ def test_check_json_codes_cycles_and_isolated_nodes(
             "category": "cycles",
             "message": "Cycle: @claim:a -> @claim:b -> @claim:a",
             "cycle": [["@claim:a", "@claim:b"], ["@claim:b", "@claim:a"]],
+            "file": str(path),
+            "line": 5,
+            "locations": [[str(path), 5], [str(path), 7]],
         },
         {
             "code": "E_ORPHAN_NODE",
             "category": "orphans",
             "message": "Node '@claim:m' has no incoming or outgoing edge",
             "node": "@claim:m",
+            "file": str(path),
+            "line": 9,
         },
         {
             "code": "E_ORPHAN_NODE",
             "category": "orphans",
             "message": "Node '@claim:z' has no incoming or outgoing edge",
             "node": "@claim:z",
+            "file": str(path),
+            "line": 3,
         },
     ]
     text = run(str(path), "check")
@@ -4965,3 +4981,324 @@ def test_lint_fails_on_the_nesting_limit_and_reads_the_rest(
         ["ws/a.md:1", "[E_NESTING_LIMIT]"],
         ["ws/a.md:5", "[W_UNKNOWN_RELATION]"],
     ]
+
+
+def _places(findings: list[dict[str, Any]]) -> list[tuple[str, Any, Any]]:
+    return [(f["code"], f["file"], f["line"]) for f in findings]
+
+
+@pytest.mark.parametrize("run", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
+def test_check_json_cycle_locations_first_line_and_containment(
+    run: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
+) -> None:
+    """S21 [diagnostic-reporting]: one place per edge of a cycle, the first line of an
+    edge written twice, the child's line for a containment edge."""
+    (tmp_path / "a.md").write_text(
+        "**Claim (A):** a.\n\n- **Claim (B):** b [-> @claim:c (supports)].\n", encoding="utf-8"
+    )
+    (tmp_path / "b.md").write_text(
+        "**Claim (C):** c\n[-> @claim:a (supports)]\n[-> @claim:a (supports)].\n\n"
+        "> [edge: supports] -> @claim:a\n",
+        encoding="utf-8",
+    )
+    report = json.loads(run("./", "check", "--json", cwd=tmp_path).stdout)
+    (cycle,) = report["findings"]
+    assert cycle["cycle"] == [
+        ["@claim:a", "@claim:b"], ["@claim:b", "@claim:c"], ["@claim:c", "@claim:a"],
+    ]
+    assert cycle["locations"] == [["a.md", 3], ["a.md", 3], ["b.md", 2]]
+    assert (cycle["file"], cycle["line"]) == ("a.md", 3)
+    assert list(cycle)[-4:] == ["cycle", "file", "line", "locations"]
+
+
+@pytest.mark.parametrize("run", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
+@pytest.mark.parametrize(
+    "first",
+    [
+        "x [-> @DUP (supports)].",
+        "x [ref: @DUP].",
+        "x [-> @DUP].",
+        "> [edge: supports] -> @DUP",
+        "x [ref: b.md#@DUP].",
+    ],
+    ids=["typed", "ref", "untyped", "edge-block", "file-part"],
+)
+def test_check_json_ambiguous_alias_first_citation(
+    run: Callable[..., subprocess.CompletedProcess[str]], first: str, tmp_path: Path
+) -> None:
+    """The first citation of an ambiguous alias, in the order check reads the files."""
+    (tmp_path / "a.md").write_text(f"**Claim (N):** n.\n\n{first}\n", encoding="utf-8")
+    (tmp_path / "b.md").write_text(
+        "**Claim (One) [@DUP]:** [ref: @DUP].\n\n**Claim (Two) [@DUP]:** two.\n",
+        encoding="utf-8",
+    )
+    report = json.loads(run(".", "check", "--json", cwd=tmp_path).stdout)
+    (found,) = [f for f in report["findings"] if f["code"] == "E_AMBIGUOUS_TARGET"]
+    assert (found["file"], found["line"]) == ("a.md", 3)
+    assert found["locations"] == [["b.md", 1], ["b.md", 3]]
+
+
+@pytest.mark.parametrize("run", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
+@pytest.mark.parametrize("name", ["d.md", "a#b c.md", "@x.md", "./@x.md", " lead.md", "x#@claim:a.md"])
+def test_check_json_places_in_oddly_named_files(
+    run: Callable[..., subprocess.CompletedProcess[str]], name: str, tmp_path: Path
+) -> None:
+    """A root-level citation has no node to take its file from: the file is still
+    the document as typed, as a declared node's is."""
+    (tmp_path / name).write_text(
+        "r [-> @claim:gone (supports)] [ref: nowhere.md#@claim:a].\n\n"
+        "**Claim (A):** a [-> @claim:gone (supports)].\n\n"
+        "> [edge: supports] -> other.md#@claim:lost\n\n"
+        "**Claim (B):** b.\n\n"
+        "> [edge: supports] -> no.md#@claim:a\n",
+        encoding="utf-8",
+    )
+    report = json.loads(run(name, "check", "--json", cwd=tmp_path).stdout)
+    assert _places(report["findings"]) == [
+        ("E_ORPHAN_EDGE", name, 1),
+        ("E_TARGET_NOT_FOUND", name, 3),
+        ("E_FILE_NOT_FOUND", name, 5),
+        ("E_FILE_NOT_FOUND", name, 1),
+        ("E_FILE_NOT_FOUND", name, 9),
+    ]
+
+
+_UNPLACED_PARSER = '''\
+from types import SimpleNamespace
+
+def parse(doc_path, config=None):
+    return SimpleNamespace(
+        nodes={"a", "b", "c", "d", "e"},
+        edges=[("a", "b", "r"), ("b", "a", "r"), ("c", "zzz", "r"), ("ghost", "a", "r"),
+               ("d", "DUP", "r")],
+        attrs=ATTRS,
+    )
+'''
+
+
+@pytest.mark.parametrize("run", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
+@pytest.mark.parametrize(
+    "attrs",
+    [
+        "None",
+        "{}",
+        "{n: SimpleNamespace(aliases=['DUP'] if n in 'de' else [], parent_id=p, line=None)"
+        " for n, p in zip('abcde', [None, 'a', None, None, None])}",
+    ],
+    ids=["none", "empty", "no-lines"],
+)
+def test_check_json_places_are_null_when_a_parser_records_none(
+    run: Callable[..., subprocess.CompletedProcess[str]], attrs: str, tmp_path: Path
+) -> None:
+    """A --parser may leave out attrs, edge_sites, source_file, lines and refs."""
+    parser = _UNPLACED_PARSER.replace("ATTRS", attrs)
+    (tmp_path / "unplaced.py").write_text(parser, encoding="utf-8")
+    (tmp_path / "d.md").write_text("x\n", encoding="utf-8")
+    env = {"PYTHONPATH": os.pathsep.join([str(tmp_path), str(ROOT)])}
+    proc = run(str(tmp_path / "d.md"), "--parser", "unplaced", "check", "--json", env=env)
+    findings = json.loads(proc.stdout)["findings"]
+    assert findings
+    assert all((f["file"], f["line"]) == (None, None) for f in findings), findings
+    for f in findings:
+        assert all(p == [None, None] for p in f.get("locations", []))
+
+
+def _random_workspace(seed: int) -> dict[str, list[tuple[str, str | None]]]:
+    """Each file's lines, each with the ID of the node it is written under."""
+    rng = random.Random(seed)
+    names = rng.sample(["a.md", "b#c.md", "d e.md", "@f.md"], rng.randint(1, 3))
+    count = rng.randint(2, 6)
+    ids = [f"@claim:n{i}" for i in range(count)]
+    targets = ids + ids + ["@DUP", "@claim:ghost", f"{names[0]}#{ids[0]}", "no.md#@claim:n1"]
+
+    def cite() -> str:
+        target = rng.choice([t for t in targets if " " not in t])
+        return rng.choice([f"[-> {target} (supports)]", f"[ref: {target}]", f"[-> {target}]"])
+
+    files: dict[str, list[tuple[str, str | None]]] = {name: [] for name in names}
+    for name in names:
+        files[name] += [(f"root {cite()}", None), ("", None)]
+    for i, node in enumerate(ids):
+        lines = files[rng.choice(names)]
+        alias = " [@DUP]" if i < 2 and seed % 2 else ""
+        lines.append((f"**Claim (N{i}){alias}:** x {cite()}", node))
+        lines += [(cite(), node) for _ in range(rng.randint(0, 2))]
+        lines.append(("", None))
+        if rng.random() < 0.4:
+            lines += [(f"> [edge: supports] -> {rng.choice(ids + ['@DUP'])}", node), ("", None)]
+        if rng.random() < 0.3:
+            child = f"@claim:c{i}"
+            lines += [(f"- **Claim (C{i}):** y [-> {node.upper()}]", child), ("", None)]
+            lines.insert(len(lines) - 1, (f"  [-> {rng.choice(ids)} (supports)]", child))
+    return files
+
+
+@pytest.mark.parametrize("run", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
+def test_check_json_places_point_at_what_is_written(
+    run: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
+) -> None:
+    """Over many workspaces: each finding's file and line holds what it reports."""
+    seen: set[str] = set()
+    for seed in range(60):
+        files = _random_workspace(seed)
+        root = tmp_path / str(seed)
+        root.mkdir()
+        for name, lines in files.items():
+            (root / name).write_text("".join(f"{t}\n" for t, _ in lines), encoding="utf-8")
+        report = json.loads(run(".", "check", "--json", cwd=root).stdout)
+
+        def at(place: tuple[str, int], files: Any = files) -> tuple[str, str | None]:
+            return files[place[0]][place[1] - 1]
+
+        def declared(nid: str, place: tuple[str, int]) -> bool:
+            return f"({nid.split(':')[1].upper()})" in at(place)[0]
+
+        def cites(text: str, target: str) -> bool:
+            names = [target] + (["@DUP"] if target in ("@claim:n0", "@claim:n1") else [])
+            return any(re.search(rf"(-> |ref: |#){re.escape(n)}(?![\w:-])", text) for n in names)
+
+        everywhere = [
+            (name, number)
+            for name in sorted(files)
+            for number in range(1, len(files[name]) + 1)
+        ]
+        for f in report["findings"]:
+            place = (f["file"], f["line"])
+            text, owner = at(place)
+            seen.add(f["category"])
+            why = (seed, f, text)
+            match f["category"]:
+                case "orphans":
+                    assert declared(f["node"], place), why
+                case "cycles":
+                    assert list(place) == f["locations"][0], why
+                    for (u, v), p in zip(f["cycle"], f["locations"], strict=True):
+                        line, source = at(p)
+                        written = source == u and cites(line, v)
+                        assert written or (declared(v, p) and "- **" in line), (why, u, v, line)
+                case "orphan_edges":
+                    assert owner is None and cites(text, f["target"]), why
+                case "dangling_edges":
+                    written = rf"-> {re.escape(f['target'])}( \(|$)"
+                    assert owner == f["source"] and re.search(written, text), why
+                case "dangling_refs":
+                    assert list((f["line"], owner or f["sites"][0][1])) == f["sites"][0], why
+                    assert cites(text, f["target"]), why
+                case "ambiguous_targets":
+                    first = next(p for p in everywhere if re.search(r"(-> |ref: )@DUP\b", at(p)[0]))
+                    assert place == first, why
+                    for nid, p in zip(f["candidates"], f["locations"], strict=True):
+                        assert declared(nid, p), why
+                case "provenance_mismatches":
+                    assert f"{f['cited_file']}#" in text, why
+    assert seen == {
+        "orphans", "cycles", "orphan_edges", "dangling_edges", "dangling_refs",
+        "ambiguous_targets", "provenance_mismatches",
+    }
+
+
+@pytest.mark.parametrize("run", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
+def test_check_json_wrong_file_citation_and_edge_block_have_their_own_lines(
+    run: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
+) -> None:
+    """A typed citation and then an edge block, written twice, naming the same wrong
+    file: the citation's line, and the block's first line."""
+    (tmp_path / "d.md").write_text(
+        "**Claim (A):** a.\n\n**Claim (B):** b\n[-> no.md#@claim:a (supports)].\n\n"
+        "> [edge: supports] -> no.md#@claim:a\n> [edge: supports] -> no.md#@claim:a\n",
+        encoding="utf-8",
+    )
+    report = json.loads(run("d.md", "check", "--json", cwd=tmp_path).stdout)
+    assert [(f["location"], f["line"]) for f in report["findings"]] == [
+        ("@claim:b:4", 4),
+        ("edge:@claim:b", 6),
+    ]
+
+
+@pytest.mark.parametrize("run", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
+def test_check_json_cycle_edge_of_two_relations_takes_the_first_line(
+    run: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
+) -> None:
+    (tmp_path / "d.md").write_text(
+        "**Claim (A):** a\n[-> @claim:b (supports)]\n[-> @claim:b (implements)].\n\n"
+        "**Claim (B):** b [-> @claim:a (supports)].\n",
+        encoding="utf-8",
+    )
+    report = json.loads(run("d.md", "check", "--json", cwd=tmp_path).stdout)
+    (cycle,) = report["findings"]
+    assert cycle["locations"] == [["d.md", 2], ["d.md", 5]]
+
+
+# A --parser whose graph is the JSON in the document, so that each case states what
+# the parser records.
+_JSON_PARSER = '''\
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+def parse(doc_path, config=None):
+    data = json.loads(Path(doc_path).read_text(encoding="utf-8"))
+    default = {"source_file": doc_path, "line": 1, "aliases": [], "parent_id": None}
+    attrs = {n: SimpleNamespace(**{**default, **a}) for n, a in data["nodes"].items()}
+    return SimpleNamespace(
+        nodes=set(attrs),
+        edges=[tuple(e) for e in data.get("edges", [])],
+        attrs=attrs,
+        refs={t: [tuple(s) for s in sites] for t, sites in data.get("refs", {}).items()},
+        edge_sites=[tuple(s) for s in data.get("edge_sites", [])],
+    )
+'''
+_DUP = {"aliases": ["D"]}
+
+
+@pytest.mark.parametrize("run", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
+@pytest.mark.parametrize(
+    ("files", "code", "expected"),
+    [
+        # A containment edge and a written one look alike without edge_sites.
+        (
+            {"d.md": {"nodes": {"a": {}, "b": {"parent_id": "a", "line": 3}},
+                      "edges": [["a", "b", "r"], ["b", "a", "r"]]}},
+            "E_CYCLE",
+            {"file": "d.md", "line": None, "locations": [["d.md", None], ["d.md", None]]},
+        ),
+        # An edge with no site may be the first citation of the alias.
+        (
+            {"d.md": {"nodes": {"a": {}, "b": _DUP, "c": _DUP},
+                      "edges": [["a", "D", "r"]], "refs": {"D": [[5, "b"]]}}},
+            "E_AMBIGUOUS_TARGET",
+            {"file": None, "line": None},
+        ),
+        # So may a citation with no usable line.
+        (
+            {"d.md": {"nodes": {"a": _DUP, "b": _DUP}, "refs": {"D": [[0, "a"], [9, "b"]]}}},
+            "E_AMBIGUOUS_TARGET",
+            {"file": None, "line": None},
+        ),
+        # Neither file is one that check reads, so neither comes first.
+        (
+            {
+                "d.md": {"nodes": {"a": {**_DUP, "source_file": "x.md"}}, "refs": {"D": [[7, "a"]]}},
+                "e.md": {"nodes": {"b": {**_DUP, "source_file": "y.md"}}, "refs": {"D": [[3, "b"]]}},
+            },
+            "E_AMBIGUOUS_TARGET",
+            {"file": None, "line": None},
+        ),
+    ],
+    ids=["containment", "edge-without-site", "line-zero", "unknown-files"],
+)
+def test_check_json_gives_no_uncertain_place_for_a_parser(
+    run: Callable[..., subprocess.CompletedProcess[str]],
+    files: dict[str, Any],
+    code: str,
+    expected: dict[str, Any],
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "jsonparser.py").write_text(_JSON_PARSER, encoding="utf-8")
+    for name, data in files.items():
+        (tmp_path / name).write_text(json.dumps(data), encoding="utf-8")
+    env = {"PYTHONPATH": os.pathsep.join([str(tmp_path), str(ROOT)])}
+    target = "." if len(files) > 1 else "d.md"
+    proc = run(target, "--parser", "jsonparser", "check", "--json", cwd=tmp_path, env=env)
+    (found,) = [f for f in json.loads(proc.stdout)["findings"] if f["code"] == code]
+    assert {key: found[key] for key in expected} == expected

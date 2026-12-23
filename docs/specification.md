@@ -1326,7 +1326,7 @@ Tests a schema for one type and for `"*"`: the allowed value and the `"*"` key p
 
 ### 6.1 **S15 [`data-model`]** Data Types
 
-*This section describes the implemented model. Fields marked **planned** are not emitted yet (roadmap Phase 4, SARIF output). The provenance objects in the X2 [workspace-example] graph output illustrate the planned shape.*
+*This section describes the implemented model. Fields marked **planned** are not emitted yet (planned for the SARIF output). The provenance objects in the X2 [workspace-example] graph output illustrate the planned shape.*
 
 ```typescript
 interface Node {            // GraphIR: id in `nodes`, the rest in `attrs[id]` (NodeAttr)
@@ -1481,6 +1481,21 @@ Two nodes linked both ways by a relation the config classes `flow` form a cycle 
 `prosedag check` reports findings by category in text mode (dangling edges, provenance, cycles, …). In `check --json`, every finding carries exactly one stable `code` from the codes named in this specification. A code that the tool does not emit yet is reserved. Fatal errors (`E_DUPLICATE_NODE_ID`) are printed with the code as the message prefix. Cycles and isolated nodes are findings like any other, coded `E_CYCLE` and `E_ORPHAN_NODE`; the `cycles` and `orphans` keys of `check --json` stay. There is one `E_CYCLE` per strongly connected component of the causal subgraph that contains a cycle (a self-loop included; S17 [causal-acyclicity]), and one `E_ORPHAN_NODE` per isolated node, in a deterministic order. An edge counts for its ends whether or not the other end is a declared node: a node whose only edge is dangling, or the target of an orphan edge, is not isolated. A typed citation whose target no node declares is one finding, under `dangling_edges`, in single-file and in workspace mode, not a second one under `dangling_refs` (several citations of one edge are counted as S22 [finding-units] says, below) (the `dangling_refs` key of `check --json` may still list its site); an untyped citation of the same target, from the same source or another, is still a finding of its own in workspace mode (S22 [finding-units]). An untyped citation of an undeclared target is a finding (`E_TARGET_NOT_FOUND`) only in workspace mode (more than one file); in a single document it stays in `refs` and `check --json` lists it under `dangling_refs`. A reference citation (F8 [ref-citation]) is an untyped citation here and in S22 [finding-units] below (S6 [citation-grammar], *Reference citation*). A lint hint (`H_UNTYPED_ARROW`, S5 [compiler-linter-split]) is never a `check` finding. The table of codes under *7.1 Diagnostic Codes*, below, is part of this rule.
 
 **Where a dangling edge is written.** A `dangling_edges` finding of `check --json` has a `file` and a `line`, and its `Dangling edges:` line in text mode ends with both. They name the first place in `edge_sites` (S15 [data-model]) that writes the edge of that finding with a target of its code (S22 [finding-units], below). With the default parser every such finding has one. With a parser that records no entry for the edge, they name a citation of it in `refs` when that is certain; otherwise `file` and `line` are `null` and the text line has none; a parser that records a line but no `source_file` gives a `line` with a `null` `file`.
+
+**Where a finding is written.** Every finding of `check --json` has a `file` and a `line`, the place to go to fix it. Text output gives no location beyond what the paragraph above says. `file` is the source node's `source_file` (S15 [data-model]); for a source with no node (EC1 [root-level-citation]) it is the compiled file that the label `<file>:root` names, spelled the same way. Lines are 1-based. *First* means first in the order in which `check` reads the files, then by line.
+
+- `E_ORPHAN_NODE`: the node's declaration.
+- `E_CYCLE`: where the first edge of `cycle` is written (`locations`, below).
+- `E_ORPHAN_EDGE`: where the edge is first written.
+- A `dangling_edges` finding: as above.
+- A `dangling_refs` finding: the first site in its `sites`.
+- `E_AMBIGUOUS_TARGET`: the first citation of the alias, a citation in `refs` or an F6 [cross-boundary-edge] line with a source node.
+- A `provenance_mismatches` finding: the citation that names the file, at its site or its F6 [cross-boundary-edge] line.
+- A qualifier or metadata finding: the line that its message is about, with the file named as `lint` names it (a `.` segment or a repeated `/` of a single document's path is dropped).
+
+Two findings also have `locations`, a list of `[file, line]` pairs. For `E_CYCLE` it has one pair per edge of `cycle`, in the same order: where that edge is first written, as for a dangling edge (its causal relations only; S17 [causal-acyclicity]). A containment edge (F3 [containment-edge]) has no line of its own and takes the declaration of the child. For `E_AMBIGUOUS_TARGET` it has one pair per entry of `candidates`, in the same order: that node's declaration.
+
+A location that is not certain is not given: `line` is `null`, and `file` is `null` unless it is known without the line (in `locations`, `[file, null]` or `[null, null]`), except that a `dangling_edges` finding with no line has no file either. With the default parser every `file` and `line` is set. A parser may record no `attrs`, `edge_sites`, `refs`, `source_file` or `line`. Only a `dangling_edges` finding takes an edge's line from `refs`; a cycle or an orphan edge takes it from `edge_sites` alone, and a containment edge is told from a written one only by a parser that records `edge_sites`. An ambiguous alias has no first citation when an edge that cites it has no site in `edge_sites`, when a citation of it has no usable line, or, with several files, when the file of a citation is not one that `check` reads.
 
 Plain case: a dangling edge counts for its source, so only the node with no edge at all is isolated: one `E_TARGET_NOT_FOUND` and one `E_ORPHAN_NODE` (S21 [diagnostic-reporting]).
 
@@ -2253,5 +2268,6 @@ This appendix is not normative. It maps each decision that changed the text abov
 | `public-references` | 2026-12-23 | Appendix: Decision history (the intro names no file outside the repository; no change of meaning) |
 | `history-note-wording` | 2026-12-23 | Appendix: Decision history (the closing note names the two corrections to the illustrative code in words; no change of meaning) |
 | `header-not-first` | 2026-12-23 | S5 [compiler-linter-split] (`W_HEADER_NOT_FIRST`: a declaration header after only a label on its line, or after a table cell's `\|`, declares no node; what a label is); §7.1 (the `W_HEADER_NOT_FIRST` row) |
+| `finding-locations` | 2026-12-23 | S21 [diagnostic-reporting] (*Where a finding is written*: every `check --json` finding has `file` and `line`; `locations` on a cycle and an ambiguous alias), S15 [data-model] (the planned fields are planned for the SARIF output) |
 
 Two corrections also changed the illustrative code and walkthrough: §4.3 step 3 resolves the relation after the pop, and §4.2 commits candidates only at document end.

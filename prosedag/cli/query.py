@@ -36,15 +36,20 @@ from prosedag.ir import (
     ValidationResult,
     _bound_edge,
     _bound_endpoint,
+    _bound_source,
     _cross_edges,
+    _declared_attrs,
     _edge_sites,
     _ir_shape_error,
+    _is_line,
     _name_owners,
     _provenance_matches,
     _refs,
+    _split_named,
     _split_target,
     _unique_owners,
     bind_targets,
+    is_flow,
     merge,
     ref_binder,
     resolve_target,
@@ -258,6 +263,8 @@ class _Workspace:
     typed_edges: Counter[tuple[str, str, str]]
     # ir.edge_sites as parsed, each end as written (ir.edge_sites is bound).
     written_edge_sites: list[tuple[str, str, str, int]]
+    # ir.edges as parsed, each end as written (ir.edges is bound).
+    written_edges: list[tuple[str, str, str]]
 
 
 def _parser_config(args: argparse.Namespace) -> Any:
@@ -395,6 +402,7 @@ def _compile(args: argparse.Namespace) -> _Workspace:
     typed_edges = Counter((u, v, rel) for u, v, rel in ir.edges)
     typed_edges -= Counter((u, v, rel) for u, v, rel in _cross_edges(ir))
     written_edge_sites = list(_edge_sites(ir))
+    written_edges = list(ir.edges)
     ir, result, dag = compile_ir(ir, root_paths=root_paths)
     return _Workspace(
         target,
@@ -408,6 +416,7 @@ def _compile(args: argparse.Namespace) -> _Workspace:
         texts,
         typed_edges,
         written_edge_sites,
+        written_edges,
     )
 
 
@@ -644,6 +653,163 @@ def _rel_text(rel: Any) -> str:
     return _one_line(f"{rel}")
 
 
+# A file and a line, each None when it is not known.
+_Place = tuple[str | None, int | None]
+_NOWHERE: _Place = (None, None)
+
+
+class _Places:
+    """Where check's findings are written (S21 [diagnostic-reporting]). Each index
+    is built once, so no finding scans all the edges or refs. A file or a line that
+    is not certain is None."""
+
+    def __init__(self, ws: _Workspace) -> None:
+        self.ws = ws
+        self.owners = _name_owners(ws.ir)
+        self.resolver = _unique_owners(self.owners)
+        self.declared = _declared_attrs(ws.ir)
+        # (target, source), both as written, → the lines of its refs sites.
+        self.cited: dict[tuple[str, str], list[int]] = {}
+        for target, sites in ws.written_refs.items():
+            for line, src in sites:
+                self.cited.setdefault((target, src), []).append(line)
+        # The files in the order check reads them.
+        self.order = {path: i for i, path in enumerate(ws.root_paths)}
+        # The '<file>:root' label of a source with no node → its file, under each
+        # spelling the parser and binding give it; the plain one wins.
+        self.root_files = {f"./{path}:root": path for path in ws.root_paths}
+        for path in ws.root_paths:
+            label = f"{path}:root"
+            self.root_files[label] = self.root_files[label.strip()] = path
+        # Each bound edge → its first line in edge_sites.
+        self.site_lines: dict[tuple[str, str, str], int] = {}
+        for u, v, rel, line in ws.written_edge_sites:
+            edge = self._bound((u, v, rel))
+            self.site_lines[edge] = min(line, self.site_lines.get(edge, line))
+        # Each pair of bound ends → the relations of its causal edges.
+        classes = getattr(ws.ir, "relation_classes", None) or {}
+        self.causal: dict[tuple[str, str], list[str]] = {}
+        for u, v, rel in ws.ir.edges:
+            if not is_flow(classes, rel):
+                self.causal.setdefault((u, v), []).append(rel)
+
+    def _bound(self, edge: tuple[str, str, str]) -> tuple[str, str, str]:
+        return _bound_edge(self.owners, self.resolver, edge)
+
+    def _name(self, target: str) -> str:
+        """The name a written target cites, without a file part."""
+        return _split_named(self.owners, target)[1]
+
+    def _source(self, source: str) -> str:
+        return _bound_source(self.owners, self.resolver, source)
+
+    def node(self, nid: str) -> _Place:
+        """Where the node nid is declared."""
+        attr = self.declared.get(nid)
+        file = getattr(attr, "source_file", None)
+        line = getattr(attr, "line", None)
+        return f"{file}" if file else None, line if _is_line(line) else None
+
+    def file(self, source: str) -> str | None:
+        """The file that the citations of source are written in."""
+        bound = self._source(source)
+        if bound in self.ws.ir.nodes:
+            return self.node(bound)[0]
+        return self.root_files.get(source) or self.root_files.get(bound)
+
+    def at(self, source: str, line: object) -> _Place:
+        return self.file(source), line if isinstance(line, int) and _is_line(line) else None
+
+    def edge(self, edge: tuple[str, str, str]) -> _Place:
+        """Where the bound edge is first written, by edge_sites alone."""
+        return self.at(edge[0], self.site_lines.get(edge))
+
+    def cycle(self, cycle: list[tuple[str, str]]) -> list[_Place]:
+        """Where each edge of a causal cycle is written, in its order. A containment
+        edge is written nowhere itself: it takes the place of the child."""
+        places = []
+        for u, v in cycle:
+            edges = [(u, v, rel) for rel in self.causal.get((u, v), [])]
+            lines = [self.site_lines[e] for e in edges if e in self.site_lines]
+            if lines:
+                places.append(self.at(u, min(lines)))
+            # Only a parser that records edge sites shows that no citation wrote it.
+            elif self.site_lines and getattr(self.declared.get(v), "parent_id", None) == u:
+                places.append(self.node(v))
+            else:
+                places.append((self.file(u), None))
+        return places
+
+    def ambiguous(self) -> dict[str, _Place]:
+        """Each ambiguous alias → its first citation, by the order of the files and
+        then the line: a citation in refs, or an edge of a declared source."""
+        aliases = self.ws.result.ambiguous_targets
+        sites: dict[str, list[tuple[str, int]]] = {alias: [] for alias in aliases}
+        for (target, src), lines in self.cited.items():
+            alias = self._name(target)
+            if alias in sites:
+                sites[alias] += [(src, line) for line in lines]
+        sited: set[tuple[str, str]] = set()
+        for u, v, _, line in self.ws.written_edge_sites:
+            sited.add((u, v))
+            alias = self._name(v)
+            if alias in sites and self._source(u) in self.ws.ir.nodes:
+                sites[alias].append((u, line))
+        # An edge with no site may be the first citation.
+        unknown = {
+            self._name(v)
+            for u, v, _ in self.ws.written_edges
+            if (u, v) not in sited and self._source(u) in self.ws.ir.nodes
+        }
+        return {
+            alias: _NOWHERE if alias in unknown else self._first(found)
+            for alias, found in sites.items()
+        }
+
+    def _first(self, sites: list[tuple[str, int]]) -> _Place:
+        """The first of the sites, or nowhere when that is not certain: a site has
+        no usable line, or one of several files is not one check reads."""
+        places = [self.at(src, line) for src, line in sites]
+        if any(line is None for _, line in places) or (
+            len(self.ws.files) > 1 and any(file not in self.order for file, _ in places)
+        ):
+            return _NOWHERE
+        return min(
+            places,
+            key=lambda p: (self.order.get(p[0] or "", 0), p[1] or 0),
+            default=_NOWHERE,
+        )
+
+    def provenance(self) -> list[_Place]:
+        """Where each provenance mismatch is cited, in the order of the result."""
+        refs = {
+            f"{src}:{line}": (src, line)
+            for (_, src), lines in self.cited.items()
+            for line in lines
+        }
+        # The lines of edge_sites that hold no citation in refs: the F6
+        # [cross-boundary-edge] lines, which a location 'edge:<source>' stands for.
+        in_refs = {(t, src, line) for (t, src), lines in self.cited.items() for line in lines}
+        blocks: dict[tuple[str, str, str], int] = {}
+        for u, v, _, line in self.ws.written_edge_sites:
+            file_spec, name = _split_named(self.owners, v)
+            if file_spec and name in self.resolver and (v, u, line) not in in_refs:
+                key = (self.resolver[name], file_spec, self._source(u))
+                blocks[key] = min(line, blocks.get(key, line))
+        places = []
+        for nid, cited_file, _, location in self.ws.result.provenance_mismatches:
+            if location in refs:
+                places.append(self.at(*refs[location]))
+            else:
+                source = location.removeprefix("edge:")
+                places.append(self.at(source, blocks.get((nid, cited_file, source))))
+        return places
+
+
+def _located(place: _Place) -> dict[str, Any]:
+    return {"file": place[0], "line": place[1]}
+
+
 def _check_findings(
     ws: _Workspace,
     cycles: list[list[tuple[str, str]]],
@@ -656,24 +822,30 @@ def _check_findings(
 
     Order is fixed: one cycle per cyclic strongly connected component
     (sorted), isolated nodes (sorted), then the validation
-    categories.
+    categories. Each has a 'file' and a 'line' (S21 [diagnostic-reporting]).
     """
     result = ws.result
-    findings = [
-        _finding(
-            code="E_CYCLE",
-            category="cycles",
-            message="Cycle: " + " -> ".join([u for u, _ in cycle] + [cycle[-1][1]]),
-            cycle=[[u, v] for u, v in cycle],
+    places = _Places(ws)
+    findings = []
+    for cycle in cycles:
+        at = places.cycle(cycle)
+        findings.append(
+            _finding(
+                code="E_CYCLE",
+                category="cycles",
+                message="Cycle: " + " -> ".join([u for u, _ in cycle] + [cycle[-1][1]]),
+                cycle=[[u, v] for u, v in cycle],
+                **_located(at[0]),
+                locations=[list(p) for p in at],
+            )
         )
-        for cycle in cycles
-    ]
     findings += [
         _finding(
             code="E_ORPHAN_NODE",
             category="orphans",
             message=f"Node '{nid}' has no incoming or outgoing edge",
             node=nid,
+            **_located(places.node(nid)),
         )
         for nid in sorted(orphans)
     ]
@@ -687,8 +859,9 @@ def _check_findings(
             source=u.strip(),
             target=v,
             relation=rel,
+            **_located(places.edge(_bound_edge(places.owners, places.resolver, (u, w, rel)))),
         )
-        for (u, _, rel), v, message in zip(
+        for (u, w, rel), v, message in zip(
             result.orphan_edges,
             _orphan_targets(ws),
             _orphan_edge_messages(result),
@@ -718,9 +891,11 @@ def _check_findings(
                 message=f"Citation target '{t}' not found",
                 target=t,
                 sites=[[ln, s] for ln, s in sites],
+                **_located(places.at(sites[0][1], sites[0][0])),
             )
             for t, sites in sorted(result.untyped_dangling_cites.items())
         ]
+    first_cited = places.ambiguous()
     findings += [
         _finding(
             code="E_AMBIGUOUS_TARGET",
@@ -728,6 +903,8 @@ def _check_findings(
             message=f"Alias '{t}' is declared by {len(ids)} nodes: {', '.join(ids)}",
             target=t,
             candidates=ids,
+            **_located(first_cited[t]),
+            locations=[list(places.node(nid)) for nid in ids],
         )
         for t, ids in result.ambiguous_targets.items()
     ]
@@ -740,8 +917,11 @@ def _check_findings(
             cited_file=cf,
             actual_file=af,
             location=loc,
+            **_located(at),
         )
-        for nid, cf, af, loc in result.provenance_mismatches
+        for (nid, cf, af, loc), at in zip(
+            result.provenance_mismatches, places.provenance(), strict=True
+        )
     ]
     findings += [
         _finding(
