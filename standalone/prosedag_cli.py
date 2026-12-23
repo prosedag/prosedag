@@ -8345,7 +8345,7 @@ from typing import Any
 
 # The version of the tool, which --version prints. pyproject.toml, the skill, the
 # README install line and CHANGELOG.md state it too (tests/meta/test_packaging.py).
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 
 _FINDING = (
     "Each finding: {code, category, message, ...detail}. category names the "
