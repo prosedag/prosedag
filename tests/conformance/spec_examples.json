@@ -19171,6 +19171,35 @@
           "E_ORPHAN_NODE"
         ],
         "edges": [],
+        "lint": [],
+        "nodes": {
+          "@claim:real": {
+            "aliases": [],
+            "line": 7,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "Real",
+            "type": "Claim"
+          }
+        },
+        "refs": {}
+      },
+      "files": {
+        "example.md": "﻿---\n\n**Claim (Hidden):** hidden.\n\n---\n\n**Claim (Real):** real.\n"
+      },
+      "id": "immutable-syntax-8",
+      "line": 155,
+      "rule": "S14 immutable-syntax",
+      "source": "docs/conformance/immutable-syntax.md"
+    },
+    {
+      "config": null,
+      "expected": {
+        "check": [
+          "E_ORPHAN_NODE"
+        ],
+        "edges": [],
         "lint": [
           "W_CONTINUATION_HEADER"
         ],
