@@ -731,7 +731,7 @@ def _untyped_arrow_hints(
 
 
 def _emphasis_header_warnings(
-    tok: Token, em_idx: int, types: set[str], line: int, file_path: str
+    tok: Token, md_env: dict, em_idx: int, types: set[str], line: int, file_path: str
 ) -> list[LintWarning]:
     """W_EMPHASIS_HEADER: a header in emphasis, not Strong, declares no node.
 
@@ -740,14 +740,14 @@ def _emphasis_header_warnings(
     children, content = tok.children or [], tok.content
     span, has_colon = _span_payload(children, em_idx)
     # Any topic, and any alias tag: a malformed one does not hide the emphasis.
-    header, alias_rule = _header_and_alias_rule(span)
+    written_tag = partial(_written_tag, tok, md_env)
+    header, alias_rule, bad_tag = _header_and_alias_rule(span, written_tag=written_tag)
     if not (has_colon and header and header[0] in types):
         return []
-    bad = next((a for a in header[3] if not alias_is_well_formed(a)), None)
-    if bad is not None:
+    if bad_tag is not None:
         # The same alias in double asterisks would be W_MALFORMED_HEADER.
         fix = (
-            f"Its alias tag '[{bad}]' is malformed too: an alias must be {_ALIAS_RULE}. "
+            f"Its alias tag '{bad_tag}' is malformed too: an alias must be {_ALIAS_RULE}. "
             "Fix the alias and write the header in double asterisks."
         )
     elif alias_rule is not None:
@@ -807,19 +807,20 @@ def _header_and_alias_rule(
     span: str,
     unspaced: bool = False,
     written_tag: Callable[[int, int], str | None] | None = None,
-) -> tuple[tuple[str, str | None, str, list[str]] | None, str | None]:
-    """A Strong span's header shape, and the alias rule it breaks, if any.
+) -> tuple[tuple[str, str | None, str, list[str]] | None, str | None, str | None]:
+    """A span's header shape, the alias rule it breaks, if any, and the broken tag.
 
     Every bracket after the topic is an alias tag (S4 [header-grammar] rule 3), so
     '[REQ]' and '[@REQ#3]' are broken ones, and so are brackets that are no run of
     tags ('[@a[b]]', '[@ok][@b]', '(A)[@a]', '[@a] x'): there the topic ends
     at the first ')' a '[' follows. A broken alias hides no other header warning,
     so the shape is returned with it. unspaced is header_shape's. written_tag gives
-    the source of a part of span, for the rule to quote the broken tag as written.
+    the source of a part of span, to quote the broken tag as written; the rule holds
+    that quote too. No tag is returned for brackets that are no run of tags.
     """
     header = header_shape(span, unspaced=unspaced)
     if header:
-        return header, None
+        return header, None, None
     header = header_shape(span, any_alias=True, unspaced=unspaced)
     if header:
         index, bad = next(
@@ -828,16 +829,16 @@ def _header_and_alias_rule(
         # The tags end the span, so theirs are its last bracket pairs.
         tag = list(_ALIAS_TAG_RE.finditer(span))[index - len(header[3])]
         quoted = (written_tag and written_tag(*tag.span())) or f"[{bad}]"
-        return header, f"its alias tag '{quoted}' must be {_ALIAS_RULE}"
+        return header, f"its alias tag '{quoted}' must be {_ALIAS_RULE}", quoted
     pm = (_UNSPACED_HEADER_PREFIX_RE if unspaced else _NODE_HEADER_PREFIX_RE).match(span)
     tags = _TOPIC_THEN_BRACKET_RE.search(span, pm.end()) if pm else None
     if pm is None or tags is None:
-        return None, None
+        return None, None, None
     topic = span[pm.end() : tags.start()]
     return (pm.group(1), pm.group(2) or None, topic, []), (
         "what follows its topic must be alias tags, each whitespace (spaces or tabs) and then "
         f"'[@Alias]', where an alias is {_ALIAS_RULE}"
-    )
+    ), None
 
 
 def _topic_rule(topic: str) -> str:
@@ -965,8 +966,9 @@ def _written_span(
 
 
 def _written_tag(tok: Token, env: dict, start: int, end: int) -> str | None:
-    """The source of an alias tag, from start to end in the text of tok's first Strong
-    span (_span_payload), with a line break as one space (`env` as for inline_tokens).
+    """The source of an alias tag, from start to end in the text of the Strong or
+    emphasis span that opens tok (_span_payload), with a line break as one space (`env`
+    as for inline_tokens).
 
     That text has no markup and decodes escapes and entities, so the tag is put together
     from the source of the tokens it covers; markup at its edges is not part of it.
@@ -974,7 +976,8 @@ def _written_tag(tok: Token, env: dict, start: int, end: int) -> str | None:
     no token keeps, or an edge of it is inside a code span.
     """
     tokens = inline_tokens(tok, env)
-    first = next(i for i, c in enumerate(tokens) if c.type == "strong_open")
+    # Only blank text precedes that span, so its opener is the first of either kind.
+    first = next(i for i, c in enumerate(tokens) if c.type in ("em_open", "strong_open"))
     parts: list[tuple[int, str, Token]] = []  # each token's offset in the text, and its text
     text = ""
     for c in tokens[first + 1 : span_close_index(tokens, first)]:
@@ -1525,7 +1528,7 @@ def _header_warnings(
         return []
 
     if children[first_idx].type == "em_open":
-        return _emphasis_header_warnings(tok, first_idx, types, line, file_path)
+        return _emphasis_header_warnings(tok, md_env, first_idx, types, line, file_path)
 
     if children[first_idx].type != "strong_open":
         return []
@@ -1552,7 +1555,7 @@ def _strong_header_warnings(
     # The header's shape, whatever its topic and alias tags hold: a malformed topic
     # or alias tag hides no warning.
     written_tag = partial(_written_tag, tok, md_env)
-    header, alias_rule = _header_and_alias_rule(raw_span, written_tag=written_tag)
+    header, alias_rule, _ = _header_and_alias_rule(raw_span, written_tag=written_tag)
     # Two near misses of that shape: no space before the topic of a header with a
     # colon (without one, 'Type(x)' reads as a function call), and one other
     # punctuation mark where the colon belongs.
@@ -1560,7 +1563,7 @@ def _strong_header_warnings(
     if not header and has_colon:
         source = _linked_qualifier_source(children, first_idx, tok.content)
         # A linked qualifier's span is read from the source, so its tags are as written.
-        header, alias_rule = _header_and_alias_rule(
+        header, alias_rule, _ = _header_and_alias_rule(
             source or raw_span, unspaced=True, written_tag=None if source else written_tag
         )
         unspaced = header is not None
