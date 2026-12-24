@@ -246,6 +246,24 @@ def test_line_break_in_body_reads_as_one_space(tmp_path: Path, body: str, item: 
     assert parse(str(doc), _TEST_CONFIG).attrs["@claim:a"].lead_sentence == "one two."
 
 
+def test_colon_after_a_header_that_holds_one_is_body_text(tmp_path: Path) -> None:
+    """The last character in the span that is not whitespace is the header's colon
+    (S4 [header-grammar]), so a colon after the span stays in the body."""
+    doc = tmp_path / "t.md"
+    doc.write_text("**Claim (A):&nbsp;**: x.\n", encoding="utf-8")
+    assert parse(str(doc), _TEST_CONFIG).attrs["@claim:a"].lead_sentence == ": x."
+
+
+def test_whitespace_at_the_end_of_a_body_keeps_ref_citations_out_of_the_lead(
+    tmp_path: Path,
+) -> None:
+    """A body is stripped of all whitespace, so the '[ref:' citations in it are
+    still found and left out of the lead sentence."""
+    doc = tmp_path / "t.md"
+    doc.write_text("**Claim (A):** x [ref: @claim:a].&nbsp;\n", encoding="utf-8")
+    assert parse(str(doc), _TEST_CONFIG).attrs["@claim:a"].lead_sentence == "x ."
+
+
 def test_lead_sentence_spans_a_line_break(tmp_path: Path) -> None:
     """Regression: a lead sentence, and a citation in it, may wrap across lines."""
 
@@ -2645,8 +2663,8 @@ _WHITESPACE = [
 
 @pytest.mark.parametrize("char", _WHITESPACE, ids=lambda c: f"U+{ord(c):04X}")
 def test_one_set_of_whitespace_around_a_header(char: str, tmp_path: Path) -> None:
-    """The pre-filter, the start of the payload and the space before the colon skip the
-    same characters (S4 [header-grammar], *Whitespace*)."""
+    """The pre-filter, the start of the payload and the space before the colon and
+    after it skip the same characters (S4 [header-grammar], *Whitespace*)."""
     # CommonMark reads no reference to these; written literally they are text.
     written = char if char in "\x0b\x1c\x1d\x1e\x1f\x85" else f"&#{ord(char)};"
     for text in (
@@ -2657,13 +2675,20 @@ def test_one_set_of_whitespace_around_a_header(char: str, tmp_path: Path) -> Non
         f"**Claim (a){written}:** x.\n",
         # The empty tag lets the span close after a literal character.
         f"**Claim (a){written}<b></b>**: x.\n",
+        f"**Claim (a):{written}<b></b>** x.\n",
     ):
         assert list(_parse_text(tmp_path, text).nodes) == ["@claim:a"], repr(text)
 
 
 @pytest.mark.parametrize("char", ["\u180e", "\u200b", "\u2060", "\ufeff"])
 @pytest.mark.parametrize(
-    "header", ["{0}**Claim (a):**", "**<b></b>{0}Claim (a):**", "**Claim (a){0}:**"]
+    "header",
+    [
+        "{0}**Claim (a):**",
+        "**<b></b>{0}Claim (a):**",
+        "**Claim (a){0}:**",
+        "**Claim (a):{0}<b></b>**",
+    ],
 )
 def test_an_invisible_character_is_no_whitespace(
     header: str, char: str, tmp_path: Path

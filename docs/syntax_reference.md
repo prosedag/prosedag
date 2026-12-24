@@ -47,7 +47,7 @@ Types can be further classified with a bracketed qualifier preceding the topic:
   3. `[...]` after parentheses is strictly an **Alias** and must begin with `@` (e.g., `[@OQ-01]`).
 
 ### Header Parsing Invariants
-* **Terminal Delimiter:** The colon `:` must terminate the `Strong` span (`**Type (Topic):**`) or appear as the immediately adjacent sibling token (`**Type (Topic)**:`). Bold spans lacking a colon are treated as ordinary prose emphasis.
+* **Terminal Delimiter:** The colon `:` must terminate the `Strong` span (`**Type (Topic):**`; white space after it inside the span, such as `&nbsp;`, is skipped) or appear as the immediately adjacent sibling token (`**Type (Topic)**:`). Bold spans lacking a colon are treated as ordinary prose emphasis.
 * **Nested Parentheses:** Topics may contain balanced nested parentheses:
   ```markdown
   **Decision (Eviction Policy (LRU)):** Use least-recently-used eviction.
