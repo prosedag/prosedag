@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Skill and guides
+
+- The worked example of the annotation guide keeps every word of its input, and the guide and the skill say that annotating changes no word, also in annotated sentences ([#255](https://github.com/prosedag/prosedag/issues/255)).
+- A sentence is a node when it depends on another one or another one depends on it. The old test left out exceptions and mitigations ([#256](https://github.com/prosedag/prosedag/issues/256)).
+- An item that relies on the rule of its own section cites that rule and the node that holds the item ([#257](https://github.com/prosedag/prosedag/issues/257)).
+- The edge goes from an exception to its rule, also when the rule names the exception. Exceptions can stay nested under their rule ([#258](https://github.com/prosedag/prosedag/issues/258)).
+- A clause keeps its label in the text and its form as a paragraph or a list item ([#259](https://github.com/prosedag/prosedag/issues/259)).
+- A paragraph that holds two rules is split between them, and the node of a section heading is a `Scope`, or a `Goal` when it states one ([#261](https://github.com/prosedag/prosedag/issues/261)).
+- The cycle check of the guide covers nesting edges, and says not to reverse a true edge. Smaller statements now agree between the guide, its prompt and the skill ([#260](https://github.com/prosedag/prosedag/issues/260)).
+
 ## 0.4.0 - 2026-12-24
 
 This version shows more of what the graph does not hold. `diff` lists new text outside every node, `check` names the files without a node and suggests a name for a mistyped citation target, and the guides cover partly annotated folders and documents that you cannot edit. The language did not change: a document gives the same nodes and edges as in 0.3.1.
