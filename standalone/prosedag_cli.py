@@ -9284,6 +9284,9 @@ COMMANDS: list[dict[str, Any]] = [
                 "flow subgraph has a cycle; information, never a failure)\\n"
                 "Orphans: [PASS/FAIL] + IDs\\n"
                 "Citations: [INFO] N sites, M resolved (information, never a failure)\\n"
+                "Files without nodes: [INFO] N, then one path a line, at most 10, then "
+                "'... and N more (--json lists all)' (folder only, when a file declares "
+                "no node; information, never a failure)\\n"
                 "then, when present: Orphan edges, Ambiguous, Dangling edges, "
                 "Dangling refs, Provenance, Qualifiers, Metadata"
             ),
@@ -9311,6 +9314,17 @@ COMMANDS: list[dict[str, Any]] = [
                             "refs lists them) and how many resolve to a declared node. "
                             "Information only: never a finding, never an exit-code "
                             "effect. 'refs --json' lists each site and its node."
+                        ),
+                    },
+                    "files_without_nodes": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": (
+                            "The files that declare no node, sorted, spelled as 'file' "
+                            "in a finding; [] when there is none. A single document "
+                            "without nodes is listed too. A file that has a node can "
+                            "still have sections without one. Information only: never a "
+                            "finding, never an exit-code effect."
                         ),
                     },
                     "cycles": {
@@ -10554,6 +10568,9 @@ class _Workspace:
     # Each file's blocks, in the order of files, when the caller asked for them;
     # empty otherwise, and for a --parser module.
     blocks: list[list[TextBlock]]
+    # Each file whose own parse declared no node, sorted, spelled as the parser got
+    # it, as 'file' in a finding is. A --parser module need fill no attrs.
+    files_without_nodes: list[str]
 
 def _parser_config(args: argparse.Namespace) -> Any:
     """The config for the parser. The default parser gets the loaded config, read
@@ -10760,19 +10777,20 @@ def _compile(
             sys.exit(_read_error(e.filename, e))
         if not files:
             sys.exit(f"No .md files found under '{_one_line(str(target))}'")
-        ir = merge(
-            [
-                _parse_document(
-                    parser_mod, str(f), config, args.parser, texts, documents, collected
-                )
-                for f in files
-            ]
-        )
+        parsed = {
+            str(f): _parse_document(
+                parser_mod, str(f), config, args.parser, texts, documents, collected
+            )
+            for f in files
+        }
+        ir = merge(list(parsed.values()))
     else:
         files = [target]
         ir = _parse_document(
             parser_mod, args.document, config, args.parser, texts, documents, collected
         )
+        parsed = {args.document: ir}
+    without_nodes = sorted(path for path, part in parsed.items() if not part.nodes)
 
     root_paths = root_relative_names(args.document, files)
     written_refs = {t: list(sites) for t, sites in _refs(ir).items()}
@@ -10795,6 +10813,7 @@ def _compile(
         written_edge_sites,
         written_edges,
         blocks,
+        without_nodes,
     )
 
 # ---------------------------------------------------------------------------
@@ -11526,6 +11545,8 @@ def _check_report(ws: _Workspace, checked: _Checked) -> dict[str, Any]:
         "edges": len(ws.dag.edges),
         # Information, never a finding: refs --json lists each site.
         "citations": _citation_counts(_citations(ws)),
+        # Information, never a finding: a gap in the graph, not an error in it.
+        "files_without_nodes": ws.files_without_nodes,
         "cycles": cycles[0] if cycles else None,
         # Flow cycles are information, never findings (S17 [causal-acyclicity]).
         "flow_cycles": [[[u, v] for u, v in w] for w in flow_cycles],
@@ -11558,6 +11579,9 @@ def _check_report(ws: _Workspace, checked: _Checked) -> dict[str, Any]:
         ),
     }
 
+# The files without nodes that check's text lists before it cuts the list.
+_FILES_SHOWN = 10
+
 def _print_cycles_verdict(cycles: list[list[tuple[str, str]]]) -> None:
     """check's 'Cycles:' line; several causal cycles follow it, one line each."""
     if not cycles:
@@ -11568,6 +11592,18 @@ def _print_cycles_verdict(cycles: list[list[tuple[str, str]]]) -> None:
         print(f"Cycles:        [FAIL] {len(cycles)}")
         for witness in cycles:
             print(f"  {_witness_text(witness)}")
+
+def _print_files_without_nodes(ws: _Workspace) -> None:
+    """check's lines for the files of a folder that declare no node, at most
+    _FILES_SHOWN of them; --json has all. A single document has its warning."""
+    paths = ws.files_without_nodes
+    if ws.files == [ws.target] or not paths:
+        return
+    print(f"Files without nodes: [INFO] {len(paths)}")
+    for path in paths[:_FILES_SHOWN]:
+        print(f"  {_one_line(path)}")
+    if len(paths) > _FILES_SHOWN:
+        print(f"  ... and {len(paths) - _FILES_SHOWN} more (--json lists all)")
 
 def _print_check_text(ws: _Workspace, checked: _Checked) -> None:
     cycles, orphans, result = checked.cycles, checked.orphans, ws.result
@@ -11592,6 +11628,7 @@ def _print_check_text(ws: _Workspace, checked: _Checked) -> None:
         f"Citations:     [INFO] {counts['sites']} sites, {counts['resolved']} resolved "
         "(refs --json lists each)"
     )
+    _print_files_without_nodes(ws)
     if result.orphan_edges:
         print(f"Orphan edges:  [FAIL] {len(result.orphan_edges)}")
         # The source stripped and the target as edges shows it, as binding keeps

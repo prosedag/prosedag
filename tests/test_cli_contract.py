@@ -2149,7 +2149,8 @@ def test_check_citation_count_with_an_empty_parser(
     assert proc.returncode == 0, proc.stderr
     assert json.loads(proc.stdout)["citations"] == {"sites": 0, "resolved": 0}
     proc = _empty_parser_run(run, tmp_path, "d", "check")
-    assert (proc.returncode, proc.stdout) == (0, _EMPTY_AUDIT), proc.stderr
+    audit = _EMPTY_AUDIT + "Files without nodes: [INFO] 1\n  d/x.md\n"
+    assert (proc.returncode, proc.stdout) == (0, audit), proc.stderr
     proc = _empty_parser_run(run, tmp_path, "d", "refs", "--json")
     assert json.loads(proc.stdout) == {"sites": 0, "resolved": 0, "citations": []}
 

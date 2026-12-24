@@ -134,6 +134,9 @@ COMMANDS: list[dict[str, Any]] = [
                 "flow subgraph has a cycle; information, never a failure)\\n"
                 "Orphans: [PASS/FAIL] + IDs\\n"
                 "Citations: [INFO] N sites, M resolved (information, never a failure)\\n"
+                "Files without nodes: [INFO] N, then one path a line, at most 10, then "
+                "'... and N more (--json lists all)' (folder only, when a file declares "
+                "no node; information, never a failure)\\n"
                 "then, when present: Orphan edges, Ambiguous, Dangling edges, "
                 "Dangling refs, Provenance, Qualifiers, Metadata"
             ),
@@ -161,6 +164,17 @@ COMMANDS: list[dict[str, Any]] = [
                             "refs lists them) and how many resolve to a declared node. "
                             "Information only: never a finding, never an exit-code "
                             "effect. 'refs --json' lists each site and its node."
+                        ),
+                    },
+                    "files_without_nodes": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": (
+                            "The files that declare no node, sorted, spelled as 'file' "
+                            "in a finding; [] when there is none. A single document "
+                            "without nodes is listed too. A file that has a node can "
+                            "still have sections without one. Information only: never a "
+                            "finding, never an exit-code effect."
                         ),
                     },
                     "cycles": {

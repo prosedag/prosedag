@@ -688,12 +688,20 @@ def test_discovered_config_the_os_cannot_inspect_warns(
         ), command
 
 
-_EMPTY_WORKSPACE_AUDIT = (
-    "=== Workspace Audit (2 files, 0 nodes, 0 edges) ===\n"
-    "Cycles:        [PASS] 0\nOrphans:       [PASS] 0\n"
-    + _CITATIONS_NONE
-    + "Dangling edges:[PASS] 0\nDangling refs: [PASS] 0\n"
-)
+def _without_nodes(*paths: str) -> str:
+    """check's list of the files of a folder that declare no node."""
+    head = f"Files without nodes: [INFO] {len(paths)}\n"
+    return head + "".join(f"  {path}\n" for path in paths)
+
+
+def _empty_workspace_audit(folder: str, *names: str) -> str:
+    return (
+        "=== Workspace Audit (2 files, 0 nodes, 0 edges) ===\n"
+        "Cycles:        [PASS] 0\nOrphans:       [PASS] 0\n"
+        + _CITATIONS_NONE
+        + _without_nodes(*(f"{folder}/{name}" for name in names))
+        + "Dangling edges:[PASS] 0\nDangling refs: [PASS] 0\n"
+    )
 
 
 @pytest.mark.parametrize("runner", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
@@ -717,13 +725,15 @@ def test_strict_qualifiers_reports_a_file_it_cannot_decode(
         "(drop the flag, omit --parser, or pass prosedag.parsers.markdown_parser)",
     )
     proc = _empty_parser_run(runner, tmp_path, "bad", "check")
-    assert (proc.returncode, proc.stdout) == (0, _EMPTY_AUDIT), proc.stderr
+    audit = _EMPTY_AUDIT + _without_nodes("bad/x.md")
+    assert (proc.returncode, proc.stdout) == (0, audit), proc.stderr
 
     (tmp_path / "dang").mkdir()
     (tmp_path / "dang" / "a.md").write_text("**Claim (A):** a.\n", encoding="utf-8")
     (tmp_path / "dang" / "x.md").symlink_to("gone.md")
     proc = _empty_parser_run(runner, tmp_path, "dang", "check")
-    assert (proc.returncode, proc.stdout) == (0, _EMPTY_WORKSPACE_AUDIT), proc.stderr
+    audit = _empty_workspace_audit("dang", "a.md", "x.md")
+    assert (proc.returncode, proc.stdout) == (0, audit), proc.stderr
 
 
 @pytest.mark.skipif(
@@ -747,8 +757,8 @@ def test_strict_qualifiers_reports_a_file_it_cannot_read(
         listed.chmod(0o600)
         unread.chmod(0)
         for given, name, audit in (
-            ("listed", "listed/x.md", _EMPTY_AUDIT),
-            ("k", "k/b.md", _EMPTY_WORKSPACE_AUDIT),
+            ("listed", "listed/x.md", _EMPTY_AUDIT + _without_nodes("listed/x.md")),
+            ("k", "k/b.md", _empty_workspace_audit("k", "a.md", "b.md")),
             ("k/b.md", "k/b.md", _EMPTY_AUDIT),
         ):
             for extra in ([], ["--json"]):
