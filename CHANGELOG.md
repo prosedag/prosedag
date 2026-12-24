@@ -8,6 +8,7 @@
 - The skill and the guides say what the graph cannot show and when to search the text as well, which way an edge points and how a nested node avoids a cycle, when not to annotate, and how to check that annotating kept the text. The skill lists the types, qualifiers and relations of the packaged config ([#226](https://github.com/prosedag/prosedag/issues/226)).
 - `export --format markdown` accepts a declaration header that wraps before its colon or between its alias tags, also in a quote or a list: the line break goes with the header, with the indentation and the `>` of the next line. Before, it refused some of these documents, and left the indentation or the line break before the colon in others ([#217](https://github.com/prosedag/prosedag/issues/217)).
 - `lint` also reports `W_MALFORMED_HEADER` for a qualifier with no space before the topic when a character reference such as `&#32;`, a tag or an image follows the topic. Before, it said nothing. A `lint --strict-lint` run that passed before can now exit 1 ([#223](https://github.com/prosedag/prosedag/issues/223)).
+- `export --format markdown` accepts a topic that starts with a citation and white space, as in `**Claim ([ref: @q] z):**`: the white space goes with the citation, line breaks too. Before, it refused the document, or left a hard line break at the start of the label ([#219](https://github.com/prosedag/prosedag/issues/219)).
 
 ## 0.3.0 - 2026-12-24
 

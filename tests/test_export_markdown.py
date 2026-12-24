@@ -324,6 +324,60 @@ def test_a_line_break_goes_with_the_header_as_a_space_does(
     assert _clean(source, "drop") == drop
 
 
+@pytest.mark.parametrize(
+    "source, keep, drop",
+    [
+        ("**Claim ([ref: @q] z):** x.\n", "**z:** x.\n", "x.\n"),
+        ("**Claim ( [ref: @q]\tz):** x.\n", "**z:** x.\n", "x.\n"),
+        ("**Claim ([ref: @q] [ref: @r] z):** x.\n", "**z:** x.\n", "x.\n"),
+        ("__Claim ([-> @q (supports)] z) [@a]:__ x.\n", "__z:__ x.\n", "x.\n"),
+        ("**Claim ([ref: @q] z)**: x.\n", "**z**: x.\n", "x.\n"),
+        ("**Claim (*[ref: @q]* z):** x.\n", "**z:** x.\n", "x.\n"),
+        ("**Claim ([ref: @q] *z*):** x.\n", "***z*:** x.\n", "x.\n"),
+        ("# **Claim ([ref: @q] z):** x\n", "# **z:** x\n", "# x\n"),
+        # Line breaks after the citation go too, hard ones with their backslash.
+        ("**Claim ([ref: @q]\nz):** x.\n", "**z:** x.\n", "x.\n"),
+        ("> **Claim ([ref: @q]  \n> z):** x.\n", "> **z:** x.\n", "> x.\n"),
+        ("- **Claim ([ref: @q] \\\n  z):** x.\n", "- **z:** x.\n", "- x.\n"),
+        ("**Claim (\\\n[ref: @q] z):** x.\n", "**z:** x.\n", "x.\n"),
+        (
+            "**Claim ([ref: @q]\\\n[ref: @r]\\\nz):** x.\n",
+            "**z:** x.\n",
+            "x.\n",
+        ),
+        (
+            "**Claim ([ref: @q]\n  [ref: @r]\nz):** x.\n",
+            "**z:** x.\n",
+            "x.\n",
+        ),
+        # A character reference and an escape are the author's text.
+        ("**Claim ([ref: @q] &nbsp;z):** x.\n", "**&nbsp;z:** x.\n", "x.\n"),
+        ("**Claim ([ref: @q] \\* z):** x.\n", "**\\* z:** x.\n", "x.\n"),
+        # No label is left of a topic that is only citations and line breaks.
+        ("**Claim ([ref: @q]\\\n[ref: @r]):** x.\n", "x.\n", "x.\n"),
+    ],
+)
+def test_a_citation_that_starts_a_topic_takes_the_space_after_it(
+    source: str, keep: str, drop: str
+) -> None:
+    assert _clean(source) == keep
+    assert _clean(source, "drop") == drop
+
+
+@pytest.mark.parametrize("gap", [" ", "\n", "\\\n"])
+@pytest.mark.parametrize("rest", ["**s** w", "**s** _t_", "*e* z", "`c` z", "(p) z"])
+def test_a_topic_after_a_citation_exports_as_without_it(gap: str, rest: str) -> None:
+    source = f"**Claim ([ref: @q]{gap}{rest}):** x.\n"
+    assert _clean(source) == _clean(f"**Claim ({rest}):** x.\n")
+
+
+def test_a_label_that_would_read_differently_is_refused() -> None:
+    """As without the citation: '****s**' closes no bold text before the '_'."""
+    for cited in ("[ref: @q] ", "[ref: @q]\\\n", ""):
+        with pytest.raises(CleanError, match="would change what a block shows"):
+            clean_spans(f"**Claim ({cited}**s** _t_)**: x.\n", _CONFIG)
+
+
 # What may stand between two parts of a header (HeaderWs, S4 [header-grammar]),
 # the tab also written as a character reference.
 _GAPS = (" ", "\t", "&#9;", "  ", "\t\t", " \t", "\t ", "&#9; \t")
