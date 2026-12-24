@@ -89,7 +89,7 @@ prosedag mcp ROOT [--config PATH]
 
 | Command | Output |
 |---|---|
-| `check` | Node/edge counts, cycle check (causal edges; flow cycles are listed as `[INFO]` and never fail), orphan check, dangling edge check, and an informational citation count (`Citations:` line, `citations` key in `--json`; never a failure). Pass a directory for multi-file workspace audit. `--json` for structured output; `--format sarif` for [code scanning](#github-code-scanning). |
+| `check` | Node/edge counts, cycle check (causal edges; flow cycles are listed as `[INFO]` and never fail), orphan check, dangling edge check, and an informational citation count (`Citations:` line, `citations` key in `--json`; never a failure). Pass a directory for multi-file workspace audit: it then also names the files that have no node (`Files without nodes:`, at most 10 paths; `files_without_nodes` in `--json` has all; never a failure). `--json` for structured output; `--format sarif` for [code scanning](#github-code-scanning). |
 | `cycles` | DAG acyclicity test on causal edges — exits 1 if a cycle is found; flow cycles are listed as allowed |
 | `chain` | Longest reasoning path over causal edges (nodes in topological order; ties go to the smallest node-ID sequence) |
 | `edges` | All typed directed edges |

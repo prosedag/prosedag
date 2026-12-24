@@ -1071,7 +1071,9 @@ def test_every_emitted_code_is_named_by_an_example() -> None:
 
 
 # `check --json` keys that are not a finding category.
-_NOT_CATEGORIES = {"files", "nodes", "edges", "citations", "flow_cycles", "findings"}
+_NOT_CATEGORIES = {
+    "files", "nodes", "edges", "citations", "files_without_nodes", "flow_cycles", "findings",
+}
 # Categories found only under a `--strict-*` flag, which the format does not carry.
 _STRICT_CATEGORIES = {"unknown_qualifiers", "unknown_metadata_keys", "invalid_metadata_values"}
 

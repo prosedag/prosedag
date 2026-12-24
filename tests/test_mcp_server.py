@@ -1724,3 +1724,14 @@ def test_the_metadata_of_show_gives_way_to_its_text(
     assert len(json.dumps(metadata)) < 5_000
     assert answer["total"] == {"text": 304, "metadata": 300}
 
+
+
+@needs_sdk
+def test_check_names_the_files_without_nodes(
+    serve: Callable[..., Caller], root: Path
+) -> None:
+    _write(root, "ws/a.md", _CHAIN)
+    _write(root, "ws/plain.md", "# Plain\n\nNo node here.\n")
+    answer, failed = serve(root)("check", document="ws")
+    assert not failed and answer["passed"]
+    assert answer["result"]["files_without_nodes"] == ["ws/plain.md"]
