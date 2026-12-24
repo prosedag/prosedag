@@ -19,7 +19,7 @@ Assign every candidate node:
 ### Pass 3 — Scope & Acyclicity Check
 Before emitting Markdown:
 1. Map the ScopeStack hierarchy (typed headings -> paragraph leads -> list items).
-2. List every explicit edge `Source -> Target (relation)` and check that no causal cycle exists (`Target -> Source` or transitive path back to `Source`). Loops through relations classed as `flow` in `relation_classes` are allowed.
+2. List every explicit edge `Source -> Target (relation)`, and every nesting edge whose child does not cite the parent, and check that no causal cycle exists (`Target -> Source` or transitive path back to `Source`). Loops through relations classed as `flow` in `relation_classes` are allowed.
 3. Remember **supersession**: a child explicitly citing its structural parent (`[-> @parent (rel)]`) suppresses the implicit `parent -> child` containment edge and is **not** a 2-cycle.
 
 ### Pass 4 — Emit & Verify Deterministically
@@ -47,7 +47,7 @@ A fix that changes the config edits the config in use: the `--config` file, or `
 | `E_TARGET_NOT_FOUND_IN_FILE` | Neither the named file nor any other declares the target | Find the node with `search`, and fix the ID or alias. |
 | `E_PROVENANCE_MISMATCH` | The target is declared in another file than the one named | Name the file that declares it, as a path from the folder, or cite `@id` alone. |
 | `E_ORPHAN_EDGE` | Typed citation or `> [edge: ...]` has no enclosing node | Put it in the text of a node, or declare a node above it with no untyped heading or `---` between them. |
-| `E_CYCLE` | Causal cycle between nodes | Reverse, remove, or reclassify a flow relation in `graph_config.json`. If nesting edges are part of it, as when a node cites a sibling that cites their parent, let each nested node on the cycle also cite the node that holds it: the citation replaces the nesting edge. |
+| `E_CYCLE` | Causal cycle between nodes | Correct an edge that points the wrong way. If each edge is true, do not reverse one: remove the least important and tell the user, or class its relation as `flow` in `graph_config.json`. If nesting edges are part of it, as when a node cites a sibling that cites their parent, let each nested node on the cycle also cite the node that holds it: the citation replaces the nesting edge. |
 | `E_ORPHAN_NODE` | Declared node has no incoming or outgoing edges | Connect it via nesting (F3) or a typed citation (F5/F6), or, if it is background prose, remove the annotation, its metadata lines and every citation of it. Do not split a paragraph or add a sentence to connect it. |
 | `E_UNKNOWN_QUALIFIER` | A qualifier that the config does not list for the type (`check --strict-qualifiers`) | Use a listed one, remove `[Qualifier]`, or add it to the type's list under `qualifiers`. |
 | `E_NESTING_LIMIT` | A block is inside 100 or more containers (`lint`; other commands print `Error:`) | Nest less deeply: at most 99 quotes or 49 list levels. Where a node moves out of its parent, cite it from the parent with the relation that is meant. |

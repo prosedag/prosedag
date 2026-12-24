@@ -10,7 +10,9 @@
 
 ### 1.1 Authoritative Schema Binding
 
-The agent does not search the filesystem for configuration files. The inline schema provided in the prompt is the **authoritative compilation target**: the agent emits only the node types, qualifiers and relations it lists. The prompt below lists the packaged config (`prosedag/parsers/graph_config.json`); to compile with another `graph_config.json`, replace the lists with that config's.
+This section is about the prompt in Part 2, for an agent without tools. An agent with a shell follows the [skill](../skills/prosedag/SKILL.md#workflow-annotating-prose-into-prosedag-markdown) and reads the active `graph_config.json` first.
+
+With the prompt, the agent does not search the filesystem for configuration files. The inline schema provided in the prompt is the **authoritative compilation target**: the agent emits only the node types, qualifiers and relations it lists. The prompt below lists the packaged config (`prosedag/parsers/graph_config.json`); to compile with another `graph_config.json`, replace the lists with that config's.
 
 Nothing outside the lists fails the compile, so a mistake can pass silently (S5 [compiler-linter-split], S11 [config-contract]):
 
@@ -76,21 +78,22 @@ To prevent structural orphan errors (`E_ORPHAN_EDGE`) and incorrect parentage, t
 
 Rather than performing an abstract sanity check, the agent must execute an explicit tabular verification:
 
-1. For every typed citation `Source -> Target (rel)`, write the tuple.
-2. Verify that the inverted pair `Target -> Source` does not exist anywhere in the document.
+1. For every typed citation `Source -> Target (rel)`, write the tuple. Do the same for every nesting edge `parent -> child` whose child does not cite the parent.
+2. Verify that the inverted pair `Target -> Source` is not in the list.
 3. Check transitive chains: verify that `Target` does not already reach `Source` through any intermediate nodes.
-4. If a transitive chain exists, suppress the explicit citation or re-evaluate the dependency direction before emitting Markdown.
+4. If a pair or a chain closes a cycle, first look for a nesting edge in it: the nested node cites its parent too (*Direction and Siblings* below). Else correct an edge that points the wrong way. A cycle in which a relation is classed `flow` in the config is allowed.
+5. If each edge of the cycle is true, do not reverse one: that states something false. Drop the least important edge and tell the user which one, or class its relation as `flow` in a config of your own.
 
 **Explicit Supersession Rule (preventing false cycle detection):** If a child node explicitly cites its structural parent — e.g., a `Risk` list item cites `[-> @parent (threatens)]` — the compiler automatically suppresses the implicit containment edge `parent → child`. Only one directional edge exists in the compiled graph. Do **not** flag this as a 2-cycle in Pass 3.
 
-**Direction and Siblings:** The node that needs `@x` cites it (`depends_on`), so `ancestors @x` lists that node. A relation reads from the node that cites: `[-> @x (supports)]` in A says that A supports `x`. Nesting points from parent to child. So when a nested node's citations lead back to its parent, as through a sibling that cites the parent, the nested node must cite the parent itself too: else the nesting edge closes a cycle (`E_CYCLE`). In the last item here, leaving out `@decision:lead` does that.
+**Direction and Siblings:** The node that needs `@x` cites it (`depends_on`), so `ancestors @x` lists that node. A relation reads from the node that cites: `[-> @x (supports)]` in A says that A supports `x`. Nesting points from parent to child. So when a nested node's citations lead back to its parent, as through a sibling that cites the parent, the nested node must cite the parent itself too: else the nesting edge closes a cycle (`E_CYCLE`). In the last item here, leaving out `@decision:two-steps` does that.
 
 <!-- example: nodes=3 edges=3 -->
 ```markdown
-**Decision (Lead):** Do two steps.
+**Decision (Two Steps):** Do two steps.
 
-- **Decision (Step One):** First. [-> @decision:lead (depends_on)]
-- **Decision (Step Two):** Second. [-> @decision:step-one, @decision:lead (depends_on)]
+- **Decision (Step One):** First. [-> @decision:two-steps (depends_on)]
+- **Decision (Step Two):** Second. [-> @decision:step-one, @decision:two-steps (depends_on)]
 ```
 
 ### 3.3 Exceptions to a Rule
@@ -230,7 +233,7 @@ This inline specification is the absolute authority for this document. You MUST 
   (Example: A Risk item nested under a Decision produces `decision → risk (threatened_by)`; under a Goal it produces `goal → risk (contains)`.)
 
 ### 2. THE 4 SCOPESTACK RULES (AVOIDING ORPHANS & BROKEN TREES)
-1. Untyped Headings Clear Scope: An untyped heading (e.g., `# Appendix`) closes every node scope it ends; at top level, only a typed heading of a higher level still encloses what follows. Inside a list item, where heading levels carry no scope, a typed heading of any level outside any list still encloses what follows. A typed heading inside a list item is the item's own declaration when it is the first paragraph or heading there, and otherwise a declaration in that item, scoped like a paragraph lead; a later untyped heading in the same item cuts either. Never emit a F6 [cross-boundary-edge] cross-boundary block (`> [edge: ...] -> ...`) after an untyped heading unless a new node has been declared under it.
+1. Untyped Headings Clear Scope: An untyped heading (e.g., `# Appendix`) closes every node scope it ends; at top level, only a typed heading of a higher level still encloses what follows. Inside a list item, where heading levels carry no scope, a typed heading of any level outside any list still encloses what follows. A typed heading inside a list item is the item's own declaration when it is the first paragraph or heading there, and otherwise a declaration in that item, scoped like a paragraph lead; a later untyped heading in the same item cuts either. Never emit a F6 [cross-boundary-edge] cross-boundary block (`> [edge: ...] -> ...`) after an untyped heading unless a new node has been declared under it or a typed heading of a higher level still encloses it.
 2. Paragraph Scope Persistence: A node declared in a paragraph sets the active `SECTION_LEAD`. Supporting lists placed below it attach to this node as their parent, up to the next declaration paragraph, heading or thematic break outside a list (such as `---` after a blank line; right under the declaration line, `---` makes it a heading instead). Sibling paragraphs under a heading share that heading as their structural parent.
 3. Loose List Item Scoping: In a list item with multiple paragraphs, a node declared in a secondary paragraph attaches to the list item's primary node, not the section heading.
 4. F6 [cross-boundary-edge] Anchor Scoping & Error Boundary: A `> [edge: rel] -> target` blockquote takes as its source the nearest node that encloses it (open list item, paragraph lead or typed heading), never a closed list item. A paragraph lead counts even though it is an earlier sibling block (rule 2). If no node encloses it, `check` fails with `E_ORPHAN_EDGE`.
@@ -256,7 +259,7 @@ You MUST generate your response in four distinct XML blocks. Do not output `<pas
 #### Block 1: <pass1_entity_table>
 Identify candidate nodes from the text. Apply the Sparsity Test: Only annotate a sentence that states a rule, decision, claim, risk or the like, and that depends on another such sentence or has another one depend on it. An exception depends on its rule, and a mitigation on its risk, so both are nodes. A rule that depends on no other and that no other depends on stays plain text: do not split a paragraph or add a sentence to connect it.
 Output a markdown table with columns:
-| Raw Sentence / Passage | Proposed Type | Concise Topic (≤4 words) | Sparsity Justification |
+| Raw Sentence / Passage | Proposed Type | Concise Topic (2–4 words) | Sparsity Justification |
 
 #### Block 2: <pass2_symbol_registry>
 Build the symbol table. Assign canonical IDs and short aliases for hub nodes:
@@ -266,10 +269,10 @@ Build the symbol table. Assign canonical IDs and short aliases for hub nodes:
 Map structural containment and explicit causal citations.
 1. Outline the ScopeStack hierarchy (Headings -> Section Leads -> List Items).
 2. List all explicit typed citations `Source -> Target (relation)`.
-3. Concrete Acyclicity Check: For every citation `A -> B`, explicitly verify:
+3. Concrete Acyclicity Check: For every citation `A -> B`, and every nesting edge `parent -> child` whose child does not cite the parent, explicitly verify:
    - Does `B -> A` exist? (Yes/No)
    - Does a path from `B` to `A` exist through other nodes? (Yes/No)
-   - If any cycle is detected, state the resolution (e.g., reverse or drop citation); a loop through a relation the config classes `flow` is allowed.
+   - If any cycle is detected, state the resolution: if a nesting edge is in it, let the nested node cite its parent too; else correct an edge that points the wrong way. If each edge is true, never reverse one: drop the least important and say which. A loop through a relation the config classes `flow` is allowed.
 4. Supersession exemption: If a child node explicitly cites its structural parent (e.g., `[-> @parent (threatens)]`), the implicit containment edge `parent → child` is automatically suppressed by the compiler. This pair produces ONE directional edge, not a 2-cycle. Do not flag it as a cycle.
 
 #### Block 4: <pass4_annotated_markdown>
@@ -297,7 +300,7 @@ We evaluated several local storage options for the high-throughput ingest pipeli
 
 ```xml
 <pass1_entity_table>
-| Raw Sentence / Passage | Proposed Type | Concise Topic (≤4 words) | Sparsity Justification |
+| Raw Sentence / Passage | Proposed Type | Concise Topic (2–4 words) | Sparsity Justification |
 | :--- | :--- | :--- | :--- |
 | "Ingest reads must not copy buffer memory..." | Requirement | Zero FFI Copy | The storage decision rests on it. |
 | "We decided to adopt LMDB because it reads without a copy." | Decision | Storage Engine Choice | Core architectural choice. The sentence also gives its reason; it stays one node. |
