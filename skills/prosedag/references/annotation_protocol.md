@@ -23,7 +23,7 @@ Before emitting Markdown:
 3. Remember **supersession**: a child explicitly citing its structural parent (`[-> @parent (rel)]`) suppresses the implicit `parent -> child` containment edge and is **not** a 2-cycle.
 
 ### Pass 4 — Emit & Verify Deterministically
-1. Preserve 100% of non-annotated prose, headings, and code fences. For documents over ~800 words, process section by section without omission shortcuts.
+1. Preserve 100% of the source text, in annotated sentences too: add headers, citations and blank lines, and change no word. Do not split a sentence: one that states two things is one node. For documents over ~800 words, process section by section without omission shortcuts.
 2. Run:
    ```bash
    prosedag <target> check --json

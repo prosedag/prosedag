@@ -157,7 +157,7 @@ The agent formats the surface syntax to satisfy CommonMark AST parser matching:
   - Use **F6 [cross-boundary-edge]** (`> [edge: relation] -> [file#]@target`) for an edge on a blockquote line of its own, apart from the prose. It too reaches any section or file, and needs an enclosing node (`check` reports `E_ORPHAN_EDGE` otherwise).
   - Use **F8 [ref-citation]** (`[ref: @target]`, several targets `[ref: @t1, @t2]`) for a background pointer, which adds no edge: "see also", provenance, anything the node does not depend on. It takes no relation and no `;`. An arrow always means an edge, so never write an arrow with no relation (`[-> @target]`, the older form of F8 [ref-citation], still valid but hinted by `lint` as `H_UNTYPED_ARROW`).
 - **Metadata (F7 [metadata-line]):** Write `> [meta: key] value` lines under a node only for facts about the node itself (status, owner and similar) that the source states or the task asks for, using keys from the schema when the config has a `metadata` key. A metadata line is not part of the argument and adds no edge, and it can go stale relative to the prose: when you change a node's text, re-check its metadata.
-- **Compare the Text:** An agent that can run commands compares `prosedag <file> export --format markdown --headers drop` with the original ([what can differ](agentic_use.md#clean-markdown-export); a folder needs `--out-dir`). If only annotations were added, they should be the same, and the agent looks at each difference.
+- **Compare the Text:** An agent that can run commands compares `prosedag <file> export --format markdown --headers drop` with the original ([what can differ](agentic_use.md#clean-markdown-export); a folder needs `--out-dir`). If only annotations were added, they should be the same apart from added blank lines, and the agent looks at each difference. `check` and `lint` do not see a changed word. A sentence that states two things is one node: do not split or reword it.
 
 ---
 
@@ -243,7 +243,7 @@ Map structural containment and explicit causal citations.
 
 #### Block 4: <pass4_annotated_markdown>
 Output the final, complete Markdown document with ProseDAG annotations embedded.
-- Preserve 100% of the non-annotated prose, headers, and code fences.
+- Preserve 100% of the source text, in annotated sentences too: add headers, citations and blank lines, and change no word. Do not split a sentence: one that states two things is one node.
 - Apply strict `**Type (Topic):**` formatting to the identified entity sentences.
 - Ensure all F5 [typed-citation] citations, F8 [ref-citation] references and F6 [cross-boundary-edge] blocks are valid against your symbol registry.
 - Length limit: if the source document exceeds ~800 words, process one heading section at a time and state which section you are emitting. Do not emit `<!-- rest of text unchanged -->` shortcuts.
@@ -255,7 +255,12 @@ Output the final, complete Markdown document with ProseDAG annotations embedded.
 
 #### Input (unannotated)
 
-> *We evaluated several local storage options for the high-throughput ingest pipeline. We decided to adopt LMDB because our data transfer budget cannot tolerate copying buffer memory across the runtime FFI boundary. However, upfront virtual memory allocations in LMDB could exhaust 32-bit address spaces or trigger OS memory alarms, so host kernels must run in 64-bit mode.*
+```text
+We evaluated several local storage options for the high-throughput ingest pipeline. Ingest reads must not copy buffer memory across the runtime FFI boundary. We decided to adopt LMDB because it reads without a copy.
+
+- Upfront virtual memory allocations in LMDB could exhaust 32-bit address spaces or trigger OS memory alarms.
+  - Host kernels must run in 64-bit mode.
+```
 
 #### Agent Output
 
@@ -263,53 +268,54 @@ Output the final, complete Markdown document with ProseDAG annotations embedded.
 <pass1_entity_table>
 | Raw Sentence / Passage | Proposed Type | Concise Topic (≤4 words) | Sparsity Justification |
 | :--- | :--- | :--- | :--- |
-| "We decided to adopt LMDB..." | Decision | Storage Engine Choice | Core architectural choice of the pipeline. |
-| "...cannot tolerate copying buffer memory across the runtime FFI boundary." | Requirement | Zero FFI Copy | Imposes hard constraint that justifies the storage choice. |
-| "...upfront virtual memory allocations in LMDB could exhaust 32-bit address spaces..." | Risk | Memory Exhaustion | Key threat arising directly from LMDB adoption. |
-| "...host kernels must run in 64-bit mode." | Mitigation | Kernel 64-Bit Mode | Action taken to counter the memory exhaustion risk. |
+| "Ingest reads must not copy buffer memory..." | Requirement | Zero FFI Copy | The storage decision rests on it. |
+| "We decided to adopt LMDB because it reads without a copy." | Decision | Storage Engine Choice | Core architectural choice. The sentence also gives its reason; it stays one node. |
+| "Upfront virtual memory allocations in LMDB could exhaust..." | Risk | Memory Exhaustion | Key threat arising directly from LMDB adoption. |
+| "Host kernels must run in 64-bit mode." | Mitigation | Kernel 64-Bit Mode | Action taken to counter the memory exhaustion risk. |
 </pass1_entity_table>
 
 <pass2_symbol_registry>
 | Proposed Type | Concise Topic | Canonical ID | Public Alias |
 | :--- | :--- | :--- | :--- |
-| Decision | Storage Engine Choice | `@decision:storage-engine-choice` | `[@DEC-STORAGE]` |
-| Requirement | Zero FFI Copy | `@requirement:zero-ffi-copy` | `[@REQ-ZEROCOPY]` |
-| Risk | Memory Exhaustion | `@risk:memory-exhaustion` | `[@RISK-VMEM]` |
-| Mitigation | Kernel 64-Bit Mode | `@mitigation:kernel-64-bit-mode` | `[@MIT-64BIT]` |
+| Requirement | Zero FFI Copy | `@requirement:zero-ffi-copy` | |
+| Decision | Storage Engine Choice | `@decision:storage-engine-choice` | `[@INGEST-STORAGE]` |
+| Risk | Memory Exhaustion | `@risk:memory-exhaustion` | |
+| Mitigation | Kernel 64-Bit Mode | `@mitigation:kernel-64-bit-mode` | |
 </pass2_symbol_registry>
 
 <pass3_scoping_and_edges>
 Scope Hierarchy:
-- Root Paragraph: @DEC-STORAGE (Sets SECTION_LEAD)
-  - Sub-bullet 1: @REQ-ZEROCOPY
-  - Sub-bullet 2: @RISK-VMEM
-    - Sub-bullet 2a: @MIT-64BIT
+- Paragraph: @requirement:zero-ffi-copy
+- Paragraph: @INGEST-STORAGE (Sets SECTION_LEAD)
+  - Item: @risk:memory-exhaustion
+    - Item: @mitigation:kernel-64-bit-mode
 
 Explicit Causal Citations:
-1. @DEC-STORAGE -> @REQ-ZEROCOPY (satisfies)
-2. @RISK-VMEM -> @DEC-STORAGE (threatens)
-3. @MIT-64BIT -> @RISK-VMEM (mitigates)
+1. @INGEST-STORAGE -> @requirement:zero-ffi-copy (satisfies)
+2. @risk:memory-exhaustion -> @INGEST-STORAGE (threatens)
+3. @mitigation:kernel-64-bit-mode -> @risk:memory-exhaustion (mitigates)
 
-Acyclicity Trace:
-- @DEC-STORAGE -> @REQ-ZEROCOPY: No reverse path exists. [PASS]
-- @RISK-VMEM -> @DEC-STORAGE: No reverse path exists. [PASS]
-- @MIT-64BIT -> @RISK-VMEM: No reverse path exists. [PASS]
+Acyclicity Trace (citations 2 and 3 each replace a nesting edge):
+- @INGEST-STORAGE -> @requirement:zero-ffi-copy: No reverse path exists. [PASS]
+- @risk:memory-exhaustion -> @INGEST-STORAGE: No reverse path exists. [PASS]
+- @mitigation:kernel-64-bit-mode -> @risk:memory-exhaustion: No reverse path exists. [PASS]
 </pass3_scoping_and_edges>
 
 <pass4_annotated_markdown>
 We evaluated several local storage options for the high-throughput ingest pipeline.
 
-**Decision (Storage Engine Choice) [@DEC-STORAGE]:** We select LMDB as the embedded storage engine for the local ingest partition cache.
-[-> @REQ-ZEROCOPY (satisfies)]
+**Requirement (Zero FFI Copy):** Ingest reads must not copy buffer memory across the runtime FFI boundary.
 
-* **Requirement (Zero FFI Copy) [@REQ-ZEROCOPY]:** Ingest memory reads must not copy serialized buffer payloads across the runtime FFI bridge.
+**Decision (Storage Engine Choice) [@INGEST-STORAGE]:** We decided to adopt LMDB because it reads without a copy.
+[-> @requirement:zero-ffi-copy (satisfies)]
 
-* **Risk (Memory Exhaustion) [@RISK-VMEM]:** Upfront virtual memory allocations in LMDB can exhaust 32-bit address spaces or trigger strict OS memory overcommit alarms.
-  [-> @DEC-STORAGE (threatens)]
-
-  * **Mitigation (Kernel 64-Bit Mode) [@MIT-64BIT]:** Host environments must run 64-bit kernels with overcommit mode 2 pinned in base container images.
-    [-> @RISK-VMEM (mitigates)]
+- **Risk (Memory Exhaustion):** Upfront virtual memory allocations in LMDB could exhaust 32-bit address spaces or trigger OS memory alarms.
+  [-> @INGEST-STORAGE (threatens)]
+  - **Mitigation (Kernel 64-Bit Mode):** Host kernels must run in 64-bit mode.
+    [-> @risk:memory-exhaustion (mitigates)]
 </pass4_annotated_markdown>
 ```
+
+No word of the input changed: the output adds only headers, citations and the blank lines that start a node inside a paragraph.
 
 Pass 1 prevents over-annotation. Pass 2 eliminates ID drift. Pass 3 rules out cycles and scoping bugs. Pass 4 emits clean, compilable ProseDAG Markdown.
