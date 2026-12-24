@@ -2,15 +2,36 @@
 
 ## Unreleased
 
+## 0.3.1 - 2026-12-24
+
+This version repairs rare cases. The clean Markdown export accepts more ways to write a header, `lint` reports more headers that declare no node, and the skill says more about reading and changing a graph. The language did not change: a document gives the same nodes and edges as in 0.3.0.
+
+### Clean Markdown export
+
 - `export --format markdown` accepts a declaration header with a tab, or `&#9;`, between its parts, and removes it as it does a space. Before, it refused the document ([#207](https://github.com/prosedag/prosedag/issues/207)).
+- `export --format markdown` accepts a declaration header that wraps before its colon or between its alias tags, also in a quote or a list: the line break goes with the header, with the indentation and the `>` of the next line. Before, it refused some of these documents, and left the indentation or the line break before the colon in others ([#217](https://github.com/prosedag/prosedag/issues/217)).
+- `export --format markdown` accepts a topic that starts with a citation and white space, as in `**Claim ([ref: @q] z):**`: the white space goes with the citation, line breaks too. Before, it refused the document, or left a hard line break at the start of the label ([#219](https://github.com/prosedag/prosedag/issues/219)).
+- `export --format markdown` no longer leaves a line break before the colon of a label when a citation on a line of its own ends the topic: the line break goes with the citation, with the indentation or the `>` of its line ([#233](https://github.com/prosedag/prosedag/issues/233)).
+
+### Checks, queries and guide
+
 - `lint` reports `W_MALFORMED_HEADER` for a qualifier with no space before the topic also when the text before it holds a character reference such as `&#32;`, a tag, an image or emphasis. Before, it said nothing. A `lint --strict-lint` run that passed before can now exit 1 ([#208](https://github.com/prosedag/prosedag/issues/208)).
+- `lint` also reports `W_MALFORMED_HEADER` for a qualifier with no space before the topic when a character reference such as `&#32;`, a tag or an image follows the topic. Before, it said nothing. A `lint --strict-lint` run that passed before can now exit 1 ([#223](https://github.com/prosedag/prosedag/issues/223)).
+- `lint` reports `W_MALFORMED_HEADER` when a link definition such as `[Formal]: /u` turns the qualifier or an alias tag of a header into a link, so that the header declares no node, and names the definition. Before, it said nothing, or advised only a space before the topic. A `lint --strict-lint` run that passed before can now exit 1 ([#224](https://github.com/prosedag/prosedag/issues/224)).
 - `show`, `ancestors` and `descendants`, and the same tools of the MCP server, name the right spelling when only the `@` of an ID or alias is missing: `node 'SLA' not found in graph; did you mean '@SLA'?`. The exit code stays 1 ([#227](https://github.com/prosedag/prosedag/issues/227)).
 - The skill and the guides say what the graph cannot show and when to search the text as well, which way an edge points and how a nested node avoids a cycle, when not to annotate, and how to check that annotating kept the text. The skill lists the types, qualifiers and relations of the packaged config ([#226](https://github.com/prosedag/prosedag/issues/226)).
-- `export --format markdown` accepts a declaration header that wraps before its colon or between its alias tags, also in a quote or a list: the line break goes with the header, with the indentation and the `>` of the next line. Before, it refused some of these documents, and left the indentation or the line break before the colon in others ([#217](https://github.com/prosedag/prosedag/issues/217)).
-- `lint` also reports `W_MALFORMED_HEADER` for a qualifier with no space before the topic when a character reference such as `&#32;`, a tag or an image follows the topic. Before, it said nothing. A `lint --strict-lint` run that passed before can now exit 1 ([#223](https://github.com/prosedag/prosedag/issues/223)).
-- `export --format markdown` accepts a topic that starts with a citation and white space, as in `**Claim ([ref: @q] z):**`: the white space goes with the citation, line breaks too. Before, it refused the document, or left a hard line break at the start of the label ([#219](https://github.com/prosedag/prosedag/issues/219)).
-- `lint` reports `W_MALFORMED_HEADER` when a link definition such as `[Formal]: /u` turns the qualifier or an alias tag of a header into a link, so that the header declares no node, and names the definition. Before, it said nothing, or advised only a space before the topic. A `lint --strict-lint` run that passed before can now exit 1 ([#224](https://github.com/prosedag/prosedag/issues/224)).
-- `export --format markdown` no longer leaves a line break before the colon of a label when a citation on a line of its own ends the topic: the line break goes with the citation, with the indentation or the `>` of its line ([#233](https://github.com/prosedag/prosedag/issues/233)).
+
+### What changes for existing use
+
+- `lint --strict-lint` can now exit 1 on a document with a qualifier or alias tag that is a link, as described above ([#208](https://github.com/prosedag/prosedag/issues/208), [#223](https://github.com/prosedag/prosedag/issues/223), [#224](https://github.com/prosedag/prosedag/issues/224)).
+- Some labels that `export --format markdown` writes no longer hold a line break beside a citation or before the colon, or the indentation or `>` of a second line. In very rare cases, where a backslash stands at such a line break, a document that was exported is now refused ([#217](https://github.com/prosedag/prosedag/issues/217), [#219](https://github.com/prosedag/prosedag/issues/219), [#233](https://github.com/prosedag/prosedag/issues/233)).
+
+### Known limits
+
+- `export --format markdown` works with the default parser only, and refuses some rare layouts. It then writes nothing and names the line.
+- The MCP server is tested on Linux only. A call has no time limit.
+- `diff` does not report a change of `[ref: ...]` citations only, or of text outside every node.
+- No measurement yet shows how much the graph helps an agent or a reader.
 
 ## 0.3.0 - 2026-12-24
 
