@@ -484,8 +484,9 @@ def test_digests_that_cannot_be_compared(
     text = _run_package(*args, cwd=tmp_path, env=env).stdout.splitlines()
     if not changed:
         assert text[0] == "No changes."
-        assert len(text) == 1 + skipped
-    assert bool(skipped) == bool(re.match("Text not compared for 1 ", text[-1]))
+        assert len(text) == 2 + skipped
+    # The last line says that no text outside every node was compared.
+    assert bool(skipped) == bool(re.match("Text not compared for 1 ", text[-2]))
 
 
 def test_digests_of_several_files_do_not_depend_on_the_hash_seed(tmp_path: Path) -> None:

@@ -639,8 +639,9 @@ COMMANDS: list[dict[str, Any]] = [
             "or two directories. Compared are each node's type, qualifier, topic, "
             "aliases, parent, file, metadata and text, and the edges. The text is "
             "compared by a digest and is never shown; citations, [edge:] and [meta:] "
-            "lines, HTML comments and line wraps are no change of text, and text "
-            "outside every node is not compared. A [ref:] or untyped citation is no edge, so adding or "
+            "lines, HTML comments and line wraps are no change of text. Text "
+            "outside every node that OLD does not have is listed apart, in "
+            "text_outside_nodes. A [ref:] or untyped citation is no edge, so adding or "
             "removing one is not reported; it only counts for who cited a removed "
             "or renamed node, and check finds the broken ones. "
             "Files are compared by their path from OLD and from NEW; two "
@@ -686,14 +687,21 @@ COMMANDS: list[dict[str, Any]] = [
             "default": (
                 "'No changes.', or a section for each non-empty list of the JSON, in "
                 "its order; the nodes that cited a removed or renamed node are under "
-                "that node."
+                "that node. An entry of text_outside_nodes is its file, its line "
+                "and the text of that line, cut short; with such an entry there is no 'No changes.'."
             ),
             "json": {
                 "type": "object",
                 "properties": {
                     "old": {"type": "string", "description": "OLD as given."},
                     "new": {"type": "string", "description": "NEW as given."},
-                    "changed": {"type": "boolean", "description": "False for 'No changes.'"},
+                    "changed": {
+                        "type": "boolean",
+                        "description": (
+                            "Whether the graph or the text of a node changed; "
+                            "text_outside_nodes does not count."
+                        ),
+                    },
                     "nodes_removed": {
                         "type": "array",
                         "description": (
@@ -788,6 +796,23 @@ COMMANDS: list[dict[str, Any]] = [
                             "versions whose text was not compared, since the parser "
                             "records no digest in one of them or both, or digests of "
                             "two schemes. It is no difference: changed stays false."
+                        ),
+                    },
+                    "text_outside_nodes": {
+                        "type": ["array", "null"],
+                        "description": (
+                            "{file, line, heading, blocks, text}: the text outside every "
+                            "node in NEW that OLD does not have, new or reworded. OLD has "
+                            "a block when it holds it anywhere, in a node or not, so "
+                            "moved or rewrapped text is not listed, and removed text "
+                            "never is. One entry for each run of such blocks under one "
+                            "heading of one file: line and text are of the first line "
+                            "that counts in its first block (text is that source line), heading "
+                            "is null where there is no heading text, blocks is how many. "
+                            "A block is a paragraph, table or HTML block. Front "
+                            "matter, headings, code blocks, HTML comments, [edge:] and "
+                            "[meta:] lines and link definitions do not count. null with a "
+                            "--parser other than the default, which records none."
                         ),
                     },
                 },

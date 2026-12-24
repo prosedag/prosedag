@@ -53,6 +53,7 @@ from prosedag.ir import (
     DuplicateNodeError,
     GraphIR,
     NodeAttr,
+    TextBlock,
     _is_str_list,
     _one_line,
     _split_target,
@@ -1821,11 +1822,12 @@ _HTML_SCAN_RE = re.compile(
 _RAW_TEXT_BLOCK_RE = re.compile(r" {0,3}<(?:script|pre|style|textarea)(?=[\s>]|$)", re.IGNORECASE)
 
 
-def _without_comments(html: str) -> str:
+def _without_comments(html: str, cut: list[tuple[int, int]] | None = None) -> str:
     """html, an HTML block, without its comments, each with the white space before it.
 
     Only a closed comment outside a tag goes; a block of CommonMark's first kind
-    (script, pre, style, textarea) is taken as written.
+    (script, pre, style, textarea) is taken as written. *cut* gets the (start, end)
+    of each comment that goes.
     """
     if "<!--" not in html or _RAW_TEXT_BLOCK_RE.match(html):
         return html
@@ -1841,8 +1843,23 @@ def _without_comments(html: str) -> str:
                 continue
             parts.append(html[done : found.start()].rstrip(_BLANKS))
             done = pos = end + 3
+            if cut is not None:
+                cut.append((found.start(), done))
     parts.append(html[done:])
     return "".join(parts)
+
+
+def _first_html_line(html: str) -> int:
+    """The line of an HTML block, from 0, of its first character that is no white
+    space and in no comment that the text digest leaves out."""
+    cut: list[tuple[int, int]] = []
+    _without_comments(html, cut)
+    pos = len(html) - len(html.lstrip(_BLANKS))
+    for start, end in cut:
+        if pos < start:
+            break
+        pos = len(html) - len(html[end:].lstrip(_BLANKS))
+    return html.count("\n", 0, pos)
 
 
 def _collapsed(text: str) -> str:
@@ -1993,18 +2010,32 @@ def _strip_block(out: list[_Part]) -> None:
             del out[end]
 
 
+def _note_line(
+    first: list[int] | None, c: Token, text: str, start: int, cuts: list[tuple[int, int]], k: int
+) -> None:
+    """Put the line of the token c into *first* if that is empty and text, which c
+    gives, is more than white space without the cuts (_append_without_cuts)."""
+    if first == []:
+        own: list[str] = []
+        _append_without_cuts(own, text, start, cuts, k)
+        if any(piece.strip() for piece in own):
+            first.append(c.meta["line"])
+
+
 def _inline_text(
     pairs: list[tuple[Token, str]],
     cuts: list[tuple[int, int]],
     declares: bool,
     form_lines: Collection[int],
+    first: list[int] | None = None,
 ) -> list[_Part]:
     """The parts of an inline's text: without its declaration header (declares), the
     citations (cuts) and the lines of form_lines.
 
     Of a form line only its own text goes, and a construct that stands wholly on
     form lines. When a construct starts on one, pairs are of offset_tokens, which
-    keep the source of every construct.
+    keep the source of every construct. *first*, an empty list, gets the line in
+    tok.content of the first token that gives a part.
     """
     out: list[_Part] = []
     prose: list[str] = []
@@ -2038,6 +2069,7 @@ def _inline_text(
             if colon and text:
                 text, colon = text.removeprefix(":"), False
             _append_without_cuts(prose, text, start, cuts, k)
+            _note_line(first, c, text, start, cuts, k)
             continue
         if kind == "link_close":
             autolink = False
@@ -2060,6 +2092,7 @@ def _inline_text(
         elif found := _construct_parts(c, hrefs):
             flush()
             out.extend(found)
+            _note_line(first, c, kind, start, [], 0)  # a construct is never blank
     flush()
     _strip_block(out)
     return out
@@ -2273,6 +2306,11 @@ class _DocumentWalker:
         self.text_blocks: dict[str, list[str]] = {}
         # The token map of each of those blocks, one with no digest part too.
         self.block_maps: dict[str, list[list[int]]] = {}
+        # Every block in document order, of a node or not, for diff's text outside
+        # every node; None when the caller does not ask. With it, the text of the
+        # last heading outside lists and quotes.
+        self.all_blocks: list[TextBlock] | None = None
+        self.heading: str | None = None
 
     def _local_symbol_table(self) -> dict[str, str]:
         # Phase 1: local symbol table, used only by the Explicit Supersession Rule
@@ -2387,8 +2425,8 @@ class _DocumentWalker:
                     self.ir.edge_sites.append((src, tgt, rel, line + offset))
                     self.scope.record_explicit_edge(src, self.resolve(tgt))
                     self.citation_sources[line + offset] = owner
-        if owner:
-            self._add_map(owner, block)
+        collect = self.all_blocks is not None
+        if owner or collect:
             forms = self.form_lines.get(id(tok), ())
             starts = {
                 start for _, targets, start in clauses if targets and lines[start] not in forms
@@ -2403,25 +2441,60 @@ class _DocumentWalker:
                 pairs = _prose_token_parts(tok, self.md_env, offset_tokens(tok, self.md_env))
             # A NUL stands for code, an image, HTML, an autolink or a bracket, and a
             # '[' for a link: with neither, the block is one stretch of text.
-            if not (cuts or forms or "\0" in prose or "[" in prose):
-                self._add_text(owner, _plain_text(pairs, declares))
+            # Outside every node, the line of the first part is wanted too.
+            first: list[int] | None = None if owner else []
+            if first is None and not (cuts or forms or "\0" in prose or "[" in prose):
+                parts = _plain_text(pairs, declares)
             else:
-                self._add_text(owner, _inline_text(pairs, cuts, declares, forms))
+                parts = _inline_text(pairs, cuts, declares, forms, first)
+            data = "".join([f"{kind}{len(text)}:{text}" for kind, text in parts])
+            data = data and f"{data}|"  # a block with no part is none
+            if owner:
+                self._add_map(owner, block)
+                if data:
+                    self.text_blocks.setdefault(owner, []).append(data)
+            if collect:
+                heading = block.type == "heading_open"
+                top_heading = heading and block.level == 0
+                outside = None if heading and not owner else not owner
+                # A node's block and a heading outside lists and quotes end a run of
+                # blocks outside, also with no part.
+                if data or owner or top_heading:
+                    self._collect(
+                        block,
+                        data,
+                        False if top_heading else outside,
+                        first[0] if first else 0,
+                    )
 
-    def _add_text(self, owner: str, block: list[_Part]) -> None:
-        """Add one block to the text of the node owner; a block with no part is none."""
-        if block:
-            data = "".join([f"{kind}{len(text)}:{text}" for kind, text in block])
-            self.text_blocks.setdefault(owner, []).append(f"{data}|")
+    def _collect(
+        self, block: Token, parts: str, outside: bool | None, first: int = 0
+    ) -> None:
+        """Add one block to all_blocks; first counts from the block's first line to
+        the first one that gives a part."""
+        if self.all_blocks is None or not block.map:
+            return
+        start = block.map[0] + first
+        self.all_blocks.append(
+            TextBlock(
+                parts,
+                outside,
+                self.heading,
+                start + 1,
+                self.src_lines[start].strip(),
+            )
+        )
 
     def _on_raw_block(self, i: int) -> int:
         """A code or HTML block: text of the node in scope, never syntax
         (FR6 [code-fence-isolation])."""
         owner = self.scope.current_source_node()
-        if not owner:
-            return i + 1
         tok = self.tokens[i]
-        self._add_map(owner, tok)
+        # Outside every node, only an HTML block is text that diff reports.
+        if not owner and (self.all_blocks is None or tok.type != "html_block"):
+            return i + 1
+        if owner:
+            self._add_map(owner, tok)
         text = tok.content
         # One block in the form of _add_text, written without a list of parts.
         if tok.type != "html_block":
@@ -2432,6 +2505,11 @@ class _DocumentWalker:
             if not html:
                 return i + 1
             data = f"H{len(html)}:{html}|"
+        if self.all_blocks is not None:
+            line = _first_html_line(tok.content) if tok.type == "html_block" else 0
+            self._collect(tok, data, not owner, line)
+        if not owner:
+            return i + 1
         blocks = self.text_blocks.get(owner)
         if blocks is None:
             blocks = self.text_blocks[owner] = []
@@ -2485,6 +2563,8 @@ class _DocumentWalker:
         level = int(tok.tag[1]) if len(tok.tag) > 1 else 1
         inline_tok = tokens[i + 1] if i + 1 < len(tokens) else None
         decl = self.declarations.get(id(inline_tok)) if inline_tok else None
+        if self.all_blocks is not None and tok.level == 0 and inline_tok is not None:
+            self.heading = " ".join(inline_tok.content.split()) or None
         if list_item_stack:
             # S8 [scope-stack] rule 2-3: heading levels carry no scope inside a list. The
             # item's own declaration was declared with the item.
@@ -2724,11 +2804,19 @@ def parse(doc_path: str, config: str | dict | None = None) -> GraphIR:
     return _parse_text(_read_document(Path(doc_path)), doc_path, cfg)
 
 
-def _parse_text(text: str, doc_path: str, cfg: dict[str, Any]) -> GraphIR:
+def _parse_text(
+    text: str,
+    doc_path: str,
+    cfg: dict[str, Any],
+    blocks: list[TextBlock] | None = None,
+) -> GraphIR:
     """parse() after its read, for a caller that needs the text again: a pipe can be
     read only once. *text* is what _read_document gave for *doc_path*, and *cfg* a
-    config load_config returned: it is neither validated nor merged here."""
-    ir = walk_document(text, doc_path, cfg).walk()
+    config load_config returned: it is neither validated nor merged here. With
+    *blocks*, every block of the document is added to it, in the same walk."""
+    walker = walk_document(text, doc_path, cfg)
+    walker.all_blocks = blocks
+    ir = walker.walk()
     ir.relation_classes = dict(cfg.get("relation_classes", {}))
     return ir
 

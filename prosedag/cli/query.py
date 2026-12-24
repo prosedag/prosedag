@@ -35,11 +35,12 @@ from typing import Any
 
 from prosedag import engine
 from prosedag.cli._manifest import VERSION
-from prosedag.diff import GraphDiff, compare
+from prosedag.diff import GraphDiff, OutsideText, compare, text_outside_nodes
 from prosedag.engine import Graph, Reached
 from prosedag.ir import (
     DuplicateNodeError,
     GraphIR,
+    TextBlock,
     ValidationResult,
     _bound_edge,
     _bound_endpoint,
@@ -434,6 +435,9 @@ class _Workspace:
     written_edge_sites: list[tuple[str, str, str, int]]
     # ir.edges as parsed, each end as written (ir.edges is bound).
     written_edges: list[tuple[str, str, str]]
+    # Each file's blocks, in the order of files, when the caller asked for them;
+    # empty otherwise, and for a --parser module.
+    blocks: list[list[TextBlock]]
 
 
 def _parser_config(args: argparse.Namespace) -> Any:
@@ -521,12 +525,14 @@ def _parse_document(
     name: str,
     texts: list[str],
     documents: _Documents,
+    blocks: list[list[TextBlock]] | None = None,
 ) -> GraphIR:
     """The GraphIR of the document at *path*, parser_mod being the --parser module
     *name*. The default parser's document is read here, once, and its text appended
     to *texts*; one that cannot be read is an error, not a traceback. A --parser
     module gets parse(path, config), and its own exceptions propagate; a result
-    without the GraphIR shape is one error line, naming the module."""
+    without the GraphIR shape is one error line, naming the module. With
+    *blocks*, the default parser appends the document's blocks to it."""
     if name != _DEFAULT_PARSER:
         ir = parser_mod.parse(path, config)
         reason = _ir_shape_error(ir)
@@ -536,7 +542,11 @@ def _parse_document(
     try:
         text = documents.read(path)
         texts.append(text)
-        return _parse_text(text, path, config)
+        found: list[TextBlock] | None = None
+        if blocks is not None:
+            found = []
+            blocks.append(found)
+        return _parse_text(text, path, config, found)
     except (OSError, UnicodeDecodeError) as e:
         sys.exit(_read_error(path, e))
 
@@ -609,10 +619,12 @@ def _compile(
     args: argparse.Namespace,
     loaded: tuple[Any, Any] | None = None,
     documents: _Documents | None = None,
+    with_blocks: bool = False,
 ) -> _Workspace:
     """The compiled args.document. loaded is (parser module, config) when the
     caller compiles more than one path and has them already. documents finds and
-    reads the files; without it they are read as they are."""
+    reads the files; without it they are read as they are. with_blocks keeps each
+    file's blocks, for diff."""
     if loaded is None:
         # The config is loaded before the path is looked at, so an invalid
         # config is reported even for a missing path or a directory with no .md file.
@@ -630,6 +642,8 @@ def _compile(
         sys.exit(f"Error: path does not exist: '{_one_line(str(target))}'")
 
     texts: list[str] = []
+    blocks: list[list[TextBlock]] = []
+    collected = blocks if with_blocks else None
     if stat.S_ISDIR(found.st_mode):
         try:
             files = documents.discover(target)
@@ -639,14 +653,16 @@ def _compile(
             sys.exit(f"No .md files found under '{_one_line(str(target))}'")
         ir = merge(
             [
-                _parse_document(parser_mod, str(f), config, args.parser, texts, documents)
+                _parse_document(
+                    parser_mod, str(f), config, args.parser, texts, documents, collected
+                )
                 for f in files
             ]
         )
     else:
         files = [target]
         ir = _parse_document(
-            parser_mod, args.document, config, args.parser, texts, documents
+            parser_mod, args.document, config, args.parser, texts, documents, collected
         )
 
     root_paths = root_relative_names(args.document, files)
@@ -669,6 +685,7 @@ def _compile(
         typed_edges,
         written_edge_sites,
         written_edges,
+        blocks,
     )
 
 
@@ -2244,7 +2261,9 @@ def _compile_version(
     """_compile for one side of diff; an error names the side."""
     side = f"{name} ('{_one_line(path)}')"
     try:
-        ws = _compile(argparse.Namespace(**{**vars(args), "document": path}), loaded)
+        ws = _compile(
+            argparse.Namespace(**{**vars(args), "document": path}), loaded, with_blocks=True
+        )
     except SystemExit as e:
         if not isinstance(e.code, str):
             raise
@@ -2259,7 +2278,9 @@ def _compile_version(
     return ws
 
 
-def _diff_json(args: argparse.Namespace, diff: GraphDiff) -> dict[str, Any]:
+def _diff_json(
+    args: argparse.Namespace, diff: GraphDiff, outside: list[OutsideText] | None
+) -> dict[str, Any]:
     def old(nid: str) -> dict[str, Any]:
         return _node_record(nid, diff.old_attrs.get(nid))
 
@@ -2337,6 +2358,7 @@ def _diff_json(args: argparse.Namespace, diff: GraphDiff) -> dict[str, Any]:
             "count": len(diff.text_not_compared),
             "nodes": diff.text_not_compared,
         },
+        "text_outside_nodes": None if outside is None else [asdict(e) for e in outside],
     }
 
 
@@ -2411,12 +2433,22 @@ def _diff_dependents(entries: list[dict[str, Any]]) -> list[str]:
     return lines
 
 
+# The most characters of a source line that the text report of diff shows.
+_SHOWN_TEXT = 72
+
+
 def _diff_text(report: dict[str, Any]) -> list[str]:
     """The text report of _diff_json's object, a section for each non-empty list."""
     skipped = report["text_not_compared"]["count"]
-    note = [f"Text not compared for {skipped} node(s): no two digests of one version."]
-    if not report["changed"]:
-        return ["No changes.", *(note if skipped else [])]
+    note = (
+        [f"Text not compared for {skipped} node(s): no two digests of one version."]
+        if skipped
+        else []
+    )
+    if report["text_outside_nodes"] is None:
+        note.append("Text outside every node not compared: the --parser records none.")
+    if not report["changed"] and not report["text_outside_nodes"]:
+        return ["No changes.", *note]
     lines: list[str] = []
 
     def section(title: str, key: str, rows: Callable[[Any], list[str]]) -> None:
@@ -2462,7 +2494,15 @@ def _diff_text(report: dict[str, Any]) -> list[str]:
     )
     section("Nodes that have no edge now and had one", "detached", node)
     section("Text changed, edges not", "text_changed_edges_not", node)
-    return lines + (note if skipped else [])
+
+    def outside(entry: dict[str, Any]) -> list[str]:
+        text = entry["text"]
+        if len(text) > _SHOWN_TEXT:
+            text = f"{text[: _SHOWN_TEXT - 3]}..."
+        return [_one_line(f"  {entry['file']}:{entry['line']}  {text}")]
+
+    section("Text outside every node that is not in OLD", "text_outside_nodes", outside)
+    return lines + note
 
 
 def _cmd_diff(args: argparse.Namespace) -> int:
@@ -2485,7 +2525,14 @@ def _cmd_diff(args: argparse.Namespace) -> int:
         old_files = {args.old: Path(args.new).name}
         new_files = {args.new: Path(args.new).name}
     diff = compare(old.ir, new.ir, old_files=old_files, new_files=new_files)
-    report = _diff_json(args, diff)
+    outside = None
+    if args.parser == _DEFAULT_PARSER:
+        outside = text_outside_nodes(
+            (block for blocks in old.blocks for block in blocks),
+            # both in file order
+            zip(new.root_paths, new.blocks, strict=True),
+        )
+    report = _diff_json(args, diff, outside)
     if args.json_out:
         import json as _json
 
