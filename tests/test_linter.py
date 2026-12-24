@@ -112,6 +112,7 @@ def test_suspected_typo_qualified_header() -> None:
         ("**Claim [Formal](A(b)):**", "W_MALFORMED_HEADER", ["needs a space before the '('"]),
         ("**Claim\n[Formal](A):**", "W_MALFORMED_HEADER", ["needs a space before the '('"]),
         ("__Claim [Formal](A)__:", "W_MALFORMED_HEADER", ["needs a space before the '('"]),
+        ("**Claim&#10;[Formal](A):**", "W_MALFORMED_HEADER", ["needs a space before the '('"]),
         (
             "**Claim(A) (B):**",
             "W_MALFORMED_HEADER",
@@ -154,11 +155,50 @@ def test_near_miss_header_message_names_what_is_wrong(
         "**Claim [above](#a):**",
         "**Claim [RFC](u 'Title'):**",
         "**Claim [spec](<my file>):**",
+        # A no-break space is no header space: a space before the '(' declares nothing.
+        "**Claim&nbsp;[Formal](A):**",
         "**Note (see below).**",
     ],
 )
 def test_shapes_beside_the_near_misses_are_prose(header: str) -> None:
     assert _lint(f"{header} text.\n") == []
+
+
+@pytest.mark.parametrize(
+    "header",
+    [
+        "**Claim [Formal](A):**",
+        "**Claim&#32;[Formal](A):**",
+        "**Claim&#9;[Formal](A):**",
+        "**Claim&#10;[Formal](A):**",
+        "**Claim&#13;[Formal](A):**",
+        "**Claim &#32;&#9; &#10;[Formal](A):**",
+        # White space at the start of the span is stripped (S4 [header-grammar]).
+        "**&nbsp;Claim [Formal](A):**",
+        "**&#10;Claim [Formal](A):**",
+        "**<b> Claim [Formal](A):**",
+        "**![i](u) Claim [Formal](A):**",
+        # A tag or an image before the link drops out of the header.
+        "**Cla<b></b>im [Formal](A):**",
+        "**Claim <b></b>[Formal](A):**",
+        "**Claim<b> </b>[Formal](A):**",
+        "**Claim ![i](u)[Formal](A):**",
+        # So do emphasis markers, and a letter can be a character reference.
+        "***Claim* [Formal](A):**",
+        "**Cl&#97;im [Formal](A):**",
+        "__Claim&#32;[Formal](A)__:",
+    ],
+)
+def test_linked_qualifier_advice_is_true_when_followed(header: str, tmp_path: Path) -> None:
+    """A space before the '(', as the message says, gives a document that declares the node."""
+    ws = _lint(f"{header} text.\n")
+    assert [w.code for w in ws] == ["W_MALFORMED_HEADER"]
+    assert f"'{header}' declares no node: it needs a space before the '('" in ws[0].message
+
+    followed = f"{header.replace('](A)', '] (A)')} text.\n"
+    assert _lint(followed) == []
+    nodes, _, _ = _graph(followed, tmp_path)
+    assert list(nodes) == ["@claim:a"]
 
 
 @pytest.mark.parametrize(

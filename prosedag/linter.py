@@ -102,6 +102,7 @@ from prosedag.parsers.markdown_parser import (
     lint_facts,
     malformed_references,
     meta_line_matches,
+    offset_tokens,
     quote_markers,
     source_lines,
     span_close_index,
@@ -1058,18 +1059,29 @@ def _topic_is_groups(topic: str) -> bool:
     return depth == 0 and low == -1
 
 
-def _linked_qualifier_source(children: list[Token], open_idx: int, content: str) -> str | None:
-    """The source of the span opened at children[open_idx], colon dropped, if it is
+def _linked_qualifier_source(tok: Token, md_env: dict, open_idx: int) -> str | None:
+    """The span opened at tok's children[open_idx], colon dropped, if it is
     '**Type [Q](topic):**': CommonMark reads '[Q](topic)' as a link, so the token text
     loses the brackets. None for a link that stands elsewhere or leads somewhere
     (_LINKED_QUALIFIER_RE).
+
+    Up to the link it is the text as the parser reads it (S4 [header-grammar]), so
+    white space written as a character reference counts; from the link's '[' on, the
+    source.
     """
+    children = tok.children or []
     close_idx = span_close_index(children, open_idx)
-    if close_idx >= len(children):
+    links = (i for i in range(open_idx + 1, close_idx) if children[i].type == "link_open")
+    link = next(links, None)
+    # Most bold labels hold no link: do not parse those a second time.
+    if close_idx >= len(children) or link is None:
         return None
-    start = children[open_idx].meta["pos"] + 1
-    source = _BREAK_RE.sub(_break_as_space, content[start : children[close_idx].meta["pos"]])
-    source = source.strip().removesuffix(":").strip()
+    lead = "".join(piece for _, piece in span_pieces(children, open_idx, link))
+    # Only blank text precedes the span, so its first link is the inline's first.
+    start = next(t.meta["pos"] for t in offset_tokens(tok, md_env) if t.type == "link_open") - 1
+    end = children[close_idx].meta["pos"]
+    rest = _BREAK_RE.sub(_break_as_space, tok.content[start:end])
+    source = (lead + rest).strip().removesuffix(":").strip()
     return source if _LINKED_QUALIFIER_RE.fullmatch(source) else None
 
 
@@ -1778,8 +1790,8 @@ def _strong_header_warnings(
     # punctuation mark where the colon belongs.
     unspaced, stray = False, ""
     if not header and has_colon:
-        source = _linked_qualifier_source(children, first_idx, tok.content)
-        # A linked qualifier's span is read from the source, so its tags are as written.
+        source = _linked_qualifier_source(tok, md_env, first_idx)
+        # A linked qualifier's tags come from the source, so they are as written.
         header, alias_rule, _ = _header_and_alias_rule(
             source or raw_span, unspaced=True, written_tag=None if source else written_tag
         )
