@@ -9,6 +9,7 @@
 - `export --format markdown` accepts a declaration header that wraps before its colon or between its alias tags, also in a quote or a list: the line break goes with the header, with the indentation and the `>` of the next line. Before, it refused some of these documents, and left the indentation or the line break before the colon in others ([#217](https://github.com/prosedag/prosedag/issues/217)).
 - `lint` also reports `W_MALFORMED_HEADER` for a qualifier with no space before the topic when a character reference such as `&#32;`, a tag or an image follows the topic. Before, it said nothing. A `lint --strict-lint` run that passed before can now exit 1 ([#223](https://github.com/prosedag/prosedag/issues/223)).
 - `export --format markdown` accepts a topic that starts with a citation and white space, as in `**Claim ([ref: @q] z):**`: the white space goes with the citation, line breaks too. Before, it refused the document, or left a hard line break at the start of the label ([#219](https://github.com/prosedag/prosedag/issues/219)).
+- `lint` reports `W_MALFORMED_HEADER` when a link definition such as `[Formal]: /u` turns the qualifier or an alias tag of a header into a link, so that the header declares no node, and names the definition. Before, it said nothing, or advised only a space before the topic. A `lint --strict-lint` run that passed before can now exit 1 ([#224](https://github.com/prosedag/prosedag/issues/224)).
 
 ## 0.3.0 - 2026-12-24
 

@@ -28,6 +28,7 @@ from typing import Any, NamedTuple
 
 import pytest
 from _cli_helpers import _run_amalgam_inproc, _run_package_inproc
+from markdown_it.token import Token
 from test_parser_contract import _BOM, _BOM_CASES, _cpu_time_ratio
 
 from prosedag import linter
@@ -36,6 +37,7 @@ from prosedag.parsers.markdown_parser import (
     ConfigError,
     citation_clauses,
     load_config,
+    offset_tokens,
     parse,
 )
 
@@ -268,6 +270,206 @@ def test_linked_qualifier_leaves_the_other_rule_when_followed(header: str, rule:
     followed = header.replace("](A)", "] (A)")
     [after] = _lint(f"{followed} text.\n")
     assert after.message == w.message.replace(header, followed).replace(missing, "")
+
+
+_ONE_DEFINITION = (
+    "a link reference definition makes '{}' a link{}: remove or rename each definition of that label"
+)
+_DEFINITIONS = (
+    "link reference definitions make {} links{}: remove or rename each definition of those labels"
+)
+
+
+@pytest.mark.parametrize(
+    ("header", "definitions", "labels"),
+    [
+        ("**Claim [Formal] (A):**", "[Formal]: /u", ["[Formal]"]),
+        ("**Claim [Formal](A):**", "[Formal]: /u", ["[Formal]"]),
+        # The first of two definitions counts; both go when the advice is followed.
+        ("**Claim [Formal] (A):**", "[formal]: /u\n[FORMAL]: /v", ["[Formal]"]),
+        ("**Claim [formal] (A):**", "[Formal]: <u> 'T'", ["[formal]"]),
+        ("**Claim [Formal] (A):**", "> - [Formal]: /u", ["[Formal]"]),
+        ("**Claim [Very\nFormal] (A):**", "[very  formal]: /u", ["[Very Formal]"]),
+        ("**Claim [Very\nFormal](A):**", "[very  formal]: /u", ["[Very Formal]"]),
+        ("__Claim&#32;[Formal] (A)__:", "[Formal]: /u", ["[Formal]"]),
+        # The inline link does not parse, so this is the shortcut link.
+        ("**Claim [Formal](A b):**", "[Formal]: /u", ["[Formal]"]),
+        ("**Claim (A) [@a]:**", "[@a]: /u", ["[@a]"]),
+        ("**Claim (A) [@x] <b></b>[@a\\_b]:**", "[@a\\_b]: /u", ["[@a\\_b]"]),
+        ("**Claim(A) [@a]:**", "[@a]: /u", ["[@a]"]),
+        # A label that two tags have is named once.
+        ("**Claim (A) [@a] [@a]:**", "[@a]: /u", ["[@a]"]),
+        # The autolink in the label is a link inside the link.
+        ("**Claim (A) [@a<bb:c>]:**", "[@a<bb:c>]: /u", ["[@a<bb:c>]"]),
+        ("**Claim [Formal] (A) [@a]:**", "[Formal]: /u\n[@a]: /u", ["[Formal]", "[@a]"]),
+        ("**Claim [Formal](A) [@a]:**", "[Formal]: /u\n[@a]: /u", ["[Formal]", "[@a]"]),
+        ("**Claim [Formal](A) [@a]:**", "[@a]: /u", ["[@a]"]),
+        (
+            "**Claim [Formal] (A) [@a] [@b]:**",
+            "[Formal]: /u\n[@a]: /u\n[@b]: /u",
+            ["[Formal]", "[@a]", "[@b]"],
+        ),
+    ],
+)
+def test_defined_label_advice_is_true_when_followed(
+    header: str, definitions: str, labels: list[str], tmp_path: Path
+) -> None:
+    """Removing the named definitions, with a space before the '(' where the message
+    asks for one, gives a document that declares the node."""
+    [w] = _lint(f"{header} text.\n\n{definitions}\n")
+    assert w.code == "W_MALFORMED_HEADER"
+    unspaced = "](A" in header or "Claim(" in header
+    space = "it needs a space before the '(' of its topic; " if unspaced else ""
+    too = " too" if unspaced else ""
+    if len(labels) == 1:
+        rule = _ONE_DEFINITION.format(labels[0], too)
+    else:
+        *first, last = (f"'{label}'" for label in labels)
+        rule = _DEFINITIONS.format(f"{', '.join(first)} and {last}", too)
+    written = header.replace("\n", " ")
+    assert w.message == f"'{written}' declares no node: {space}{rule}."
+
+    followed = header.replace("](A b)", "](A)").replace("](A)", "] (A)")
+    followed = followed.replace("Claim(", "Claim (")
+    # Every definition here is named: each is removed, or renamed.
+    for rest in ("", definitions.replace("]:", "-2]:")):
+        text = f"{followed} text.\n\n{rest}\n"
+        assert _lint(text) == []
+        nodes, _, _ = _graph(text, tmp_path)
+        assert list(nodes) == ["@claim:a"]
+
+
+@pytest.mark.parametrize(
+    ("header", "code", "rules"),
+    [
+        (
+            "**Claim [Formal] (A) [@a b]:**",
+            "W_MALFORMED_HEADER",
+            ["'[Formal]' a link", "its alias tag '[@a b]'"],
+        ),
+        (
+            "**Claim (A) [@a] [@c&#32;d]:**",
+            "W_MALFORMED_HEADER",
+            ["'[@a]' a link", "its alias tag '[@c&#32;d]'"],
+        ),
+        # A broken tag that is itself a link is quoted as written.
+        (
+            "**Claim (A) [@e\\_f g]:**",
+            "W_MALFORMED_HEADER",
+            ["'[@e\\_f g]' a link", "its alias tag '[@e\\_f g]'"],
+        ),
+        (
+            "**Claim (A) [@a] and more:**",
+            "W_MALFORMED_HEADER",
+            ["'[@a]' a link", "what follows its topic must be alias tags"],
+        ),
+        # A broken tag that is itself a link, after white space that is stripped.
+        (
+            "**&#10;Claim (A) [@e\\_f g]:**",
+            "W_MALFORMED_HEADER",
+            ["its alias tag '[@e\\_f g]'"],
+        ),
+        # Without the brackets this one reads as a malformed topic.
+        (
+            "**Claim (A) [@a(b)]:**",
+            "W_MALFORMED_HEADER",
+            ["'[@a(b)]' a link", "its alias tag '[@a(b)]'"],
+        ),
+        (
+            "**Claim [Formal] (a) (b):**",
+            "W_MALFORMED_HEADER",
+            ["'[Formal]' a link", "one parenthesised group"],
+        ),
+        (
+            "**Claim [Formal] (a(b):**",
+            "W_MALFORMED_HEADER",
+            ["'[Formal]' a link", "balanced parentheses"],
+        ),
+        (
+            "**Claimm [Formal] (A):**",
+            "W_SUSPECTED_TYPO",
+            ["Did you mean 'Claim'? A link reference definition makes '[Formal]' a link too:"],
+        ),
+    ],
+)
+def test_defined_label_message_names_each_rule(header: str, code: str, rules: list[str]) -> None:
+    definitions = "[Formal]: /u\n[@a]: /u\n[@a(b)]: /u\n[@e\\_f g]: /u\n"
+    [w] = _lint(f"{header} text.\n\n{definitions}")
+    assert w.code == code
+    for rule in rules:
+        assert rule in w.message
+
+
+def test_defined_alias_inside_the_topic_is_not_named() -> None:
+    [w] = _lint("**Claim [Formal] (see [@a]):** x.\n\n[Formal]: /u\n[@a]: /u\n")
+    assert _ONE_DEFINITION.format("[Formal]", "") in w.message
+
+
+def test_defined_qualifier_that_is_unknown_is_reported_too() -> None:
+    ws = _lint("**Sub-question [Zzz] (A):** x.\n\n[Zzz]: /u\n")
+    assert [w.code for w in ws] == ["W_MALFORMED_HEADER", "W_UNKNOWN_QUALIFIER"]
+
+
+@pytest.mark.parametrize(
+    "header",
+    [
+        "**see [Formal]:**",
+        "**Note [Formal]:**",
+        "**Claim about [Formal] (A):**",
+        "**Claim [Formal]:**",
+        # Written as a link on purpose.
+        "**Claim [Formal][x] (A):**",
+        "**Claim [Formal][] (A):**",
+        "**Claim (A) [@a][]:**",
+        # A link after the topic that is no alias tag.
+        "**Claim (A) [Formal]:**",
+        "**Claim [Formal] (A) [Formal]:**",
+        # A '@' link inside the topic is not a tag.
+        "**Claim [Formal] (see [@a]) more:**",
+        # '[Formal](A)' is not the header's first link.
+        "**[Claim](u) [Formal](A):**",
+        # As without the space, no colon is no warning.
+        "**Claim [Formal] (A)**",
+        "**Claim [Formal] (A).**",
+        "*Claim [Formal] (A):*",
+    ],
+)
+def test_bold_text_with_a_defined_link_is_prose(header: str) -> None:
+    assert _lint(f"{header} text.\n\n[Formal]: /u\n[@a]: /u\n") == []
+
+
+def test_definition_in_code_defines_nothing() -> None:
+    assert _lint("**Claim [Formal] (A):** x.\n\n```\n[Formal]: /u\n```\n") == []
+
+
+def test_definition_counts_in_its_own_file_only(tmp_path: Path) -> None:
+    (tmp_path / "a.md").write_text("**Claim [Formal] (A):** x.\n", encoding="utf-8")
+    (tmp_path / "b.md").write_text("[Formal]: /u\n", encoding="utf-8")
+    assert lint(str(tmp_path / "a.md"), _CONFIG) == []
+
+
+@pytest.mark.parametrize("link", ["[a](u)", "<http://a>"])
+def test_bold_text_of_many_links_is_linear(link: str) -> None:
+    small, big = ("**" + f"{link} " * n + "x:** t." for n in (100, 1600))
+    assert _lint(big) == []
+    ratio = _cpu_time_ratio(
+        lambda: lint_text(big, _CONFIG), lambda: lint_text(small, _CONFIG), 40
+    )
+    assert ratio < 40
+
+
+def test_bold_label_is_parsed_again_only_with_a_link(monkeypatch: pytest.MonkeyPatch) -> None:
+    parsed: list[str] = []
+
+    def counting(tok: Token, env: dict) -> list[Token]:
+        parsed.append(tok.content)
+        return offset_tokens(tok, env)
+
+    monkeypatch.setattr(linter, "offset_tokens", counting)
+    _lint("**Note:** a.\n\n**Claim (A) x:** b.\n\n**Claim (see [x](u)):** c.\n")
+    assert parsed == []
+    _lint("**Note [x](u):** a.\n")
+    assert parsed == ["**Note [x](u):** a."]
 
 
 @pytest.mark.parametrize(

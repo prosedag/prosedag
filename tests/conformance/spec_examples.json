@@ -11363,6 +11363,56 @@
         "check": [],
         "edges": [],
         "lint": [
+          "W_MALFORMED_HEADER",
+          "W_MALFORMED_HEADER",
+          "W_MALFORMED_HEADER"
+        ],
+        "nodes": {},
+        "refs": {}
+      },
+      "files": {
+        "example.md": "**Claim [Formal] (A):** a.\n\n**Claim (B) [@b]:** b.\n\n**Claim [Formal](C):** c.\n\n[Formal]: /u\n[@b]: /u\n"
+      },
+      "id": "compiler-linter-split-66",
+      "line": 927,
+      "rule": "S5 compiler-linter-split",
+      "source": "docs/conformance/compiler-linter-split.md"
+    },
+    {
+      "config": null,
+      "expected": {
+        "check": [
+          "E_ORPHAN_NODE"
+        ],
+        "edges": [],
+        "lint": [],
+        "nodes": {
+          "@claim:a-l-b": {
+            "aliases": [],
+            "line": 1,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "a l b",
+            "type": "Claim"
+          }
+        },
+        "refs": {}
+      },
+      "files": {
+        "example.md": "**Claim (a [l] b):** a.\n\n**Note [l]:** b.\n\n[l]: /u\n"
+      },
+      "id": "compiler-linter-split-67",
+      "line": 947,
+      "rule": "S5 compiler-linter-split",
+      "source": "docs/conformance/compiler-linter-split.md"
+    },
+    {
+      "config": null,
+      "expected": {
+        "check": [],
+        "edges": [],
+        "lint": [
           "W_MALFORMED_HEADER"
         ],
         "nodes": {},
@@ -11371,8 +11421,8 @@
       "files": {
         "example.md": "**Claim&#32;[Formal](A):** a.\n"
       },
-      "id": "compiler-linter-split-66",
-      "line": 927,
+      "id": "compiler-linter-split-68",
+      "line": 964,
       "rule": "S5 compiler-linter-split",
       "source": "docs/conformance/compiler-linter-split.md"
     },
@@ -11388,8 +11438,8 @@
       "files": {
         "example.md": "**Claim [the RFC](https://example.org):** a.\n\n**Claim (A) [docs](u):** b.\n"
       },
-      "id": "compiler-linter-split-67",
-      "line": 940,
+      "id": "compiler-linter-split-69",
+      "line": 977,
       "rule": "S5 compiler-linter-split",
       "source": "docs/conformance/compiler-linter-split.md"
     },
@@ -11405,8 +11455,8 @@
       "files": {
         "example.md": "**Claim(A)** a.\n"
       },
-      "id": "compiler-linter-split-68",
-      "line": 954,
+      "id": "compiler-linter-split-70",
+      "line": 991,
       "rule": "S5 compiler-linter-split",
       "source": "docs/conformance/compiler-linter-split.md"
     },
@@ -11467,8 +11517,8 @@
       "files": {
         "example.md": "**Goal (Uptime) [@UP]:** base.\n\n**Claim (Prior):** prior. [-> @UP (supports)]\n\n(a) **Constraint (Limit):** five. [-> @UP (constrains)]\n"
       },
-      "id": "compiler-linter-split-69",
-      "line": 966,
+      "id": "compiler-linter-split-71",
+      "line": 1003,
       "rule": "S5 compiler-linter-split",
       "source": "docs/conformance/compiler-linter-split.md"
     },
@@ -11541,8 +11591,8 @@
       "files": {
         "example.md": "**Goal (Uptime) [@UP]:** base.\n\n**Claim (Prior):** prior. [-> @UP (supports)]\n\n- **Constraint (Limit):** (a) five. [-> @UP (constrains)]\n"
       },
-      "id": "compiler-linter-split-70",
-      "line": 985,
+      "id": "compiler-linter-split-72",
+      "line": 1022,
       "rule": "S5 compiler-linter-split",
       "source": "docs/conformance/compiler-linter-split.md"
     },
@@ -11603,8 +11653,8 @@
       "files": {
         "example.md": "**Goal (Uptime) [@UP]:** base.\n\n**Claim (Prior):** prior. [-> @UP (supports)]\n\n| Rule | Text |\n|---|---|\n| 1 | **Constraint (Limit):** five. [-> @UP (constrains)] |\n"
       },
-      "id": "compiler-linter-split-71",
-      "line": 1003,
+      "id": "compiler-linter-split-73",
+      "line": 1040,
       "rule": "S5 compiler-linter-split",
       "source": "docs/conformance/compiler-linter-split.md"
     },
@@ -11656,8 +11706,8 @@
       "files": {
         "example.md": "**Goal (Uptime) [@UP]:** base.\n\n**Claim (Prior):** prior. [-> @UP (supports)]\n\n| Rule | Text |\n|---|---|\n| Limits | (c) **Constraint (Limit):** five. |\n"
       },
-      "id": "compiler-linter-split-72",
-      "line": 1024,
+      "id": "compiler-linter-split-74",
+      "line": 1061,
       "rule": "S5 compiler-linter-split",
       "source": "docs/conformance/compiler-linter-split.md"
     },
@@ -11707,8 +11757,8 @@
       "files": {
         "example.md": "**Goal (Uptime) [@UP]:** base.\n\n**Claim (Prior):** prior. [-> @UP (supports)]\n\nLimits of the norm |x| (c) **Constraint (Limit):** five.\n"
       },
-      "id": "compiler-linter-split-73",
-      "line": 1045,
+      "id": "compiler-linter-split-75",
+      "line": 1082,
       "rule": "S5 compiler-linter-split",
       "source": "docs/conformance/compiler-linter-split.md"
     },
@@ -11771,8 +11821,8 @@
       "files": {
         "example.md": "**Goal (Uptime) [@UP]:** base.\n\n**Claim (Prior):** prior. [-> @UP (supports)]\n\n## 4.2 **Constraint (Limit):** five. [-> @UP (constrains)]\n"
       },
-      "id": "compiler-linter-split-74",
-      "line": 1063,
+      "id": "compiler-linter-split-76",
+      "line": 1100,
       "rule": "S5 compiler-linter-split",
       "source": "docs/conformance/compiler-linter-split.md"
     },
@@ -11790,8 +11840,8 @@
       "files": {
         "example.md": "- [ ] **Risk (Disk):** full.\n"
       },
-      "id": "compiler-linter-split-75",
-      "line": 1083,
+      "id": "compiler-linter-split-77",
+      "line": 1120,
       "rule": "S5 compiler-linter-split",
       "source": "docs/conformance/compiler-linter-split.md"
     },
@@ -11810,8 +11860,8 @@
       "files": {
         "example.md": "**(a)** **Claim (A):** a.\n– b) **Claim (B):** b.\n"
       },
-      "id": "compiler-linter-split-76",
-      "line": 1096,
+      "id": "compiler-linter-split-78",
+      "line": 1133,
       "rule": "S5 compiler-linter-split",
       "source": "docs/conformance/compiler-linter-split.md"
     },
@@ -11827,8 +11877,8 @@
       "files": {
         "example.md": "See **Claim (A):** a.\n\n`(b)` **Claim (B):** b.\n\n(c) **Claim (C)** c.\n\ne.g. **Claim (D):** d.\n"
       },
-      "id": "compiler-linter-split-77",
-      "line": 1110,
+      "id": "compiler-linter-split-79",
+      "line": 1147,
       "rule": "S5 compiler-linter-split",
       "source": "docs/conformance/compiler-linter-split.md"
     },
@@ -11846,8 +11896,8 @@
       "files": {
         "example.md": "Text.\n2. **Claim (A):** a.\n"
       },
-      "id": "compiler-linter-split-78",
-      "line": 1128,
+      "id": "compiler-linter-split-80",
+      "line": 1165,
       "rule": "S5 compiler-linter-split",
       "source": "docs/conformance/compiler-linter-split.md"
     },
