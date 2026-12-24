@@ -22,7 +22,7 @@ Nothing outside the lists fails the compile, so a mistake can pass silently (S5 
 
 LLMs tend to over-annotate, turning introductory paragraphs, section overviews, and transitional commentary into nodes.
 
-**The Downstream Invalidation Heuristic:** A sentence qualifies as a graph node *if and only if* removing it would semantically invalidate or topologically disconnect a downstream requirement, decision, claim, or mitigation. If a sentence merely provides background, rhetorical framing, or narrative context, it **must remain plain Markdown prose**. So does a rule that depends on no other and that no other depends on: the agent does not split a paragraph or add a sentence to connect it.
+**The Dependency Heuristic:** A sentence qualifies as a graph node *if and only if* it states something that can hold or fail (a goal, requirement, decision, claim, risk, mitigation, exception or the like), and a real dependency joins it to another such sentence, in either direction: another one would lose its ground without it, or it would lose its own ground or its subject without another one. So an exception and a mitigation are nodes, although nothing may depend on them. If a sentence merely provides background, rhetorical framing, or narrative context, it **must remain plain Markdown prose**. So does a rule that depends on no other and that no other depends on: the agent does not split a paragraph or add a sentence to connect it. A rule for a whole section counts as a dependency of the rules in it (3.4).
 
 To annotate only a part of a workspace, follow [Annotating a Part of a Workspace](../skills/prosedag/SKILL.md#workflow-annotating-a-part-of-a-workspace) in the skill. A rule that an edge from another file needs passes this heuristic.
 
@@ -223,7 +223,7 @@ This inline specification is the absolute authority for this document. You MUST 
 You MUST generate your response in four distinct XML blocks. Do not output `<pass4_annotated_markdown>` until the preceding three blocks are complete.
 
 #### Block 1: <pass1_entity_table>
-Identify candidate nodes from the text. Apply the Sparsity Test: Only annotate a sentence if removing it would disconnect or semantically invalidate a downstream node. A rule that depends on no other and that no other depends on stays plain text: do not split a paragraph or add a sentence to connect it.
+Identify candidate nodes from the text. Apply the Sparsity Test: Only annotate a sentence that states a rule, decision, claim, risk or the like, and that depends on another such sentence or has another one depend on it. An exception depends on its rule, and a mitigation on its risk, so both are nodes. A rule that depends on no other and that no other depends on stays plain text: do not split a paragraph or add a sentence to connect it.
 Output a markdown table with columns:
 | Raw Sentence / Passage | Proposed Type | Concise Topic (≤4 words) | Sparsity Justification |
 

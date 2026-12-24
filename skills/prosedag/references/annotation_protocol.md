@@ -5,10 +5,10 @@ Use this protocol when converting unannotated prose into compile-ready proseDAG 
 ## 4-Pass Transduction Workflow
 
 ### Pass 1 — Entity Extraction & Sparsity Filter
-Scan the source prose and keep only sentences that pass the **Downstream Invalidation Test**:
-> Annotate a sentence *if and only if* removing it would semantically invalidate or topologically disconnect a downstream requirement, decision, claim, risk, or mitigation.
+Scan the source prose and keep only sentences that pass the **Dependency Test**:
+> Annotate a sentence *if and only if* it states a goal, requirement, decision, claim, risk, mitigation, exception or the like, and it depends on another such sentence or another one depends on it.
 
-Leave introductions, transitions, and narrative context as plain Markdown prose.
+An exception depends on its rule, and a mitigation on its risk, so both pass. Leave introductions, transitions, narrative context, and a rule with no dependency as plain Markdown prose.
 
 ### Pass 2 — Symbol Registry
 Assign every candidate node:
