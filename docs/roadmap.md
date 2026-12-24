@@ -1,6 +1,6 @@
 # Roadmap
 
-This page says what is planned for proseDAG, in which order, and what stays out. It gives no dates. The [tracking issue](https://github.com/prosedag/prosedag/issues/166) shows the current state, and the [changelog](../CHANGELOG.md) lists what is done.
+This page says what is planned for proseDAG, in which order, and what stays out. It gives no dates. The [issues of prosedag-experiments](https://github.com/prosedag/prosedag-experiments/issues) show the planned studies, and the [changelog](../CHANGELOG.md) lists what is done.
 
 ## What does not change
 
