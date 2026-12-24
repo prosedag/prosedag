@@ -25,7 +25,7 @@ Negative: an alias keeps the citation alive across a topic edit; no finding (FR4
 }
 ```
 
-An unknown alias in a typed citation is also `E_TARGET_NOT_FOUND`, without any suggestion code (FR4 [invisible-breakage], the note on suggestions).
+An unknown alias in a typed citation is also `E_TARGET_NOT_FOUND`: a suggestion adds no code of its own (FR4 [invisible-breakage]).
 
 ```markdown
 **Decision (Store):** Pick LMDB [-> @NOPE-1 (supports)].
@@ -46,7 +46,7 @@ An unknown alias in a typed citation is also `E_TARGET_NOT_FOUND`, without any s
 }
 ```
 
-Negative: an untyped citation of a missing node gives a ref and no graph edge; in a single file `check` reports no finding for it, and `E_UNRESOLVED_TARGET` is never emitted (FR4 [invisible-breakage]; F4 [untyped-citation]: "Creates **no** graph edge"; S21 [diagnostic-reporting]).
+Negative: an untyped citation of a missing node gives a ref and no graph edge; in a single file `check` reports no finding for it (F4 [untyped-citation]: "Creates **no** graph edge"; S21 [diagnostic-reporting]).
 
 ```markdown
 **Decision (Store):** Pick LMDB, see [-> @telemetry].

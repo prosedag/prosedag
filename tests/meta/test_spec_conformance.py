@@ -1045,7 +1045,6 @@ def test_gate_reports_only_the_rule_with_no_spec_example() -> None:
 
 # Codes the spec table lists that no example names yet, each with its reason.
 _UNNAMED_CODES = {
-    "E_UNRESOLVED_TARGET": "reserved (FR4); never emitted",
     "E_UNKNOWN_QUALIFIER": "emitted only under `check --strict-qualifiers`, a CLI flag the format does not carry",
     "E_UNKNOWN_METADATA_KEY": "emitted only under `check --strict-metadata`, a CLI flag the format does not carry",
     "E_INVALID_METADATA_VALUE": "emitted only under `check --strict-metadata`, a CLI flag the format does not carry",

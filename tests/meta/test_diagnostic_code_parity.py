@@ -45,8 +45,8 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 _SPEC = _REPO_ROOT / "docs" / "specification.md"
 _PACKAGE = _REPO_ROOT / "prosedag"
 
-# FR4 [invisible-breakage] reserves E_UNRESOLVED_TARGET (2026-10-18 note).
-RESERVED = frozenset({"E_UNRESOLVED_TARGET"})
+# The codes the spec reserves and no code emits.
+RESERVED: frozenset[str] = frozenset()
 _CLI_ONLY_CODES = frozenset(_UNNAMED_CODES) - RESERVED
 
 _LITERAL_CODE = re.compile(r"[\"']([EWH]_[A-Z][A-Z0-9_]*)")

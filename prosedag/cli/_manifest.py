@@ -238,7 +238,10 @@ COMMANDS: list[dict[str, Any]] = [
                             "sorted by ID, then orphan_edges, dangling_edges, "
                             "dangling_refs, ambiguous_targets, provenance_mismatches, "
                             "unknown_qualifiers, unknown_metadata_keys, "
-                            "invalid_metadata_values. " + _FINDING
+                            "invalid_metadata_values. " + _FINDING + " An "
+                            "E_TARGET_NOT_FOUND or E_TARGET_NOT_FOUND_IN_FILE finding "
+                            "has 'suggestion' only when one declared name is clearly "
+                            "the closest: the target to write instead. It is a hint."
                         ),
                     },
                 },

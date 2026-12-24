@@ -8339,11 +8339,14 @@ def sarif_log(findings: Sequence[Mapping[str, Any]], version: str) -> dict[str, 
     results = []
     for finding in findings:
         code = finding["code"]
+        message = finding["message"]
+        if "suggestion" in finding:  # check's hint for a mistyped target
+            message += f"; did you mean '{finding['suggestion']}'?"
         result: dict[str, Any] = {
             "ruleId": code,
             "ruleIndex": codes.index(code),
             "level": _LEVELS[code[:2]],
-            "message": {"text": _message_text(finding["message"])},
+            "message": {"text": _message_text(message)},
         }
         location = _sarif_location(finding["file"], finding["line"])
         if location:
@@ -9251,7 +9254,10 @@ COMMANDS: list[dict[str, Any]] = [
                             "sorted by ID, then orphan_edges, dangling_edges, "
                             "dangling_refs, ambiguous_targets, provenance_mismatches, "
                             "unknown_qualifiers, unknown_metadata_keys, "
-                            "invalid_metadata_values. " + _FINDING
+                            "invalid_metadata_values. " + _FINDING + " An "
+                            "E_TARGET_NOT_FOUND or E_TARGET_NOT_FOUND_IN_FILE finding "
+                            "has 'suggestion' only when one declared name is clearly "
+                            "the closest: the target to write instead. It is a hint."
                         ),
                     },
                 },
@@ -10043,12 +10049,13 @@ import codecs
 import contextlib
 import importlib
 import os
+import re
 import shlex
 import stat
 import subprocess
 import sys
 from collections import Counter
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from collections.abc import Set as AbstractSet
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -10814,6 +10821,175 @@ def _dangling_edge_findings(ws: _Workspace) -> list[tuple[str, str, str, str, in
             findings.append((u, rel, code, v, _refs_line(ws, u, rel, v) if at is None else at))
     return findings
 
+def _digits_only(a: str, b: str) -> bool:
+    """True when the names a and b differ, and only in their digits."""
+    return a != b and re.sub(r"\d", "", a) == re.sub(r"\d", "", b)
+
+def _edit_distance(a: str, b: str, limit: int) -> int:
+    """The edits that turn a into b, or limit + 1 when there are more than limit.
+    An insertion, a deletion, a replacement and a swap of two neighbours each count
+    as one (the linter counts a swap as two, S5 [compiler-linter-split])."""
+    # A shared start and end need no edit, so only what lies between is compared.
+    start, end_a, end_b = 0, len(a), len(b)
+    while start < end_a and start < end_b and a[start] == b[start]:
+        start += 1
+    while end_a > start and end_b > start and a[end_a - 1] == b[end_b - 1]:
+        end_a, end_b = end_a - 1, end_b - 1
+    a, b = a[start:end_a], b[start:end_b]
+    over = limit + 1
+    if abs(len(a) - len(b)) > limit:
+        return over
+    # Row i of the table holds only the cells with |i - j| <= limit: every other one
+    # is over the limit, so long names cost no more than their length times it.
+    older: dict[int, int] = {}
+    previous = {j: j for j in range(min(len(b), limit) + 1)}
+    for i, x in enumerate(a, 1):
+        row = {0: i} if i <= limit else {}
+        for j in range(max(1, i - limit), min(len(b), i + limit) + 1):
+            y = b[j - 1]
+            best = min(
+                previous.get(j, over) + 1,
+                row.get(j - 1, over) + 1,
+                previous.get(j - 1, over) + (x != y),
+            )
+            if i > 1 and j > 1 and x == b[j - 2] and a[i - 2] == y:
+                best = min(best, older.get(j - 2, over) + 1)
+            row[j] = best
+        if min(row.values(), default=over) > limit:  # a row's lowest value never falls
+            return over
+        older, previous = previous, row
+    return min(previous.get(len(b), over), over)
+
+class _NameIndex:
+    """Names of one length, to pick those that can be within k edits of a written
+    one without comparing each. Every character of such a name, but for at most k,
+    is in the written name no more than k places away. A set of names is an int
+    with one bit for each, so all are tested at once."""
+
+    def __init__(self, names: list[str]) -> None:
+        self.names = names
+        self.at: list[dict[str, int]] = [{} for _ in names[0]]  # place → character → names
+        for bit, name in enumerate(names):
+            for place, char in zip(self.at, name, strict=True):
+                place[char] = place.get(char, 0) | 1 << bit
+
+    def near(self, written: str, k: int) -> Iterator[str]:
+        every = (1 << len(self.names)) - 1
+        more_than = [0] * (k + 1)  # more_than[n]: names with over n characters elsewhere
+        for i, place in enumerate(self.at):
+            here = 0
+            for char in set(written[max(0, i - k) : i + k + 1]):
+                here |= place.get(char, 0)
+            elsewhere = every ^ here
+            for n in range(k, 0, -1):
+                more_than[n] |= more_than[n - 1] & elsewhere
+            more_than[0] |= elsewhere
+            if more_than[k] == every:
+                return
+        kept = every ^ more_than[k]
+        while kept:
+            lowest = kept & -kept
+            yield self.names[lowest.bit_length() - 1]
+            kept ^= lowest
+
+def _nearest(
+    indexes: Mapping[int, _NameIndex],
+    declared: Mapping[str, list[tuple[str, str]]],
+    written: str,
+    k: int,
+    floor: int,
+    keeps: Callable[[str], bool],
+) -> list[tuple[str, str, str]]:
+    """The (name, name as compared, node) of the fewest edits from written, k at
+    most, among the nodes that keeps accepts. No name is closer than floor edits,
+    so two nodes found there end the search."""
+    best = k
+    closest: list[tuple[str, str, str]] = []
+    for length in range(len(written) - k, len(written) + k + 1):
+        if length not in indexes:
+            continue
+        for other in indexes[length].near(written, best):
+            distance = _edit_distance(written, other, best)
+            if distance > best:
+                continue
+            named = [(name, other, nid) for name, nid in declared[other] if keeps(nid)]
+            if not named:
+                continue
+            if distance < best:
+                best, closest = distance, []
+            closest += named
+            if best == floor and any(nid != closest[0][2] for _, _, nid in closest):
+                return closest
+    return closest
+
+# A written target and, for an edge, its written source; None for an untyped citation.
+_Cited = tuple[str, str | None]
+
+def _suggestions(ws: _Workspace, cited: Iterable[_Cited]) -> dict[_Cited, str]:
+    """Each cited target that names no node → the target that was probably meant,
+    where one declared name is clearly the closest (FR4 [invisible-breakage]).
+    check's text and its findings both take the hint from here."""
+    # A target whose file is not compiled has no name to correct.
+    wanted = [
+        (target, source)
+        for target, source in cited
+        if _target_not_found(target, ws.root_paths.values()) != "E_FILE_NOT_FOUND"
+    ]
+    if not wanted:
+        return {}
+    owners = _name_owners(ws.ir)
+    unique = _unique_owners(owners)
+    attrs = getattr(ws.ir, "attrs", None) or {}
+    # Name as compared → the (name, node) that are written so.
+    declared: dict[str, list[tuple[str, str]]] = {}
+    for name, nid in unique.items():
+        if not isinstance(name, str):  # a --parser module's, which no target can spell
+            continue
+        declared.setdefault(name.removeprefix("@").casefold(), []).append((name, nid))
+    by_length: dict[int, list[str]] = {}
+    for folded in declared:
+        by_length.setdefault(len(folded), []).append(folded)
+    indexes = {length: _NameIndex(names) for length, names in by_length.items()}
+
+    def in_file(nid: str, file_spec: str) -> bool:
+        source = getattr(attrs.get(nid), "source_file", "")
+        return bool(source) and _provenance_matches(file_spec, ws.root_paths.get(source, source))
+
+    def meant_by(target: str) -> tuple[str, str] | None:
+        """The (target to write, its node) for one written target."""
+        file_spec, name = _split_named(owners, target)
+        folded = name.removeprefix("@").casefold()
+        limit = 0 if len(folded) < 4 else 1 if len(folded) < 9 else 2
+
+        def keeps(nid: str) -> bool:  # with a file part, only what its file declares
+            return file_spec is None or in_file(nid, file_spec)
+
+        floor = 0 if folded in declared else 1
+        closest = _nearest(indexes, declared, folded, min(limit, 1), floor, keeps)
+        if not closest and limit > 1:  # the wider search costs far more
+            closest = _nearest(indexes, declared, folded, limit, 2, keeps)
+        if len({nid for _, _, nid in closest}) != 1:
+            return None
+        meant, other, nid = min(closest)
+        if _digits_only(folded, other):
+            return None
+        return (meant if file_spec is None else f"{file_spec}#{meant}"), nid
+
+    by_target = {target: meant_by(target) for target in dict.fromkeys(t for t, _ in wanted)}
+    found = {}
+    for target, source in wanted:
+        hint = by_target[target]
+        # A node that cites itself is a cycle, so no edge is told to cite its own node.
+        if hint and (source is None or hint[1] != _bound_source(owners, unique, source)):
+            found[(target, source)] = hint[0]
+    return found
+
+def _did_you_mean(cited: _Cited, suggestions: Mapping[_Cited, str]) -> str:
+    """The end of check's text line for cited: the hint, or nothing."""
+    if cited not in suggestions:
+        return ""
+    return f"; did you mean '{_one_line(suggestions[cited])}'?"
+
 def _refs_line(ws: _Workspace, u: str, rel: str, v: str) -> int | None:
     """The line of the first site, in refs, of the typed citation of v with relation
     rel under u, all in written form; None when no site is known to be one.
@@ -11066,6 +11242,11 @@ def _check_findings(
             strict=True,
         )
     ]
+    dangling = _dangling_edge_findings(ws)
+    untyped = sorted(result.untyped_dangling_cites.items()) if len(ws.files) > 1 else []
+    suggestions = _suggestions(
+        ws, [(v, u) for u, _, _, v, _ in dangling] + [(t, None) for t, _ in untyped]
+    )
     findings += [
         _finding(
             code=code,
@@ -11076,23 +11257,24 @@ def _check_findings(
             relation=rel,
             file=None if line is None else _site_file_text(u, ws.ir),
             line=line,
+            **({"suggestion": suggestions[v, u]} if (v, u) in suggestions else {}),
         )
-        for u, rel, code, v, line in _dangling_edge_findings(ws)
+        for u, rel, code, v, line in dangling
     ]
     # Untyped citations only: a typed one is the dangling_edges finding above, or,
     # with no source node, the E_ORPHAN_EDGE one (S21 [diagnostic-reporting], EC1 [root-level-citation]).
-    if len(ws.files) > 1:
-        findings += [
-            _finding(
-                code=_target_not_found(t, ws.root_paths.values()),
-                category="dangling_refs",
-                message=f"Citation target '{t}' not found",
-                target=t,
-                sites=[[ln, s] for ln, s in sites],
-                **_located(places.at(sites[0][1], sites[0][0])),
-            )
-            for t, sites in sorted(result.untyped_dangling_cites.items())
-        ]
+    findings += [
+        _finding(
+            code=_target_not_found(t, ws.root_paths.values()),
+            category="dangling_refs",
+            message=f"Citation target '{t}' not found",
+            target=t,
+            sites=[[ln, s] for ln, s in sites],
+            **_located(places.at(sites[0][1], sites[0][0])),
+            **({"suggestion": suggestions[t, None]} if (t, None) in suggestions else {}),
+        )
+        for t, sites in untyped
+    ]
     first_cited = places.ambiguous()
     findings += [
         _finding(
@@ -11255,18 +11437,22 @@ def _print_check_text(ws: _Workspace, checked: _Checked) -> None:
             print(f"  {_one_line(tgt)}: declared by {', '.join(map(_one_line, ids))}")
     if result.dangling_edges or n_files > 1:
         de = _dangling_edge_findings(ws)
+        suggestions = _suggestions(ws, [(v, u) for u, _, _, v, _ in de])
         print(f"Dangling edges:{'[PASS] 0' if not de else f'[FAIL] {len(de)}'}")
         for u, rel, _, v, line in de:
             where = "" if line is None else f"  ({_src_loc(u, line, ws.ir)})"
-            print(f"  {_one_line(u)} →({_rel_text(rel)})→ {_one_line(v)}{where}")
+            hint = _did_you_mean((v, u), suggestions)
+            print(f"  {_one_line(u)} →({_rel_text(rel)})→ {_one_line(v)}{where}{hint}")
     if n_files > 1:
         # Untyped citations only, as check --json counts them: a typed one is a
         # dangling or orphan edge above (S21 [diagnostic-reporting]).
         dc = result.untyped_dangling_cites
+        suggestions = _suggestions(ws, [(t, None) for t in dc])
         print(f"Dangling refs: {'[PASS] 0' if not dc else f'[FAIL] {len(dc)}'}")
         for tgt, sites in sorted(dc.items()):
             ln, src = sites[0]
-            print(f"  {_one_line(tgt)}  ({_src_loc(src, ln, ws.ir)})")
+            hint = _did_you_mean((tgt, None), suggestions)
+            print(f"  {_one_line(tgt)}  ({_src_loc(src, ln, ws.ir)}){hint}")
     if result.provenance_mismatches:
         pm = result.provenance_mismatches
         print(f"Provenance:    [FAIL] {len(pm)}")
