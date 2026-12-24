@@ -11,7 +11,8 @@ not read are examples, not an exhaustive list.
   docs/ and skills/). The guide's production prompt lists exactly the node types,
   qualifiers per type, relations and containment rows (in order) of the packaged
   config, prosedag/parsers/graph_config.json loaded by path, so the prompt cannot
-  drift from the config it names.
+  drift from the config it names; the skill's syntax_cheatsheet.md lists the same
+  types, qualifiers and relations under its Configuration heading.
 - docs/syntax_reference.md and the skill's syntax_cheatsheet.md name every form
   the spec defines, with its slug, so a form added to the spec
   fails until both cover it.
@@ -613,17 +614,11 @@ def _packaged_config() -> dict[str, Any]:
     return load_config(str(_PACKAGED_CONFIG))
 
 
-def _prompt_config_problems(guide: str, config: dict[str, Any]) -> list[str]:
-    """How the production prompt's configuration contract in *guide* differs from
-    *config*: its node types, its qualifiers per type and its relations, each as a
-    sorted list (each qualifier type on one line only), and its containment rows as
-    the ordered list of the config's containment_defaults (among rules of the same
-    priority the first listed wins, S13 [containment-precedence])."""
-    prompt = _section(guide, "# Part 2: Production System Prompt")
-    contract = _section(prompt, "### 1. AUTHORITATIVE CONFIGURATION CONTRACT")
-    if not contract:
-        return ["no '### 1. AUTHORITATIVE CONFIGURATION CONTRACT' in the production prompt"]
-    lists = {m.group(1): m.group(2) for m in _PROMPT_LIST.finditer(contract)}
+def _config_list_problems(section: str, config: dict[str, Any]) -> list[str]:
+    """How the three list lines in *section* differ from *config*: its node types,
+    its qualifiers per type and its relations, each as a sorted list (each
+    qualifier type on one line only)."""
+    lists = {m.group(1): m.group(2) for m in _PROMPT_LIST.finditer(section)}
     problems = [f"no '{name}' list" for name in ("Allowed Node Types", "Allowed Qualifiers",
                                                  "Allowed Edge Relations") if name not in lists]
     types = _words(lists.get("Allowed Node Types", ""))
@@ -638,11 +633,32 @@ def _prompt_config_problems(guide: str, config: dict[str, Any]) -> list[str]:
     relations = _words(lists.get("Allowed Edge Relations", ""))
     if relations != sorted(config["relations"]):
         problems.append(f"relations {relations} != config {sorted(config['relations'])}")
+    return problems
+
+
+def _prompt_config_problems(guide: str, config: dict[str, Any]) -> list[str]:
+    """How the production prompt's configuration contract in *guide* differs from
+    *config*: its three lists (_config_list_problems), and its containment rows as
+    the ordered list of the config's containment_defaults (among rules of the same
+    priority the first listed wins, S13 [containment-precedence])."""
+    prompt = _section(guide, "# Part 2: Production System Prompt")
+    contract = _section(prompt, "### 1. AUTHORITATIVE CONFIGURATION CONTRACT")
+    if not contract:
+        return ["no '### 1. AUTHORITATIVE CONFIGURATION CONTRACT' in the production prompt"]
+    problems = _config_list_problems(contract, config)
     rows = _PROMPT_CONTAINMENT_ROW.findall(contract)
     expected_rows = [(r["parent"], r["child"], r["relation"]) for r in config["containment_defaults"]]
     if rows != expected_rows:
         problems.append(f"containment rows {rows} != config {expected_rows}")
     return problems
+
+
+def _cheatsheet_config_problems(cheatsheet: str, config: dict[str, Any]) -> list[str]:
+    """How the lists under *Configuration* in *cheatsheet* differ from *config*."""
+    section = _section(cheatsheet, "## Configuration (`graph_config.json`)")
+    if not section:
+        return ["no '## Configuration (`graph_config.json`)' section"]
+    return _config_list_problems(section, config)
 
 
 def _unindexed_docs(readme: str, docs: list[str]) -> list[str]:
@@ -961,6 +977,32 @@ def test_canary_prompt_list_problem_fires() -> None:
         "  Goal > Decision -> realized_by\n", "  Goal > Claim -> supported_by\n  Goal > Decision -> realized_by\n", 1
     )
     assert _prompt_config_problems(reordered, _packaged_config()), "row order is not checked"
+
+
+def test_cheatsheet_lists_match_packaged_config() -> None:
+    problems = _cheatsheet_config_problems(_SKILL_CHEATSHEET.read_text(encoding="utf-8"), _packaged_config())
+    assert not problems, f"the skill's syntax_cheatsheet.md vs the packaged config: {problems}"
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        (", Invariant\n", "\n"),
+        (", Invariant\n", ", Invariant, Question\n"),
+        ("Goal, Claim, Decision,", "Goal, Assertion, Decision,"),
+        ("Conceptual, Derivable, Design\n", "Conceptual, Derivable\n"),
+        ("Conceptual, Derivable, Design\n", "Conceptual, Derivable, Design, Open\n"),
+        ("Derivable, Functional, Non-Functional\n", "Derivable, Functional, Quality\n"),
+        (", qualified_by\n", "\n"),
+        (", qualified_by\n", ", qualified_by, blocks\n"),
+        ("supports, refutes,", "supports, denies,"),
+        ("## Configuration", "## Settings"),
+    ],
+)
+def test_canary_cheatsheet_list_problem_fires(old: str, new: str) -> None:
+    cheatsheet = _SKILL_CHEATSHEET.read_text(encoding="utf-8")
+    assert cheatsheet.count(old) == 1, old
+    assert _cheatsheet_config_problems(cheatsheet.replace(old, new), _packaged_config())
 
 
 def test_spec_defines_forms() -> None:

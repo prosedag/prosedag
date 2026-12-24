@@ -30,6 +30,7 @@ Before emitting Markdown:
    prosedag <target> lint --strict-lint
    ```
 3. Fix every reported finding and re-run until both commands exit `0`.
+4. Compare the output of `prosedag <file> export --format markdown --headers drop` with the original (a folder needs `--out-dir <new-dir>`). If only annotations were added, they should be the same. Look at each difference: it can be an added blank line, a header kept as a bold label because the text after it would be read as another block, a backslash before a mark, or text that was changed.
 
 ## Diagnostic Fixes
 
@@ -46,8 +47,8 @@ A fix that changes the config edits the config in use: the `--config` file, or `
 | `E_TARGET_NOT_FOUND_IN_FILE` | Neither the named file nor any other declares the target | Find the node with `search`, and fix the ID or alias. |
 | `E_PROVENANCE_MISMATCH` | The target is declared in another file than the one named | Name the file that declares it, as a path from the folder, or cite `@id` alone. |
 | `E_ORPHAN_EDGE` | Typed citation or `> [edge: ...]` has no enclosing node | Put it in the text of a node, or declare a node above it with no untyped heading or `---` between them. |
-| `E_CYCLE` | Causal cycle between nodes | Reverse, remove, or reclassify a flow relation in `graph_config.json`. |
-| `E_ORPHAN_NODE` | Declared node has no incoming or outgoing edges | Connect it via nesting (F3) or a typed citation (F5/F6), or, if it is background prose, remove the annotation, its metadata lines and every citation of it. |
+| `E_CYCLE` | Causal cycle between nodes | Reverse, remove, or reclassify a flow relation in `graph_config.json`. If nesting edges are part of it, as when a node cites a sibling that cites their parent, let each nested node on the cycle also cite the node that holds it: the citation replaces the nesting edge. |
+| `E_ORPHAN_NODE` | Declared node has no incoming or outgoing edges | Connect it via nesting (F3) or a typed citation (F5/F6), or, if it is background prose, remove the annotation, its metadata lines and every citation of it. Do not split a paragraph or add a sentence to connect it. |
 | `E_UNKNOWN_QUALIFIER` | A qualifier that the config does not list for the type (`check --strict-qualifiers`) | Use a listed one, remove `[Qualifier]`, or add it to the type's list under `qualifiers`. |
 | `E_NESTING_LIMIT` | A block is inside 100 or more containers (`lint`; other commands print `Error:`) | Nest less deeply: at most 99 quotes or 49 list levels. Where a node moves out of its parent, cite it from the parent with the relation that is meant. |
 | `E_UNKNOWN_METADATA_KEY` | A metadata key that the schema does not allow (`check --strict-metadata`) | Use an allowed key, remove the line, or add the key to the schema under `metadata`. |
@@ -66,7 +67,7 @@ A fix that changes the config edits the config in use: the `--config` file, or `
 | `W_INVALID_METADATA_VALUE` | A value that the key's schema rejects | As for `E_INVALID_METADATA_VALUE`. |
 | `W_EMPHASIS_HEADER` | A header in italics or bold italics (`*...*`, `_..._`, `***...***`) instead of bold | Write it `**Type (Topic):**`, keeping any qualifier and alias. |
 | `W_DUPLICATE_ALIAS` | Two nodes declare one alias (run `lint` on the folder) | Rename one of them (a prefix per document keeps documents apart), then point every citation of the name at the node that is meant. |
-| `W_HEADER_NOT_FIRST` | A declaration after a label or in a table cell declares no node | Put it first (label after the colon); declare a table's rule above it. |
+| `W_HEADER_NOT_FIRST` | A declaration after a label or in a table cell declares no node | Put it first (label after the colon). For a table, move the header to a sentence above it that is already there, with no heading or other declaration between them; if there is none, remove the header and leave the table as prose. |
 | `W_UNKNOWN_RELATION` | A relation that is not in the config's `relations` | Use a listed relation, or add it to `relations`. |
 | `W_CONTINUATION_HEADER` | A declaration or heading right after a line of text, with no blank line, is part of that paragraph | Put a blank line before it (in a quote, a line with `>`), and indent it as the block it belongs to: in a list item, to the item's text. Four or more spaces past that make it code. |
 | `W_MISALIGNED_INDENT` | A block indented past a list marker but short of the item's text is not in that item | Indent it to the item's text (2 under `- `, 3 under `1. `). Move it to the marker only if it is not part of the item. |

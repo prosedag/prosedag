@@ -45,12 +45,13 @@ Discover the exact CLI contract at runtime with `prosedag --schema`.
 
 ## Workflow: Annotating Prose into proseDAG Markdown
 
-1. **Bind the ontology first.** Inspect the active `graph_config.json` (or `--config` file) before writing. Emit only configured `types`, `qualifiers`, and `relations`. Nothing outside them fails `check`: a header with an unconfigured type is plain prose (no node, exit `0`, so compare the node count `check` reports with your plan), and an unconfigured relation still gives its edge (`lint` warns `W_UNKNOWN_RELATION`).
-2. **Apply the sparsity threshold.** Annotate a sentence only if removing it would disconnect or invalidate a downstream node. Leave background, framing, and narrative prose as plain Markdown.
+1. **Bind the ontology first.** Inspect the active `graph_config.json` (or `--config` file) before writing. Emit only configured `types`, `qualifiers`, and `relations`. Nothing outside them fails `check`: a header with an unconfigured type is plain prose (no node, exit `0`, so compare the node count `check` reports with your plan), and an unconfigured relation still gives its edge (`lint` warns `W_UNKNOWN_RELATION`). The packaged lists are in `references/syntax_cheatsheet.md` under *Configuration*. If they do not fit (a contract, say), write your own `types` and `relations` to a `graph_config.json` beside the documents and put `--config <that file>` right after `prosedag` in every command.
+2. **Apply the sparsity threshold.** Annotate a sentence only if removing it would disconnect or invalidate a downstream node. Leave background, framing, and narrative prose as plain Markdown, and also a rule that depends on no other and that no other depends on: do not split a paragraph or add a sentence to connect it.
 3. **Keep topics short and deterministic.** Use 2–4 words (<30 characters) in `**Type (Topic):**` so canonical IDs (`@type:slug`) never hit word-boundary truncation. Assign short aliases with a prefix per document (`[@AUTH-DEC-01]`) to hub nodes and to cited nodes with non-English topics; aliases are ASCII only, and aliases and IDs are shared by the whole workspace. Only the `a-z0-9` part of a topic makes the ID: when a topic has any, that part must be unique.
-   - A declaration starts its block: put a clause label after the colon and declare a table's rule above the table.
+   - A declaration starts its block: put a clause label after the colon. For a table's rule, put the header on a sentence above the table that is already there, with no heading or other declaration between them; if there is none, the table stays prose. Declare a condition on the list item that states it ("When backups are off:"): `show` leaves out the text of a plain item above a node.
 4. **Separate edges from references.**
    - Causal/dependency edge: `[-> @target (relation)]` at the end of the node's prose, or `> [edge: relation] -> [file#]@target` on a line of its own; both reach other sections and files.
+   - Direction: the node that needs `@x` cites it (`depends_on`), so `ancestors @x` lists that node. A relation reads from the node that cites: `[-> @x (supports)]` in A says that A supports `x`. Nesting points from parent to child, so when a nested node's citations lead back to its parent, as through a sibling that cites the parent, the nested node must cite the parent itself too (`E_CYCLE`).
    - Non-edge reference ("see also"): `[ref: @target]` (never write an untyped arrow `[-> @target]`).
    - Node metadata: `> [meta: key] value` (adds no edge or ref).
    - Exception to a rule: its own node with `[-> @rule (qualifies)]`, so `ancestors @rule` lists it. Write it beside the rule, never nested under it (`E_CYCLE` with an exception to an exception).
@@ -59,15 +60,17 @@ Discover the exact CLI contract at runtime with `prosedag --schema`.
    - Exit `0`: graph is structurally sound and acyclic.
    - Exit `1`: read `findings` (`E_CYCLE`, `E_ORPHAN_NODE`, `E_ORPHAN_EDGE`, `E_TARGET_NOT_FOUND`, etc.) and `lint` warnings (`W_*`) or hints (`H_UNTYPED_ARROW`), fix the Markdown, and re-run until exit `0`.
 
+   Then compare `prosedag <file> export --format markdown --headers drop` with the original: if you only added annotations, they should be the same, apart from blank lines that you added.
+
    To change a document that is already annotated, follow the path below.
 
 ## Workflow: Reading and Changing a Workspace
 
 Run the steps in this order. To only answer a question, stop after step 3. `<target>` is the file or folder. If a warning names the `graph_config.json` of `<target>`, add `--config <that file>` right after `prosedag` in every command of the path, `diff` too.
 
-1. **Find.** `prosedag <target> search "<words>"`. Done when you know the ID; `grep` does not find a derived ID. No match: try other words (matched whole, no stemming), or check the config.
+1. **Find.** `prosedag <target> search "<words>"`. Done when you know the ID (an ID or alias starts with `@`); `grep` does not find a derived ID. No match: try other words (matched whole, no stemming), or check the config. `search` reads only the ID, aliases, topic and lead sentence of a node: to show that a document does not say something, search its text for the words and read the section.
 2. **Read.** `prosedag <target> show <id>`. Done when you know its text, its edges and who cites it.
-3. **Trace.** `prosedag <target> ancestors <id>` (the nodes with a path to it: they cite it or hold it) and `prosedag <target> descendants <id>` (what it cites or holds). Done when you know which nodes the edit can touch. The relation says which side rests on the other. A node that cites it only with `[ref: ]` has no path, so only `show` lists it.
+3. **Trace.** `prosedag <target> ancestors <id>` (the nodes with a path to it: they cite it or hold it) and `prosedag <target> descendants <id>` (what it cites or holds). Done when you know which nodes the edit can touch. The relation says which side rests on the other. A node that cites it only with `[ref: ]` has no path, so only `show` lists it. The lists are only as complete as the edges: before you change a number, a name or a term, also search the text for the old value.
 4. **Copy.** `cp -r <target> <copy>`, with `<copy>` outside `<target>` (a copy inside declares every ID twice). Done when the copy exists.
 5. **Edit.** Done when the change is written, by the annotation rules above. A new topic is a new ID: declare the old ID as an alias (`[@type:old-topic]`), or change every citation.
 6. **Check.** `prosedag <target> check --json` and `prosedag <target> lint --strict-lint`. Done at exit `0` for both. For a finding, open its `file` and `line` and fix it by its code (table in `references/annotation_protocol.md`).
