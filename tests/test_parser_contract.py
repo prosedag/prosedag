@@ -2633,3 +2633,40 @@ def test_a_decoded_break_gives_the_hash_id_of_a_real_one(ref: str, tmp_path: Pat
         ir = parse(str(path))
         nodes.append([(i, ir.attrs[i].topic) for i in ir.nodes])
     assert nodes[0] == nodes[1]
+
+
+# The characters with the Unicode property White_Space, and U+001C to U+001F.
+_WHITESPACE = [
+    chr(c)
+    for c in (*range(0x09, 0x0E), *range(0x1C, 0x21), 0x85, 0xA0, 0x1680)
+    + (*range(0x2000, 0x200B), 0x2028, 0x2029, 0x202F, 0x205F, 0x3000)
+]
+
+
+@pytest.mark.parametrize("char", _WHITESPACE, ids=lambda c: f"U+{ord(c):04X}")
+def test_one_set_of_whitespace_around_a_header(char: str, tmp_path: Path) -> None:
+    """The pre-filter, the start of the payload and the space before the colon skip the
+    same characters (S4 [header-grammar], *Whitespace*)."""
+    # CommonMark reads no reference to these; written literally they are text.
+    written = char if char in "\x0b\x1c\x1d\x1e\x1f\x85" else f"&#{ord(char)};"
+    for text in (
+        f"{written}**Claim (a):** x.\n",
+        # The empty tag drops out, so the reference after it starts the payload.
+        f"**<b></b>{written}{written}Claim (a):** x.\n",
+        f"**<b></b>{written}Claim (a)**: x.\n",
+        f"**Claim (a){written}:** x.\n",
+        # The empty tag lets the span close after a literal character.
+        f"**Claim (a){written}<b></b>**: x.\n",
+    ):
+        assert list(_parse_text(tmp_path, text).nodes) == ["@claim:a"], repr(text)
+
+
+@pytest.mark.parametrize("char", ["\u180e", "\u200b", "\u2060", "\ufeff"])
+@pytest.mark.parametrize(
+    "header", ["{0}**Claim (a):**", "**<b></b>{0}Claim (a):**", "**Claim (a){0}:**"]
+)
+def test_an_invisible_character_is_no_whitespace(
+    header: str, char: str, tmp_path: Path
+) -> None:
+    text = "x\n\n" + header.format(char) + " y.\n"
+    assert list(_parse_text(tmp_path, text).nodes) == []

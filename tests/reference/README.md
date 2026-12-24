@@ -33,3 +33,4 @@ The first version was written blind, from the spec alone. A change marked "not b
 - **Hash-ID trim order**, not blind, `[hash-id-trim-order]`: the digest's input is trimmed first and NFKC-normalized after, with no second trim (S1 [canonical-id], step 4).
 - **Lead reach**, blind, `[lead reach]`: a thematic break closes leads and nothing else (S8 [scope-stack], *Thematic break*).
 - **Item node**, blind, `[item node]`: how a list item's own declaration is found (S8 [scope-stack], list-item rule 2).
+- **Leading whitespace**, not blind, `[leading-whitespace]`: a decided question. Whitespace at the start of a header's payload is stripped (S4 [header-grammar], *Whitespace*).

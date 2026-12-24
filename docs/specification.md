@@ -320,17 +320,20 @@ A citation of an alias binds to the canonical node; edges and refs carry the can
 Inside a `Strong` AST element appearing as the first inline child of a block:
 
 ```ebnf
-NodeHeader     ::= TypeName (HeaderWs '[' Qualifier ']')? HeaderWs '(' TopicName ')' (HeaderWs '[' Alias ']')* ColonWs? ':'
+NodeHeader     ::= LeadWs? TypeName (HeaderWs '[' Qualifier ']')? HeaderWs '(' TopicName ')' (HeaderWs '[' Alias ']')* ColonWs? ':'
 TypeName       ::= [A-Z] [a-zA-Z0-9_-]*
 Qualifier      ::= [A-Za-z0-9_-]+ (HeaderWs [A-Za-z0-9_-]+)*
 TopicName      ::= TopicPart+        (* balanced parentheses, at least one non-blank character *)
 TopicPart      ::= [^()] | '(' TopicPart* ')'
 Alias          ::= '@' [A-Za-z0-9_.:-]+
 HeaderWs       ::= [ \t]+
+LeadWs         ::= [\s]+         (* the same set as ColonWs *)
 ColonWs        ::= [\s]+         (* any whitespace, decoded: also a no-break space *)
 ```
 
-`HeaderWs` is one or more spaces or tabs. A header that wraps across lines still matches: its line breaks are normalized to a space before the grammar is applied (*Softbreak normalization* below). Any whitespace may stand before the terminal colon (`ColonWs`), judged on the decoded text as in the pre-filter (step 1 below): spaces, tabs, a line break, or a character reference such as `&nbsp;`. `**Claim (x) :**`, `**Claim (x) [@A] :**`, `**Claim (x)&nbsp;:**` and `**Decision (a)` / `:** z.` each declare a node.
+`HeaderWs` is one or more spaces or tabs. A header that wraps across lines still matches: its line breaks are normalized to a space before the grammar is applied (*Softbreak normalization* below). Any whitespace may stand before the terminal colon (`ColonWs`) and at the start of the span (`LeadWs`), judged on the decoded text as in the pre-filter (step 1 below): spaces, tabs, a line break, or a character reference such as `&nbsp;`. `**Claim (x) :**`, `**Claim (x) [@A] :**`, `**Claim (x)&nbsp;:**` and `**Decision (a)` / `:** z.` each declare a node.
+
+**Whitespace.** In the header grammar, whitespace is a character with the Unicode property `White_Space`, or an information separator (U+001C to U+001F): the characters that S1 [canonical-id] step 4 trims, and what `\s` matches in S6 [citation-grammar]. A zero-width space (U+200B) and a byte-order mark (U+FEFF) are not whitespace. The pre-filter (step 1 below), `LeadWs` and `ColonWs` all use this one set. Whitespace at the start of the span's payload is stripped: `**&nbsp;Claim (x):**` declares `@claim:x`, and so does `**<b> Claim</b> (x):**`, where the tag drops out and leaves its space at the start. A literal space, tab or no-break space right after `**` opens no `Strong` span (CommonMark), so it declares nothing.
 
 #### Deterministic Disambiguation Rules:
 1. **Pre-Topic Bracket `[...]`:** MUST be interpreted as `Qualifier`. Cannot start with `@`.
@@ -357,13 +360,13 @@ Before the regex is applied, the walker runs three ordered checks:
    If this check fails, **halt immediately** — the block is ordinary bold text. Do not execute step 3.
    When the colon is the adjacent sibling rather than inside the `Strong` span, the walker consumes the leading `:` from that sibling's content so it is not emitted into the node's body prose.
 
-3. **Payload Match:** Apply the grammar regex to the normalized text payload extracted from the `Strong` span. Normalization strips the terminal colon before this step runs: if the colon was inside the `Strong` span (case 1), it is stripped from the span text; if the colon was in the adjacent sibling (case 2), the sibling's leading `:` is consumed and not appended. Any whitespace before the colon is stripped with it. Either way, the regex receives the payload without a terminal colon, and the `$` anchor requires no trailing characters after the final alias tag.
+3. **Payload Match:** Apply the grammar regex to the normalized text payload extracted from the `Strong` span. Normalization strips the terminal colon before this step runs: if the colon was inside the `Strong` span (case 1), it is stripped from the span text; if the colon was in the adjacent sibling (case 2), the sibling's leading `:` is consumed and not appended. Any whitespace before the colon is stripped with it, and so is any whitespace at the start of the payload (`LeadWs`). Either way, the regex receives the payload without a terminal colon, and the `$` anchor requires no trailing characters after the final alias tag.
 
    **Payload text.** The payload is the decoded text of the span's inline content: text, with character references and backslash escapes decoded (`**Claim (a &amp; b):**` declares `@claim:a-b`); a code span's inner text (FR6 [code-fence-isolation] rule 3); a soft or hard break as one space, and so is a line break that a character reference writes (both below); the text of an emphasis span or a link, its markers and destination dropped (`**Claim (a *e* b):**` declares `@claim:a-e-b`, `**Claim (a [l](u) b):**` `@claim:a-l-b`). An inline HTML tag drops out and the text between tags stays (`**Claim (a <span>h</span> b):**` declares `@claim:a-h-b`); an image drops out (`**Claim (a ![i](p.png) b):**` declares `@claim:a-b`).
 
    **Softbreak normalization:** Multi-line node headers are permitted. When a `Strong` span wraps across two source lines, the markdown-it-py AST emits `softbreak` or `hardbreak` tokens (a hard break is a backslash or two spaces at the end of the line) with `content=""`. These tokens are normalized to a single space character before the payload is assembled. This preserves word boundaries in multi-word topic names (e.g., `**Decision (Primary Storage\n  Architecture):**` → topic `"Primary Storage Architecture"`). Citations (Forms F4 [untyped-citation], F5 [typed-citation], F8 [ref-citation]) are not normalized this way: the inline prose stream (S6 [citation-grammar]) keeps a soft or hard break as a line break, and a line break inside a citation reads as whitespace between its parts, so a citation that wraps across lines still parses. The S6 [citation-grammar] grammar allows zero whitespace after the arrow and after the `ref:` keyword.
 
-   A character reference can also put a line break into the payload: a line feed (U+000A) or a carriage return (U+000D), the two characters that end a line (S14 [immutable-syntax]), as in `&#10;`, `&NewLine;` or `&#13;`. Each such character becomes one space, one for one, before the grammar is applied, wherever it stands in the header: `**Claim (A&#10;b):**` has the topic `A b`, `**Claim&#10;(A):**` declares `@claim:a`, and `**Claim (A) [@x&#10;y]:**` declares no node, as with a space. No other character is changed: a tab, a form feed, U+2028 or a no-break space stays as decoded. A code span has no character references, so `` `a&#10;b` `` stays as written.
+   A character reference can also put a line break into the payload: a line feed (U+000A) or a carriage return (U+000D), the two characters that end a line (S14 [immutable-syntax]), as in `&#10;`, `&NewLine;` or `&#13;`. Each such character becomes one space, one for one, before the grammar is applied, wherever it stands in the header: `**Claim (A&#10;b):**` has the topic `A b`, `**Claim&#10;(A):**` declares `@claim:a`, and `**Claim (A) [@x&#10;y]:**` declares no node, as with a space. This changes no other character: a tab, a form feed, U+2028 or a no-break space stays as decoded. A code span has no character references, so `` `a&#10;b` `` stays as written.
 
 Balanced nested parentheses are one topic: `**Decision (c (d)):**` declares `@decision:c-d` (S4 [header-grammar], the balanced scan).
 
@@ -2309,5 +2312,6 @@ This appendix is not normative. It maps each decision that changed the text abov
 | `text-digest` | 2026-12-23 | S15 [data-model] (`text_digest` optional: a digest of each node's text; what the text of a node is and what is hashed) |
 | `unused-config-warning` | 2026-12-24 | S11 [config-contract] (where the config file is looked for; one warning on stderr for a `graph_config.json` in the document's folder that is not used) |
 | `decoded-line-break` | 2026-12-24 | S4 [header-grammar] (*Payload text* and *Softbreak normalization*: a line feed or carriage return that a character reference writes into a header is one space), S1 [canonical-id] step 4 and S15 [data-model] *Topic* (worded to match) |
+| `leading-whitespace` | 2026-12-24 | S4 [header-grammar] (`LeadWs`: whitespace at the start of the payload is stripped; one definition of whitespace for it, the pre-filter and `ColonWs`; no change of behaviour) |
 
 Two corrections also changed the illustrative code and walkthrough: §4.3 step 3 resolves the relation after the pop, and §4.2 commits candidates only at document end.

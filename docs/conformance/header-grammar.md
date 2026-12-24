@@ -986,3 +986,70 @@ A code span has no character references, so this one stays as written.
   "check": ["E_ORPHAN_NODE"]
 }
 ```
+
+Whitespace at the start of the span is stripped, also a space, a tab or a line break that a character reference writes. The header's line does not move.
+
+```markdown
+**&nbsp;Claim (a):** x.
+
+**&#32;&#9;Claim (b):** y.
+
+**&#10;Claim (c):** z.
+
+**&nbsp;Claim (d)**: the colon after the span.
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:a": {"type": "Claim", "topic": "a", "line": 1},
+    "@claim:b": {"type": "Claim", "topic": "b", "line": 3},
+    "@claim:c": {"type": "Claim", "topic": "c", "line": 5},
+    "@claim:d": {"type": "Claim", "topic": "d", "line": 7}
+  },
+  "check": ["E_ORPHAN_NODE", "E_ORPHAN_NODE", "E_ORPHAN_NODE", "E_ORPHAN_NODE"]
+}
+```
+
+So is any other Unicode whitespace, such as an ideographic space.
+
+```markdown
+**&#x3000;Claim (a):** x.
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:a": {"type": "Claim", "topic": "a", "line": 1}
+  },
+  "check": ["E_ORPHAN_NODE"]
+}
+```
+
+A tag drops out and leaves the space after it at the start of the payload, where it is stripped too.
+
+```markdown
+**<b> Claim</b> (a):** x.
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:a": {"type": "Claim", "topic": "a", "line": 1}
+  },
+  "check": ["E_ORPHAN_NODE"]
+}
+```
+
+A zero-width space is no whitespace, so it stays before the type and the header declares nothing.
+
+```markdown
+**&#x200B;Claim (a):** x.
+```
+
+```json expected
+{
+  "nodes": {},
+  "check": []
+}
+```
