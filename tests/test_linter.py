@@ -111,6 +111,8 @@ def test_suspected_typo_qualified_header() -> None:
         ("**Claim [Formal](A) [@x]:**", "W_MALFORMED_HEADER", ["needs a space before the '('"]),
         ("**Claim [Formal](A(b)):**", "W_MALFORMED_HEADER", ["needs a space before the '('"]),
         ("**Claim\n[Formal](A):**", "W_MALFORMED_HEADER", ["needs a space before the '('"]),
+        ("**Claim [Very\nFormal](A):**", "W_MALFORMED_HEADER", ["needs a space before the '('"]),
+        ("**Claim [Formal](\nA\n):**", "W_MALFORMED_HEADER", ["needs a space before the '('"]),
         ("__Claim [Formal](A)__:", "W_MALFORMED_HEADER", ["needs a space before the '('"]),
         ("**Claim&#10;[Formal](A):**", "W_MALFORMED_HEADER", ["needs a space before the '('"]),
         (
@@ -124,6 +126,27 @@ def test_suspected_typo_qualified_header() -> None:
             ["needs a space before the '('", "'[@REQ#3]'"],
         ),
         ("**Claimm(A):**", "W_SUSPECTED_TYPO", ["'Claim'", "needs a space before its '('"]),
+        (
+            "**Claimm [Formal](A)&#32;:**",
+            "W_SUSPECTED_TYPO",
+            ["'Claim'", "needs a space before its '('"],
+        ),
+        # A linked qualifier's alias tags are quoted as written, past what drops out.
+        (
+            "**Claim [Formal](A)&#32;[@a\\_b c]:**",
+            "W_MALFORMED_HEADER",
+            ["needs a space before the '('", "its alias tag '[@a\\_b c]'"],
+        ),
+        (
+            "**Claim [Formal](A) <b></b>![i](u)[@a&#32;b]:**",
+            "W_MALFORMED_HEADER",
+            ["needs a space before the '('", "its alias tag '[@a&#32;b]'"],
+        ),
+        (
+            "**Claim [Formal](A)\n[@a\nb]:**",
+            "W_MALFORMED_HEADER",
+            ["needs a space before the '('", "its alias tag '[@a b]'"],
+        ),
     ],
 )
 def test_near_miss_header_message_names_what_is_wrong(
@@ -158,6 +181,16 @@ def test_near_miss_header_message_names_what_is_wrong(
         # A no-break space is no header space: a space before the '(' declares nothing.
         "**Claim&nbsp;[Formal](A):**",
         "**Note (see below).**",
+        "**Note [a](b)<b></b>**",
+        "**Claim [Formal](A)&#32;**",
+        "**Claim [the RFC](https://example.org)&#32;:**",
+        "**Claim (A) [docs](u)<b></b>:**",
+        "**Claim [Formal](A)&#32;[docs](u):**",
+        "**Claim [Formal](A) and more:**",
+        "**Claim [Formal](A) [x] and more:**",
+        "**Claim <https://example.org>:**",
+        # Silent with a space before the '(' too.
+        "**Claim [Formal](A)&nbsp;[@x]:**",
     ],
 )
 def test_shapes_beside_the_near_misses_are_prose(header: str) -> None:
@@ -187,6 +220,21 @@ def test_shapes_beside_the_near_misses_are_prose(header: str) -> None:
         "***Claim* [Formal](A):**",
         "**Cl&#97;im [Formal](A):**",
         "__Claim&#32;[Formal](A)__:",
+        # What stands after the topic is read the same way, also around the colon.
+        "**Claim [Formal](A)__&#32;__:**",
+        "**Claim [Formal](A)&#32;:**",
+        "**Claim [Formal](A)<b></b>:**",
+        "**Claim [Formal](A)<!-- c -->**:",
+        "**Claim [Formal](A)![i](u):**",
+        "**Claim [Formal](A)*&#32;*:**",
+        "**Claim [Formal](A):&nbsp;**",
+        "**Claim [Formal](A):<b></b>**",
+        "**Claim [Formal](A)&colon;**",
+        "**Claim [Formal](A)&#32;[@x]:**",
+        "**Claim [Formal](A) <b></b>[@x]:**",
+        "**Claim [Formal](A) \\[@x\\]:**",
+        "**Claim [Formal](A) `[@x]`:**",
+        "**Claim [Formal](A) [[@x]](u):**",
     ],
 )
 def test_linked_qualifier_advice_is_true_when_followed(header: str, tmp_path: Path) -> None:
@@ -199,6 +247,27 @@ def test_linked_qualifier_advice_is_true_when_followed(header: str, tmp_path: Pa
     assert _lint(followed) == []
     nodes, _, _ = _graph(followed, tmp_path)
     assert list(nodes) == ["@claim:a"]
+
+
+@pytest.mark.parametrize(
+    ("header", "rule"),
+    [
+        # The tag drops out, so no space stands before the alias tag.
+        ("**Claim [Formal](A)<b></b>[@x]:**", "what follows its topic must be alias tags"),
+        ("**Claim [Formal](A)&#32;[REQ]:**", "its alias tag '[REQ]'"),
+        ("**Claim [Formal](A) [@a&#93;]:**", "what follows its topic must be alias tags"),
+        ("**Claim [Formal](A) [@x] y [@z]:**", "what follows its topic must be alias tags"),
+    ],
+)
+def test_linked_qualifier_leaves_the_other_rule_when_followed(header: str, rule: str) -> None:
+    """With the space added, the message names the second rule alone."""
+    [w] = _lint(f"{header} text.\n")
+    missing = "it needs a space before the '(' of its topic; "
+    assert f"declares no node: {missing}{rule}" in w.message
+
+    followed = header.replace("](A)", "] (A)")
+    [after] = _lint(f"{followed} text.\n")
+    assert after.message == w.message.replace(header, followed).replace(missing, "")
 
 
 @pytest.mark.parametrize(

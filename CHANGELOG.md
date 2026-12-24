@@ -7,6 +7,7 @@
 - `show`, `ancestors` and `descendants`, and the same tools of the MCP server, name the right spelling when only the `@` of an ID or alias is missing: `node 'SLA' not found in graph; did you mean '@SLA'?`. The exit code stays 1 ([#227](https://github.com/prosedag/prosedag/issues/227)).
 - The skill and the guides say what the graph cannot show and when to search the text as well, which way an edge points and how a nested node avoids a cycle, when not to annotate, and how to check that annotating kept the text. The skill lists the types, qualifiers and relations of the packaged config ([#226](https://github.com/prosedag/prosedag/issues/226)).
 - `export --format markdown` accepts a declaration header that wraps before its colon or between its alias tags, also in a quote or a list: the line break goes with the header, with the indentation and the `>` of the next line. Before, it refused some of these documents, and left the indentation or the line break before the colon in others ([#217](https://github.com/prosedag/prosedag/issues/217)).
+- `lint` also reports `W_MALFORMED_HEADER` for a qualifier with no space before the topic when a character reference such as `&#32;`, a tag or an image follows the topic. Before, it said nothing. A `lint --strict-lint` run that passed before can now exit 1 ([#223](https://github.com/prosedag/prosedag/issues/223)).
 
 ## 0.3.0 - 2026-12-24
 
