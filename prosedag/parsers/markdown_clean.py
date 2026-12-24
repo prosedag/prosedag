@@ -255,9 +255,12 @@ def _header(content: str, children: list[Token]) -> _Header:
     if paren.code or end_paren.code:
         raise CleanError("a parenthesis of this header's topic is in a code span")
     a, b = paren.end, end_paren.start
-    while a < b and content[a].isspace():
+    # The backslash of a hard break goes with it.
+    while a < b and (content[a].isspace() or content.startswith("\\\n", a)):
         a += 1
-    while b > a and content[b - 1].isspace():
+    while b > a and (
+        content[b - 1].isspace() or (content[b] == "\n" and _backslashed(content, b))
+    ):
         b -= 1
     keep = [(opener[1], a, ""), (b, stop, "")]
     topic = (a, b)
@@ -692,7 +695,11 @@ class _CleanDocument:
         return self.starts[inline.rows[n]] + col + c
 
     def end_at(self, inline: _Inline, p: int) -> int:
-        """The source offset just past content offset *p* - 1."""
+        """The source offset just past content offset *p* - 1; the text of the line of
+        *p* when only its indentation, or the line break, stands before *p*."""
+        n = inline.line_of(p)
+        if p - inline.starts[n] <= inline.cols[n][1]:
+            return self.at(inline, p)  # with the quote markers or indentation
         return self.at(inline, p - 1) + 1
 
     def inline_edits(self, inline: _Inline, plan: _Plan) -> None:
@@ -1078,9 +1085,13 @@ def _read_header(
     topic = [c for c in topic if c[0] != " "]
     lo = prefix.end()
     start, end = chars[lo - 1][2], chars[lo + len(shape[2])][1]  # in the parentheses
-    while start < end and content[start].isspace():
+    # A hard break's backslash beside a parenthesis is as blank as its line break.
+    while start < end and (content[start].isspace() or content[start:start + 2] == "\\\n"):
         start += 1
-    while end > start and content[end - 1].isspace():
+    while end > start and (
+        content[end - 1].isspace()
+        or (content[end] == "\n" and _backslashed(content, end))
+    ):
         end -= 1
     label = set(range(start, end))
     if dropped and not (keep and any(i not in cited for c in topic for i in [c[1]])):
@@ -1175,13 +1186,15 @@ def _syntax_offsets(
     starts: list[int],
     headers: str,
     dropped: set[int],
-) -> tuple[set[int], set[int]]:
+) -> tuple[set[int], set[int], dict[int, set[int]]]:
     """The offsets of *text* that must go (what the parser read as syntax, and the
-    markers of emphasis, headings and containers that hold nothing else), and those
-    that may go (the backslash of a hard break)."""
+    markers of emphasis, headings and containers that hold nothing else), those that
+    may go (the backslash of a hard break), and, per first row of a declaration, the
+    offsets in its content of the header's syntax."""
     tokens = walker.tokens
     gone: set[int] = set()
     optional: set[int] = set()
+    declared: dict[int, set[int]] = {}
     headings: list[tuple[Token, list[int]]] = []  # heading, offsets of its text
     for k, tok in enumerate(tokens):
         if tok.type != "inline" or not tok.map:
@@ -1204,9 +1217,10 @@ def _syntax_offsets(
             syntax.update(range(offsets[n], end))
         if declares:
             row = tok.map[0]
-            syntax |= _read_header(
+            declared[row] = _read_header(
                 content, children, row in dropped, cited, headers == "keep"
             )
+            syntax |= declared[row]
         _emptied_emphasis(children, syntax)
 
         source = partial(_source_offset, at, offsets)
@@ -1239,7 +1253,7 @@ def _syntax_offsets(
             )
 
     _emptied_items(tokens, lines, starts, others, gone)
-    return gone, optional
+    return gone, optional, declared
 
 
 def _aligned(
@@ -1330,16 +1344,21 @@ def _offsets_in_source(
     return out
 
 
-def _atoms(children: list[Token]) -> Iterator[tuple[object, int | None]]:
+def _atoms(
+    children: list[Token], header: set[int]
+) -> Iterator[tuple[object, int | None]]:
     """(construct or visible character, offset in the content) of an inline, with
-    _SPACE for white space. A hard break has no offset: no cut may take it from
-    between two texts."""
+    _SPACE for white space. A line break at an offset of *header*, the syntax of a
+    declaration header, is white space there (S4 [header-grammar]). A hard break has
+    no offset: no cut may take it from between two texts."""
     for c in children:
         if c.type == "text":
             for i, ch in enumerate(c.content):
                 yield (_SPACE, None) if ch.isspace() else (ch, c.meta["pos"] + i)
         elif c.type == "text_special":
             yield from ((ch, c.meta["pos"]) for ch in c.content)
+        elif c.type in ("softbreak", "hardbreak") and c.meta["pos"] in header:
+            yield _SPACE, None
         elif c.type == "hardbreak":
             yield _SPACE, None
             yield "br", None
@@ -1420,9 +1439,11 @@ def _blocks(
     lines: list[str],
     starts: list[int],
     gone: list[int],
+    declared: dict[int, set[int]],
 ) -> list[tuple[tuple[object, list[int]], int, int]]:
     """(what it shows, as _shown gives it, first line, the line after it) of each inline and HTML block,
-    without the syntax at the offsets *gone*."""
+    without the syntax at the offsets *gone*; *declared* as _syntax_offsets gives
+    it."""
     syntax = set(gone)
     out: list[tuple[tuple[object, list[int]], int, int]] = []
     cursor: dict[int, int] = {}
@@ -1440,7 +1461,7 @@ def _blocks(
         if touched:
             at = _offsets_in_source(tok, tokens[k - 1], lines, starts, cursor)
             offsets = [offset for offset, _ in at]
-            for atom, p in _atoms(offset_tokens(tok, env)):
+            for atom, p in _atoms(offset_tokens(tok, env), declared.get(row, set())):
                 if p is not None:
                     offset, sources = at[bisect_right(offsets, p) - 1]
                     if sources[min(p - offset, len(sources) - 1)] in syntax:
@@ -1450,7 +1471,7 @@ def _blocks(
                 atoms.append(atom)
         else:
             # The cursor of a table row moves on for the cells that are read.
-            atoms = [atom for atom, _ in _atoms(offset_tokens(tok, env))]
+            atoms = [atom for atom, _ in _atoms(offset_tokens(tok, env), set())]
         shown = _shown(atoms)
         if shown[0] is not None:
             out.append((shown, row, stop))
@@ -1471,7 +1492,9 @@ def _verify(
     has walked *text*; *dropped* are the rows of the headers that go whole."""
     lines, _, starts = _split_lines(text)
     out_lines, _, out_starts = _split_lines(output)
-    gone_set, optional = _syntax_offsets(walker, text, lines, starts, headers, dropped)
+    gone_set, optional, declared = _syntax_offsets(
+        walker, text, lines, starts, headers, dropped
+    )
     gone = sorted(gone_set)
     pairs, bad = _aligned(lines, starts, out_lines, out_starts, gone_set, optional)
 
@@ -1545,9 +1568,9 @@ def _verify(
         raise error
 
     lines_shape = _split_lines(_no_footnotes(text))[0]
-    expected = _blocks(source, env, lines_shape, starts, gone)
+    expected = _blocks(source, env, lines_shape, starts, gone, declared)
     out_shape = _split_lines(_no_footnotes(output))[0]
-    found = _blocks(result, out_env, out_shape, out_starts, [])
+    found = _blocks(result, out_env, out_shape, out_starts, [], {})
     for n in range(max(len(expected), len(found))):
         if (
             n >= len(expected)

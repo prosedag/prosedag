@@ -287,6 +287,43 @@ def test_a_tab_goes_with_the_header_as_a_space_does(
     assert _clean(source, "drop") == drop
 
 
+@pytest.mark.parametrize(
+    "source, keep, drop",
+    [
+        ("**Claim (A) [@a]\n:** x.\n", "**A:** x.\n", "x.\n"),
+        ("**Claim (A) [@a]\n[@b]:** x.\n", "**A:** x.\n", "x.\n"),
+        ("**Claim\n[Formal]\n(A)\n[@a]\n[@b]\n:** x.\n", "**A:** x.\n", "x.\n"),
+        ("**Claim (A)\n      :** x.\n", "**A:** x.\n", "x.\n"),
+        ("> **Claim (A)\n> :** x.\n", "> **A:** x.\n", "> x.\n"),
+        ("> **Claim (A)\n>:** x.\n", "> **A:** x.\n", "> x.\n"),
+        ("> **Claim (A)\n:** x.\n", "> **A:** x.\n", "> x.\n"),
+        ("- **Claim (A)\n  :** x.\n", "- **A:** x.\n", "- x.\n"),
+        ("- **Claim (A)\n\t:** x.\n", "- **A:** x.\n", "- x.\n"),
+        ("- > **Claim (A)\n  > :** x.\n", "- > **A:** x.\n", "- > x.\n"),
+        ("> - **Claim (A)\n>\t:** x.\n", "> - **A:** x.\n", "> - x.\n"),
+        ("- - **Claim (A)\n\t:** x.\n", "- - **A:** x.\n", "- - x.\n"),
+        ("> **Claim (\n> A\n> ):** x.\n", "> **A:** x.\n", "> x.\n"),
+        ("**Claim (A) [@a]\n:** x\ny.\n---\n", "**A:** x\ny.\n---\n", "x\ny.\n---\n"),
+        # A hard break in a header goes with it too.
+        ("**Claim (A)  \n:** x.\n", "**A:** x.\n", "x.\n"),
+        ("**Claim (A)\\\n[@a]:** x.\n", "**A:** x.\n", "x.\n"),
+        ("> **Claim (A)  \n> :** x.\n", "> **A:** x.\n", "> x.\n"),
+        ("**Claim (\\\nA\\\n)\n:** x.\n", "**A:** x.\n", "x.\n"),
+        ("> **Claim (\\\n> A\\\n> ):** x.\n", "> **A:** x.\n", "> x.\n"),
+        # An escaped backslash is the author's text.
+        ("**Claim (A\\\\\n):** x.\n", "**A\\\\:** x.\n", "x.\n"),
+        ("> **Claim (A) [@a]\r\n> :** x.\r\n", "> **A:** x.\r\n", "> x.\r\n"),
+        # A line break inside the topic is the author's text.
+        ("> **Claim (a\n> b)\n> :** x.\n", "> **a\n> b:** x.\n", "> x.\n"),
+    ],
+)
+def test_a_line_break_goes_with_the_header_as_a_space_does(
+    source: str, keep: str, drop: str
+) -> None:
+    assert _clean(source) == keep
+    assert _clean(source, "drop") == drop
+
+
 # What may stand between two parts of a header (HeaderWs, S4 [header-grammar]),
 # the tab also written as a character reference.
 _GAPS = (" ", "\t", "&#9;", "  ", "\t\t", " \t", "\t ", "&#9; \t")
@@ -325,10 +362,7 @@ def _gapped_document(rng: random.Random) -> tuple[str, str]:
     gapped, spaced = head + parts[0], head + parts[0]
     for part in parts[1:]:
         gap = rng.choice(_GAPS)
-        # No wrap before the colon or a second alias tag: the export refuses some
-        # such headers, with spaces as with tabs.
-        wraps = part[0] != ":" and (part[:2] != "[@" or part.startswith("[@t0"))
-        if more is not None and wraps and rng.random() < 0.15:
+        if more is not None and rng.random() < 0.15:
             end = rng.choice(["", "\t", " "])
             gapped += end + "\n" + more + part
             spaced += end.replace("\t", " ") + "\n" + more + part
@@ -442,6 +476,13 @@ def _verified(source: str, output: str) -> None:
         ("**Claim&#9;(A):** a&#9;b.\n", "**A:** ab.\n"),
         ("**Claim\t(A):** a&#9;b.\n", "**A:** a b.\n"),
         ("**Claim (a\tb):** x\n", "**ab:** x\n"),
+        # So does a line break in a header.
+        ("**Claim (A)\n:** a\nb.\n", "**A:** ab.\n"),
+        ("**Claim (A) [@a]\n:** a  \nb.\n", "**A:** a\nb.\n"),
+        ("**Claim (a\nb)\n:** x\n", "**ab:** x\n"),
+        ("**Claim (A)\n:** x\n\na [ref: @q]\nb\n", "**A:** x\n\na b\n"),
+        ("**Claim (A\\\n):** x\n", "**A\\\n:** x\n"),
+        ("> **Claim (A)\n> :** x.\n", "> **A> :** x.\n"),
     ],
 )
 def test_the_check_refuses_lost_or_left_characters(source: str, output: str) -> None:
