@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The skill explains how to annotate only a part of a workspace: what to declare in the other files, how to keep `check` passing, and when to search the text because the graph cannot know the answer. The annotation guide links to it ([#242](https://github.com/prosedag/prosedag/issues/242)).
 - `check` on a folder names the files that have no node, at most 10 of them, under `Files without nodes: [INFO] N`. In `--json` the new key `files_without_nodes` lists all. It is information: a plain file is allowed, and the exit code does not change ([#241](https://github.com/prosedag/prosedag/issues/241)).
 - `check` suggests the closest declared name for a mistyped citation target: `; did you mean '@CACHE'?` at the end of the line, `suggestion` in the finding of `--json`, and the same words in the SARIF message. It does so only when one name is clearly the closest, and never when only the digits differ, as with `@REQ-12` and `@REQ-13`. The citation stays broken and the exit code stays 1 ([#240](https://github.com/prosedag/prosedag/issues/240)).
 - `diff` lists the text outside every node that the new version has and the old one does not, new or reworded, with its file and line. In `--json` it is the new key `text_outside_nodes`. The exit code and `changed` do not count it. With such text the report no longer says `No changes.` ([#239](https://github.com/prosedag/prosedag/issues/239)).

@@ -64,13 +64,25 @@ Discover the exact CLI contract at runtime with `prosedag --schema`.
 
    To change a document that is already annotated, follow the path below.
 
+## Workflow: Annotating a Part of a Workspace
+
+The steps are those of the annotation workflow above.
+
+- Annotate the chosen documents in full. In other files, declare only the rules that an edge from them needs (they pass step 2), and none for a `[ref: ]` alone (`E_ORPHAN_NODE`).
+- When you write an edge to an undeclared rule, declare the rule in the same edit, with a topic and alias by step 3. Put the header on the sentence that states it, and change no word. Inside a paragraph, add a blank line before that sentence; in a list item, keep its indentation. Run step 5 on the whole folder.
+- When you change a section without a node, annotate what passes step 2, and declare what it cites.
+- Text can depend on a rule without an edge. Search the text of the files as well: `files_without_nodes` of `check --json` lists the files without a node, but not the plain sections of the others. Never say "nothing depends on this" from the graph alone.
+- Leave out an edge that you are not sure of.
+
+Tell the user which files you did not annotate in full, including those with only a cited rule.
+
 ## Workflow: Reading and Changing a Workspace
 
 Run the steps in this order. To only answer a question, stop after step 3. `<target>` is the file or folder. If a warning names the `graph_config.json` of `<target>`, add `--config <that file>` right after `prosedag` in every command of the path, `diff` too.
 
 1. **Find.** `prosedag <target> search "<words>"`. Done when you know the ID (an ID or alias starts with `@`); `grep` does not find a derived ID. No match: try other words (matched whole, no stemming), or check the config. `search` reads only the ID, aliases, topic and lead sentence of a node: to show that a document does not say something, search its text for the words and read the section.
 2. **Read.** `prosedag <target> show <id>`. Done when you know its text, its edges and who cites it.
-3. **Trace.** `prosedag <target> ancestors <id>` (the nodes with a path to it: they cite it or hold it) and `prosedag <target> descendants <id>` (what it cites or holds). Done when you know which nodes the edit can touch. The relation says which side rests on the other. A node that cites it only with `[ref: ]` has no path, so only `show` lists it. The lists are only as complete as the edges: before you change a number, a name or a term, also search the text for the old value.
+3. **Trace.** `prosedag <target> ancestors <id>` (the nodes with a path to it: they cite it or hold it) and `prosedag <target> descendants <id>` (what it cites or holds). Done when you know which nodes the edit can touch. The relation says which side rests on the other. A node that cites it only with `[ref: ]` has no path, so only `show` lists it. The lists are only as complete as the edges, and `none` does not show that nothing depends on the node: before you change a number, a name or a term, also search the text for the old value.
 4. **Copy.** `cp -r <target> <copy>`, with `<copy>` outside `<target>` (a copy inside declares every ID twice). Done when the copy exists.
 5. **Edit.** Done when the change is written, by the annotation rules above. A new topic is a new ID: declare the old ID as an alias (`[@type:old-topic]`), or change every citation.
 6. **Check.** `prosedag <target> check --json` and `prosedag <target> lint --strict-lint`. Done at exit `0` for both. For a finding, open its `file` and `line` and fix it by its code (table in `references/annotation_protocol.md`).

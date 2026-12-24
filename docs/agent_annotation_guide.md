@@ -24,6 +24,8 @@ LLMs tend to over-annotate, turning introductory paragraphs, section overviews, 
 
 **The Downstream Invalidation Heuristic:** A sentence qualifies as a graph node *if and only if* removing it would semantically invalidate or topologically disconnect a downstream requirement, decision, claim, or mitigation. If a sentence merely provides background, rhetorical framing, or narrative context, it **must remain plain Markdown prose**. So does a rule that depends on no other and that no other depends on: the agent does not split a paragraph or add a sentence to connect it.
 
+To annotate only a part of a workspace, follow [Annotating a Part of a Workspace](../skills/prosedag/SKILL.md#workflow-annotating-a-part-of-a-workspace) in the skill. A rule that an edge from another file needs passes this heuristic.
+
 ---
 
 ## Phase 2: Identifier Registry & LLM-Safe Slugification
