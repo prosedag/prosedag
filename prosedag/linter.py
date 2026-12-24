@@ -9,8 +9,8 @@ Implements advisory validation rules:
   also with one other punctuation mark in its place)
 - S4 [header-grammar]: W_MALFORMED_HEADER (configured type and colon, but the space
   before the topic is missing, the topic is unbalanced, blank or several
-  parenthesised groups, or an alias tag breaks the Alias grammar, so no node is
-  declared)
+  parenthesised groups, an alias tag breaks the Alias grammar, or a link reference
+  definition makes the qualifier or an alias tag a link, so no node is declared)
 - S5 [compiler-linter-split]: W_HEADER_NOT_FIRST (a declaration header after only a
   label on its line, right after a '|', or after only a label in a GFM table cell, so
   it declares no node)
@@ -65,6 +65,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from markdown_it import MarkdownIt
+from markdown_it.common.utils import normalizeReference
 from markdown_it.token import Token
 
 from prosedag.ir import NodeAttr, _one_line
@@ -1059,41 +1060,107 @@ def _topic_is_groups(topic: str) -> bool:
     return depth == 0 and low == -1
 
 
-def _linked_qualifier_source(tok: Token, md_env: dict, open_idx: int) -> tuple[str, int] | None:
-    """The span opened at tok's children[open_idx], colon dropped, if it is
-    '**Type [Q](topic):**': CommonMark reads '[Q](topic)' as a link, so the token text
-    loses the brackets. None for a link that stands elsewhere or leads somewhere
-    (_LINKED_QUALIFIER_RE).
+class _LinkedHeader(NamedTuple):
+    """A Strong header read with the brackets that links took from it."""
 
-    Only '[Q](topic)' is the source. Before and after it is the text as the parser reads
-    it (S4 [header-grammar]), so a character reference counts and a tag drops out. With
-    the span comes the number of characters it has over that text, to find an alias
-    tag's source (_written_tag).
+    source: str  # the span, colon dropped
+    defined: list[str]  # the labels, as written, whose link definitions keep it a link
+    written_tag: Callable[[int, int], str | None]  # as for _header_and_alias_rule
+
+
+def _linked_header(tok: Token, md_env: dict, open_idx: int) -> _LinkedHeader | None:
+    """The span opened at tok's children[open_idx], colon dropped, with the brackets of
+    the links that stand where a qualifier or an alias tag does; None with no link, or
+    when text follows the topic of '[Q](topic)'.
+
+    Two links count. One is a shortcut reference, '[label]' with a link reference
+    definition, before the topic's '(' or, with a label that starts with '@', after its
+    ')'. The other is '[Q](topic)' in '**Type [Q](topic):**', unless it stands elsewhere
+    or leads somewhere (_LINKED_QUALIFIER_RE). The rest is the text as the parser reads
+    it (S4 [header-grammar]), so a character reference counts and a tag drops out.
     """
     children = tok.children or []
     close_idx = span_close_index(children, open_idx)
-    links = (i for i in range(open_idx + 1, close_idx) if children[i].type == "link_open")
-    link = next(links, None)
     # Most bold labels hold no link: do not parse those a second time.
-    if close_idx >= len(children) or link is None:
+    if close_idx >= len(children) or all(
+        c.type != "link_open" for c in children[open_idx + 1 : close_idx]
+    ):
         return None
-    link_end = next(i for i in range(link, close_idx) if children[i].type == "link_close")
-    lead, label, tail = (
-        "".join(piece for _, piece in span_pieces(children, a, b))
-        for a, b in ((open_idx, link), (link, link_end), (link_end, close_idx))
+
+    def payload(a: int, b: int) -> str:
+        return "".join(piece for _, piece in span_pieces(tokens, a, b))
+
+    # Only blank text precedes the span, so its opener is the first Strong one.
+    tokens = offset_tokens(tok, md_env)
+    at = next(i for i, c in enumerate(tokens) if c.type == "strong_open")
+    end = span_close_index(tokens, at)
+    links = [i for i in range(at + 1, end) if tokens[i].type == "link_open"]
+    # Where the last ')' of the payload stands: an alias tag comes after it.
+    closings = [c.meta["pos"] for c, piece in span_pieces(tokens, at, end) if ")" in piece]
+    last_closing = max(closings, default=-1)
+    text = ""
+    added: list[int] = []  # where text has characters that the payload has not
+    tags: dict[int, str] = {}  # where an alias tag in brackets starts, and its source
+    defined: list[str] = []
+    topic_link_end = 0  # where '[Q](topic)' ends in text
+    for i in links:
+        if i < at:  # an autolink in the text of the link before
+            continue
+        close = span_close_index(tokens, i)
+        text += payload(at, i)
+        at = close
+        label = payload(i, close)
+        written = _BREAK_RE.sub(_break_as_space, str(tokens[i].meta["source"]))
+        label_start, label_end = tokens[i].meta["pos"], tokens[close].meta["pos"]
+        label_source = tok.content[label_start:label_end]
+        # A shortcut reference's source is its label in brackets and nothing more.
+        shortcut = len(tokens[i].meta["source"]) == len(label_source) + 2
+        if shortcut and ("(" not in text or (label.startswith("@") and last_closing < label_end)):
+            if label.startswith("@"):
+                tags[len(text)] = written
+            defined.append(written)
+            added += [len(text), len(text) + len(label) + 1]
+            text += f"[{label}]"
+        elif i == links[0] and _LINKED_QUALIFIER_RE.fullmatch((text + written).lstrip()):
+            added += [len(text)] * (len(written) - len(label))
+            if normalizeReference(label_source) in md_env.get("references", {}):
+                defined.append(_BREAK_RE.sub(_break_as_space, f"[{label_source}]"))
+            text += written
+            topic_link_end = len(text)
+        else:
+            text += label
+    text += payload(at, end)
+    if topic_link_end:
+        # What follows the topic is nothing, or brackets, whose rule the caller names.
+        tail = text[topic_link_end:].rstrip().removesuffix(":").strip()
+        if tail and not (tail[0] == "[" and tail[-1] == "]"):
+            return None
+    lead = len(text) - len(text.lstrip())
+
+    def written_tag(start: int, stop: int) -> str | None:
+        start, stop = start + lead, stop + lead
+        if start in tags:
+            return tags[start]
+        over = sum(k < start for k in added)
+        return _written_tag(tok, md_env, start - lead - over, stop - lead - over)
+
+    source = text[lead:].rstrip().removesuffix(":").rstrip()
+    return _LinkedHeader(source, list(dict.fromkeys(defined)), written_tag)
+
+
+def _definition_rule(labels: list[str], too: str) -> str:
+    """What a message says of the links that definitions make of a header's labels."""
+    if len(labels) == 1:
+        return (
+            f"a link reference definition makes '{labels[0]}' a link{too}: "
+            "remove or rename each definition of that label"
+        )
+    *first, last = (f"'{label}'" for label in labels)
+    named = f"{', '.join(first)} and {last}"
+    return (
+        f"link reference definitions make {named} links{too}: "
+        "remove or rename each definition of those labels"
     )
-    # Only blank text precedes the span, so its first link is the inline's first.
-    opener = next(t for t in offset_tokens(tok, md_env) if t.type == "link_open")
-    written = _BREAK_RE.sub(_break_as_space, opener.meta["source"])
-    head = (lead + written).lstrip()
-    tail = tail.rstrip().removesuffix(":").rstrip()
-    # What follows the topic is nothing, or brackets, whose rule the caller names.
-    brackets = tail.strip()
-    if brackets and not (brackets[0] == "[" and brackets[-1] == "]"):
-        return None
-    if not _LINKED_QUALIFIER_RE.fullmatch(head):
-        return None
-    return head + tail, len(written) - len(label)
 
 
 def _stray_punctuation_message(
@@ -1800,13 +1867,22 @@ def _strong_header_warnings(
     # colon (without one, 'Type(x)' reads as a function call), and one other
     # punctuation mark where the colon belongs.
     unspaced, stray = False, ""
-    if not header and has_colon:
-        linked = _linked_qualifier_source(tok, md_env, first_idx)
-        source, extra = linked or (raw_span, 0)
+    defined: list[str] = []
+    # A span that declares a node has no link to read again.
+    linked = None
+    if has_colon and (not header or alias_rule or not topic_is_well_formed(header[2])):
+        linked = _linked_header(tok, md_env, first_idx)
+    shape, shape_rule = None, None
+    if linked:
+        shape, shape_rule, _ = _header_and_alias_rule(
+            linked.source, unspaced=True, written_tag=linked.written_tag
+        )
+    if linked and shape:
+        header, alias_rule, defined = shape, shape_rule, linked.defined
+        unspaced = _NODE_HEADER_PREFIX_RE.match(linked.source) is None
+    elif not header and has_colon:
         header, alias_rule, _ = _header_and_alias_rule(
-            source,
-            unspaced=True,
-            written_tag=lambda start, end: written_tag(start - extra, end - extra),
+            raw_span, unspaced=True, written_tag=written_tag
         )
         unspaced = header is not None
     elif not header and raw_span.endswith(_STRAY_PUNCTUATION):
@@ -1850,6 +1926,9 @@ def _strong_header_warnings(
         near = sorted((_levenshtein(type_name, t), t) for t in declarable)
         if near and near[0][0] <= 2:
             space = " The topic needs a space before its '(' too." if unspaced else ""
+            if defined:
+                rule = _definition_rule(defined, " too")
+                space += f" {rule[0].upper()}{rule[1:]}."
             return [
                 LintWarning(
                     code="W_SUSPECTED_TYPO",
@@ -1866,9 +1945,12 @@ def _strong_header_warnings(
     warnings: list[LintWarning] = []
 
     # W_MALFORMED_HEADER: a configured type and a colon, but the space before the
-    # topic is missing, an alias tag breaks the Alias grammar or the topic is not a
-    # TopicName, so the parser declares no node (S4 [header-grammar]).
+    # topic is missing, a link definition makes a link of the qualifier or an alias tag,
+    # an alias tag breaks the Alias grammar or the topic is not a TopicName, so the
+    # parser declares no node (S4 [header-grammar]).
     rules = ["it needs a space before the '(' of its topic"] if unspaced else []
+    if defined:
+        rules.append(_definition_rule(defined, " too" if unspaced else ""))
     if alias_rule or not topic_is_well_formed(raw_topic):
         rules.append(alias_rule or f"its topic must {_topic_rule(raw_topic)}")
     if rules:

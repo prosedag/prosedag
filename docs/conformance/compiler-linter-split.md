@@ -922,6 +922,43 @@ A qualifier written against its topic is a CommonMark link; the header declares 
 }
 ```
 
+A qualifier or an alias tag that a link reference definition makes a link declares no node and lints `W_MALFORMED_HEADER`, also without the space before the topic (S5 [compiler-linter-split]).
+
+```markdown
+**Claim [Formal] (A):** a.
+
+**Claim (B) [@b]:** b.
+
+**Claim [Formal](C):** c.
+
+[Formal]: /u
+[@b]: /u
+```
+
+```json expected
+{
+  "nodes": {},
+  "lint": ["W_MALFORMED_HEADER", "W_MALFORMED_HEADER", "W_MALFORMED_HEADER"]
+}
+```
+
+A shortcut link in the topic is part of it, and a bold label that is no header gets no warning beside its definition (S5 [compiler-linter-split]).
+
+```markdown
+**Claim (a [l] b):** a.
+
+**Note [l]:** b.
+
+[l]: /u
+```
+
+```json expected
+{
+  "nodes": {"@claim:a-l-b": {"type": "Claim", "topic": "a l b", "line": 1}},
+  "check": ["E_ORPHAN_NODE"]
+}
+```
+
 White space written as a character reference before such a link counts as white space: the header lints `W_MALFORMED_HEADER` too (S4 [header-grammar]; S5 [compiler-linter-split]).
 
 ```markdown
