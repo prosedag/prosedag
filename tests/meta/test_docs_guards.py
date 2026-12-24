@@ -1174,7 +1174,7 @@ def test_canary_hint_code_is_checked_like_other_codes() -> None:
 
 def test_canary_code_without_table_row_fires() -> None:
     assert "W_LEGACY_SYNTAX" in _SPEC_TEXT
-    assert _unknown_codes("`W_LEGACY_SYNTAX`, `E_UNRESOLVED_TARGET`", _SPEC_TEXT) == ["W_LEGACY_SYNTAX"]
+    assert _unknown_codes("`W_LEGACY_SYNTAX`, `E_CYCLE`", _SPEC_TEXT) == ["W_LEGACY_SYNTAX"]
     spec = (
         "| `E_ABOVE` | row before the section |\n\n"
         "### 7.1 Diagnostic Codes\n\nProse names `E_PROSE`.\n\n"

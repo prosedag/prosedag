@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `check` suggests the closest declared name for a mistyped citation target: `; did you mean '@CACHE'?` at the end of the line, `suggestion` in the finding of `--json`, and the same words in the SARIF message. It does so only when one name is clearly the closest, and never when only the digits differ, as with `@REQ-12` and `@REQ-13`. The citation stays broken and the exit code stays 1 ([#240](https://github.com/prosedag/prosedag/issues/240)).
 - The extension guide shows how to use proseDAG with documents that you cannot edit: an annotated copy, or a sidecar file with a small `--parser` module, with a tested example ([#244](https://github.com/prosedag/prosedag/issues/244)).
 
 ## 0.3.1 - 2026-12-24

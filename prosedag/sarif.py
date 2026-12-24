@@ -133,11 +133,14 @@ def sarif_log(findings: Sequence[Mapping[str, Any]], version: str) -> dict[str, 
     results = []
     for finding in findings:
         code = finding["code"]
+        message = finding["message"]
+        if "suggestion" in finding:  # check's hint for a mistyped target
+            message += f"; did you mean '{finding['suggestion']}'?"
         result: dict[str, Any] = {
             "ruleId": code,
             "ruleIndex": codes.index(code),
             "level": _LEVELS[code[:2]],
-            "message": {"text": _message_text(finding["message"])},
+            "message": {"text": _message_text(message)},
         }
         location = _sarif_location(finding["file"], finding["line"])
         if location:
