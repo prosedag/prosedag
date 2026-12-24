@@ -9,6 +9,7 @@
 - An item that relies on the rule of its own section cites that rule and the node that holds the item ([#257](https://github.com/prosedag/prosedag/issues/257)).
 - The edge goes from an exception to its rule, also when the rule names the exception. Exceptions can stay nested under their rule ([#258](https://github.com/prosedag/prosedag/issues/258)).
 - A clause keeps its label in the text and its form as a paragraph or a list item ([#259](https://github.com/prosedag/prosedag/issues/259)).
+- A paragraph that holds two rules is split between them, and the node of a section heading is a `Scope`, or a `Goal` when it states one ([#261](https://github.com/prosedag/prosedag/issues/261)).
 - The cycle check of the guide covers nesting edges, and says not to reverse a true edge. Smaller statements now agree between the guide, its prompt and the skill ([#260](https://github.com/prosedag/prosedag/issues/260)).
 
 ## 0.4.0 - 2026-12-24

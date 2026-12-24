@@ -8,13 +8,13 @@ Use this protocol when converting unannotated prose into compile-ready proseDAG 
 Scan the source prose and keep only sentences that pass the **Dependency Test**:
 > Annotate a sentence *if and only if* it states a goal, requirement, decision, claim, risk, mitigation, exception or the like, and it depends on another such sentence or another one depends on it.
 
-An exception depends on its rule, and a mitigation on its risk, so both pass. Leave introductions, transitions, narrative context, and a rule with no dependency as plain Markdown prose.
+An exception depends on its rule, and a mitigation on its risk, so both pass. Leave introductions, transitions, narrative context, and a rule with no dependency as plain Markdown prose. A header covers its whole paragraph, so when a second sentence of the paragraph passes the test on its own, put a blank line before it and give it its own header. Put a blank line also before plain text that follows a node's sentence and says nothing about it.
 
 ### Pass 2 — Symbol Registry
 Assign every candidate node:
 - An allowed `Type` from the active `graph_config.json`.
 - A concise `Topic` (2–4 words, <30 characters) so `@type:slug` is deterministic.
-- A short public alias with a document prefix (`[@AUTH-DEC-01]`, `[@AUTH-SLA]`) for root goals or hub nodes cited more than once.
+- A short public alias with a document prefix (`[@AUTH-DEC-01]`, `[@AUTH-SLA]`) for root goals, nodes that more than one node cites, and cited nodes with a non-English topic.
 
 ### Pass 3 — Scope & Acyclicity Check
 Before emitting Markdown:
@@ -48,7 +48,7 @@ A fix that changes the config edits the config in use: the `--config` file, or `
 | `E_PROVENANCE_MISMATCH` | The target is declared in another file than the one named | Name the file that declares it, as a path from the folder, or cite `@id` alone. |
 | `E_ORPHAN_EDGE` | Typed citation or `> [edge: ...]` has no enclosing node | Put it in the text of a node, or declare a node above it with no untyped heading or `---` between them. |
 | `E_CYCLE` | Causal cycle between nodes | Correct an edge that points the wrong way. If each edge is true, do not reverse one: remove the least important and tell the user, or class its relation as `flow` in `graph_config.json`. If nesting edges are part of it, as when a node cites a sibling that cites their parent, let each nested node on the cycle also cite the node that holds it: the citation replaces the nesting edge. |
-| `E_ORPHAN_NODE` | Declared node has no incoming or outgoing edges | Connect it via nesting (F3) or a typed citation (F5/F6), or, if it is background prose, remove the annotation, its metadata lines and every citation of it. Do not split a paragraph or add a sentence to connect it. |
+| `E_ORPHAN_NODE` | Declared node has no incoming or outgoing edges | Connect it via nesting (F3) or a typed citation (F5/F6), or, if it is background prose, remove the annotation, its metadata lines and every citation of it. Do not add a sentence, or split a paragraph, only to give it a link. |
 | `E_UNKNOWN_QUALIFIER` | A qualifier that the config does not list for the type (`check --strict-qualifiers`) | Use a listed one, remove `[Qualifier]`, or add it to the type's list under `qualifiers`. |
 | `E_NESTING_LIMIT` | A block is inside 100 or more containers (`lint`; other commands print `Error:`) | Nest less deeply: at most 99 quotes or 49 list levels. Where a node moves out of its parent, cite it from the parent with the relation that is meant. |
 | `E_UNKNOWN_METADATA_KEY` | A metadata key that the schema does not allow (`check --strict-metadata`) | Use an allowed key, remove the line, or add the key to the schema under `metadata`. |

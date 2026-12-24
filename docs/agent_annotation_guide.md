@@ -24,7 +24,9 @@ Nothing outside the lists fails the compile, so a mistake can pass silently (S5 
 
 LLMs tend to over-annotate, turning introductory paragraphs, section overviews, and transitional commentary into nodes.
 
-**The Dependency Heuristic:** A sentence qualifies as a graph node *if and only if* it states something that can hold or fail (a goal, requirement, decision, claim, risk, mitigation, exception or the like), and a real dependency joins it to another such sentence, in either direction: another one would lose its ground without it, or it would lose its own ground or its subject without another one. So an exception and a mitigation are nodes, although nothing may depend on them. If a sentence merely provides background, rhetorical framing, or narrative context, it **must remain plain Markdown prose**. So does a rule that depends on no other and that no other depends on: the agent does not split a paragraph or add a sentence to connect it. A rule for a whole section counts as a dependency of the rules in it (3.4).
+**The Dependency Heuristic:** A sentence qualifies as a graph node *if and only if* it states something that can hold or fail (a goal, requirement, decision, claim, risk, mitigation, exception or the like), and a real dependency joins it to another such sentence, in either direction: another one would lose its ground without it, or it would lose its own ground or its subject without another one. So an exception and a mitigation are nodes, although nothing may depend on them. If a sentence merely provides background, rhetorical framing, or narrative context, it **must remain plain Markdown prose**. So does a rule that depends on no other and that no other depends on: the agent does not add a sentence, or split a paragraph, only to give it a link. A rule for a whole section counts as a dependency of the rules in it, and the heading that stands for the section is a node too (3.4).
+
+**Two Rules in One Paragraph:** A header covers its whole paragraph, so when a second sentence of the paragraph passes the test on its own, put a blank line before it and give it its own header. Put a blank line also before plain text that follows a node's sentence and says nothing about it. The worked example at the end does this. Never split inside a sentence.
 
 To annotate only a part of a workspace, follow [Annotating a Part of a Workspace](../skills/prosedag/SKILL.md#workflow-annotating-a-part-of-a-workspace) in the skill. A rule that an edge from another file needs passes this heuristic.
 
@@ -42,7 +44,7 @@ CommonMark slugification algorithms specify character-exact truncation rules at 
 
 ### 2.2 Hub Node Alias Assignment
 
-Any node that serves as a root objective or receives more than one cross-cutting citation must be assigned an explicit, short public alias (e.g., `[@AUTH-GOAL]`, `[@AUTH-ROUTER]`).
+Any node that serves as a root objective or that more than one node cites, its own children included, must be assigned an explicit, short public alias (e.g., `[@AUTH-GOAL]`, `[@AUTH-ROUTER]`).
 
 Aliases and canonical IDs are shared by the whole workspace: two files cannot both declare `**Claim (Term 1):**` (`E_DUPLICATE_NODE_ID`). When two declare `[@SLA]`, a citation of it is ambiguous (`E_AMBIGUOUS_TARGET`), even with a file part (`auth.md#@SLA`); `lint` on the folder reports `W_DUPLICATE_ALIAS`, on one file it does not see the others. Give each document its own prefix (`[@AUTH-SLA]`, `[@PAY-SLA]`).
 
@@ -128,7 +130,7 @@ Leave the exceptions where the source has them. New text goes beside the rule, a
 
 ### 3.4 A Rule for a Whole Section
 
-Declare the section as a typed heading, nest its nodes under it, and let the rule cite the heading's node. A plain heading becomes a typed one with its words kept after the colon: `## 1. Payment` becomes `## **Goal (Payment Handling):** 1. Payment`. `ancestors` of each nested node then lists the rule. A nested node does not cite the heading's node: a direct child would lose its nesting edge (3.2), and with it the path from the rule, and a deeper node would close a cycle (`E_CYCLE`).
+Declare the section as a typed heading, nest its nodes under it, and let the rule cite the heading's node. A plain heading becomes a typed one with its words kept after the colon: `## 1. Payment` becomes `## **Scope (Payment Handling):** 1. Payment`. Use `Goal` when the heading states a goal, as below, and else `Scope`. `ancestors` of each nested node then lists the rule. A nested node does not cite the heading's node: a direct child would lose its nesting edge (3.2), and with it the path from the rule, and a deeper node would close a cycle (`E_CYCLE`).
 
 **The one exception** is a nested node whose own text relies on the rule. It cites the rule, and it also cites the node that directly holds it, both with `depends_on`, as 3.2 says (else `E_CYCLE`). The rule does not cite it back. This turns the path around: `ancestors` of the rule lists the nested node, and `ancestors` of the nested node, or of what is nested under it, no longer lists the rule. `Refund Log` below is such a node.
 
@@ -250,19 +252,19 @@ This inline specification is the absolute authority for this document. You MUST 
 - Aliases: ASCII only. Aliases and IDs are shared by the whole workspace: keep topics unique across files, give each document its own alias prefix (`[@AUTH-SLA]`), and give every cited node with a non-English topic an alias and cite it.
 - Code & Parentheses: Technical terms inside topics keep their backticks inside parentheses: `**Decision (`mmap` Cache):**`. Acronyms must balance: `**Decision (Eviction (LRU)):**`.
 - Citations: Place at the end of the node's body: `[-> @target (relation)]`. Multi-target: `[-> @t1, @t2 (rel)]`. Mixed: `[-> @t1 (supports); @t2 (threatens)]`.
-- Exceptions and section rules: an exception is a node of its own with `[-> @rule (qualifies)]` (an exception to it cites it), also when the rule names the exception; the rule never cites its exception with an edge. Leave it where the source has it; if that is nested under the rule, an exception to an exception beside it cites the rule too (`depends_on`). Nesting points from parent to child, so when a nested node's citations lead back to its parent, as through a sibling that cites the parent, the nested node must cite the parent itself too (else a cycle). For a rule on a whole section, nest the section's nodes under a typed heading (a plain `## 1. Payment` becomes `## **Goal (Payment Handling):** 1. Payment`) and let the rule cite the heading's node (`constrains`). Each nested rule is then covered, which counts as a dependency, and does not cite the heading. One exception: a nested node whose own text relies on the section's rule cites that rule and the node that directly holds it (`depends_on`, else a cycle); the rule does not cite it back.
+- Exceptions and section rules: an exception is a node of its own with `[-> @rule (qualifies)]` (an exception to it cites it), also when the rule names the exception; the rule never cites its exception with an edge. Leave it where the source has it; if that is nested under the rule, an exception to an exception beside it cites the rule too (`depends_on`). Nesting points from parent to child, so when a nested node's citations lead back to its parent, as through a sibling that cites the parent, the nested node must cite the parent itself too (else a cycle). For a rule on a whole section, nest the section's nodes under a typed heading (a plain `## 1. Payment` becomes `## **Scope (Payment Handling):** 1. Payment`; `Goal` if it states one) and let the rule cite the heading's node (`constrains`). Each nested rule is then covered, which counts as a dependency, and does not cite the heading. One exception: a nested node whose own text relies on the section's rule cites that rule and the node that directly holds it (`depends_on`, else a cycle); the rule does not cite it back.
 - References: A citation with an edge is for a real dependency. An arrow ALWAYS states an edge, so it MUST carry a relation from the allowed list. To point at a node without an edge (a "see also", a background or provenance pointer), write `[ref: @target]` or `[ref: @t1, @t2]`: lowercase `ref:`, no relation, no `;`. NEVER write an arrow with no relation (`[-> @target]`), and NEVER put a relation inside `[ref: ...]` (`[ref: @a (supports)]` is malformed and gives nothing).
 
 ### 4. MANDATORY CHAIN-OF-THOUGHT EXECUTION
 You MUST generate your response in four distinct XML blocks. Do not output `<pass4_annotated_markdown>` until the preceding three blocks are complete.
 
 #### Block 1: <pass1_entity_table>
-Identify candidate nodes from the text. Apply the Sparsity Test: Only annotate a sentence that states a rule, decision, claim, risk or the like, and that depends on another such sentence or has another one depend on it. An exception depends on its rule, and a mitigation on its risk, so both are nodes. A rule that depends on no other and that no other depends on stays plain text: do not split a paragraph or add a sentence to connect it.
+Identify candidate nodes from the text. Apply the Sparsity Test: Only annotate a sentence that states a rule, decision, claim, risk or the like, and that depends on another such sentence or has another one depend on it. An exception depends on its rule, and a mitigation on its risk, so both are nodes. A rule that depends on no other and that no other depends on stays plain text: do not add a sentence, or split a paragraph, only to give it a link. A header covers its whole paragraph, so when a second sentence of the paragraph passes the test on its own, put a blank line before it and give it its own header. Put a blank line also before plain text that follows a node's sentence and says nothing about it.
 Output a markdown table with columns:
 | Raw Sentence / Passage | Proposed Type | Concise Topic (2–4 words) | Sparsity Justification |
 
 #### Block 2: <pass2_symbol_registry>
-Build the symbol table. Assign canonical IDs and short aliases for hub nodes:
+Build the symbol table. Assign canonical IDs and short aliases for root objectives and for nodes that more than one node cites:
 | Proposed Type | Concise Topic | Canonical ID (`@type:slug`) | Public Alias (`[@ALIAS]`) |
 
 #### Block 3: <pass3_scoping_and_edges>
