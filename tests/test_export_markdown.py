@@ -364,6 +364,34 @@ def test_a_citation_that_starts_a_topic_takes_the_space_after_it(
     assert _clean(source, "drop") == drop
 
 
+@pytest.mark.parametrize(
+    "source, keep, drop",
+    [
+        ("**Claim (a b\n[ref: @q]):** x.\n", "**a b:** x.\n", "x.\n"),
+        ("**Claim (z\n[ref: @q])**: x.\n", "**z**: x.\n", "x.\n"),
+        ("__Claim (z  \n[-> @q (supports)]) [@a]:__ x.\n", "__z:__ x.\n", "x.\n"),
+        ("**Claim (z \\\n[ref: @q]\n):** x.\n", "**z:** x.\n", "x.\n"),
+        ("**Claim (z\n[ref: @q]\n[ref: @r] [ref: @s]):** x.\n", "**z:** x.\n", "x.\n"),
+        ("**Claim (z\n*[ref: @q]*):** x.\n", "**z:** x.\n", "x.\n"),
+        ("**Claim ([ref: @q]\nz\n[ref: @r]):** x.\n", "**z:** x.\n", "x.\n"),
+        ("> **Claim (z\n> [ref: @q]):** x.\n", "> **z:** x.\n", "> x.\n"),
+        ("- **Claim (z\r\n  [ref: @q]):** x.\r\n", "- **z:** x.\r\n", "- x.\r\n"),
+        # The author's own line breaks stay, and so does an escaped backslash.
+        ("**Claim (a\nb\n[ref: @q]):** x.\n", "**a\nb:** x.\n", "x.\n"),
+        ("**Claim (a\n[ref: @q]\nb):** x.\n", "**a\nb:** x.\n", "x.\n"),
+        ("**Claim (z\\\\\n[ref: @q]):** x.\n", "**z\\\\:** x.\n", "x.\n"),
+        # A backslash keeps its space, or it would escape the colon.
+        ("**Claim (z\\ [ref: @q]):** x.\n", "**z\\ :** x.\n", "x.\n"),
+        ("**Claim (z):**\n[ref: @q]\ny.\n", "**z:**\ny.\n", "y.\n"),
+    ],
+)
+def test_a_citation_that_ends_a_topic_takes_the_line_break_before_it(
+    source: str, keep: str, drop: str
+) -> None:
+    assert _clean(source) == keep
+    assert _clean(source, "drop") == drop
+
+
 @pytest.mark.parametrize("gap", [" ", "\n", "\\\n"])
 @pytest.mark.parametrize("rest", ["**s** w", "**s** _t_", "*e* z", "`c` z", "(p) z"])
 def test_a_topic_after_a_citation_exports_as_without_it(gap: str, rest: str) -> None:
@@ -536,6 +564,9 @@ def _verified(source: str, output: str) -> None:
         ("**Claim (a\nb)\n:** x\n", "**ab:** x\n"),
         ("**Claim (A)\n:** x\n\na [ref: @q]\nb\n", "**A:** x\n\na b\n"),
         ("**Claim (A\\\n):** x\n", "**A\\\n:** x\n"),
+        ("**Claim (a\nb\n[ref: @q]):** x\n", "**ab:** x\n"),
+        ("**Claim (a\n[ref: @q]\nb):** x\n", "**ab:** x\n"),
+        ("**Claim (A\n[ref: @q]):** a\nb.\n", "**A:** ab.\n"),
         ("> **Claim (A)\n> :** x.\n", "> **A> :** x.\n"),
     ],
 )

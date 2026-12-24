@@ -4035,6 +4035,8 @@ def _plan(
         # The text of a label that is kept starts where the header's marker ends.
         label = header.keep[0][0] if header and not drop else -1
         cuts = _from_line_start(content, _union(cuts), openers, label)
+        if header and not drop:
+            cuts = _from_label_end(content, cuts, header.topic[1])
         lines = _logical_lines(inline, cuts)
         ok, escapes = _fits(inline, lines)
         # A dropped header that has a topic is kept rather than escaped around.
@@ -4075,6 +4077,22 @@ def _from_line_start(
         elif not new and (a == 0 or content[a - 1] == "\n" or a in openers):
             while b < len(content) and content[b] in " \t":
                 b += 1
+        out.append((a, b, new))
+    return _union(out)
+
+def _from_label_end(content: str, cuts: list[Span], end: int) -> list[Span]:
+    """*cuts*, the one at the *end* of a header's label, as after citations that end
+    its topic, taking the white space before it too, with line breaks."""
+    out: list[Span] = []
+    for a, b, new in reversed(cuts):
+        if a <= end <= b:
+            while a and (
+                content[a - 1] == "\n"
+                or (content[a - 1] in " \t" and not _backslashed(content, a - 1))
+                or (content[a] == "\n" and _backslashed(content, a))
+            ):
+                a -= 1
+            end = a  # the cut before this one may end here
         out.append((a, b, new))
     return _union(out)
 
@@ -4534,8 +4552,10 @@ def _read_header(
     # A hard break's backslash beside a parenthesis is as blank as its line break.
     while start < end and (content[start].isspace() or content[start:start + 2] == "\\\n"):
         start += 1
+    # White space before citations that end the topic goes with them.
     while end > start and (
         content[end - 1].isspace()
+        or end - 1 in cited
         or (content[end] == "\n" and _backslashed(content, end))
     ):
         end -= 1
@@ -4659,6 +4679,7 @@ def _syntax_offsets(
             syntax.update(range(offsets[n], end))
         if declares:
             row = tok.map[0]
+            _emptied_emphasis(children, cited)
             declared[row] = _read_header(
                 content, children, row in dropped, cited, headers == "keep"
             )
