@@ -11,11 +11,11 @@ This page says what is planned for proseDAG, in which order, and what stays out.
 
 ## Is it useful?
 
-That is not shown yet. proseDAG can check that a graph is sound. No measurement shows so far that the graph helps a person or an agent to find mistakes, or to answer questions, better than plain text and a search do. The experiments below are there to measure this.
+That is not shown yet. proseDAG can check that a graph is sound. No measurement shows so far that the graph helps a person or an agent to find mistakes, or to answer questions, better than plain text and a search do. The experiments below are there to measure this. Four early experiments on a build from before v0.1.0 are [archived](https://github.com/prosedag/prosedag-experiments/tree/main/archive/pre-alpha-record). They do not settle it: the only one with a pass mark set beforehand showed no gain, and the others are exploratory.
 
 ## Later: experiments
 
-When the commands exist, measure whether the graph helps people and agents. These rules hold before the first run:
+When the commands exist, measure whether the graph helps people and agents. The work is in two separate repositories: [prosedag-experiments](https://github.com/prosedag/prosedag-experiments) for the studies and [prosedag-datasets](https://github.com/prosedag/prosedag-datasets) for the documents. These rules hold before the first run:
 
 - The right answers come from real events, such as files that were changed together in real pull requests, or from people who have not seen the graph. They are never computed from the graph under test.
 - One comparison uses plain text with search. Another uses the same setup with the edges of the graph switched off.

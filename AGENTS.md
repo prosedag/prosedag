@@ -58,3 +58,4 @@ Never edit these files by hand. Change the source, then run the command.
 - [Extension guide](docs/extension_guide.md): how to write a parser, and the single-file script.
 - [Code audit criteria](docs/code_audit_criteria.md): the rules that a review applies.
 - [The proseDAG skill](skills/prosedag/SKILL.md): how to use the tool, not how to change it.
+- [Experiments](https://github.com/prosedag/prosedag-experiments) and [datasets](https://github.com/prosedag/prosedag-datasets): separate repositories. Read the [guide for experiments](https://github.com/prosedag/prosedag-experiments/blob/main/AGENTS.md) before you plan a study.
