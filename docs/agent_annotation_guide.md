@@ -155,15 +155,29 @@ Declare the section as a typed heading, nest its nodes under it, and let the rul
 The agent formats the surface syntax to satisfy CommonMark AST parser matching:
 
 - **First Inline Token:** A declaration must start its block: the opening `**` is its first non-whitespace character. After a label (`(a)`, `4.2`, a task box), after a heading's number or in a table cell it declares no node. A typed citation beside it then gives its edge to another node, or to none.
-  - **Fix:** Put the header first and the label after the colon or in the topic. For a table's rule, put the header on a sentence above the table that is already there, with no heading or other declaration between them, and leave the rows as prose; if there is no such sentence, the table stays prose.
+  - **Fix:** Put the header first and keep the label in the text, right after the colon. The block keeps its form: a paragraph stays a paragraph, and a list item stays a list item. For a table's rule, put the header on a sentence above the table that is already there, with no heading or other declaration between them, and leave the rows as prose; if there is no such sentence, the table stays prose.
   - **A condition:** When a list item states a condition ("When backups are off:"), declare the node on that item, not on the item under it: `show` leaves out the text of a plain item above a node.
   - **What `lint` misses:** It reports `W_HEADER_NOT_FIRST`, but nothing after a label that holds a word (`Article 5.`, `Clause 2:`, `Điều 4.`, `第4条`), or where a code span runs across cells. Compare the node count `check` reports with the symbol registry.
 
-  The clause `(a) **Constraint (Retry Limit):** No more than five retries.` becomes the list item below. A list after a declaration paragraph belongs to that node (its items are children); under an untyped heading the items are siblings.
+  Two clauses in the source:
 
-  ```markdown
-  - **Constraint (Retry Limit):** (a) No more than five retries.
+  ```text
+  (a) No more than five retries.
+
+  (b) The wait doubles after each retry.
   ```
+
+  With annotations:
+
+  <!-- example: nodes=2 edges=1 -->
+  ```markdown
+  **Constraint (Retry Limit):** (a) No more than five retries.
+
+  **Constraint (Retry Wait):** (b) The wait doubles after each retry.
+  [-> @constraint:retry-limit (depends_on)]
+  ```
+
+  A clause that is a paragraph is no child of the paragraph before it, so a dependency between them needs a citation. The items of a list after a declaration paragraph are its children; under an untyped heading they are siblings.
 - **Blank Line Before:** Put a blank line before every declaration paragraph and heading. A label at the start of the line right after a line of text, with no blank line between, continues that paragraph (in a list item or a blockquote too) and declares no node. So does a list item or a heading line there indented four or more spaces past its container's text (the left margin, the item's content column, or the text after `> `), and a new ordered list starting at a number other than 1 (`2.`); a heading there ends no scope. `lint` reports the line as `W_CONTINUATION_HEADER`.
 - **Child Indentation:** Indent a nested block to its list item's content column, where the text after the marker starts (2 under `- `, 3 under `1. `). A block indented past the marker but short of that column is not in the item but read at the list's own indentation, so its nodes are never the item's children: a list item there takes its parent from what encloses the list, and a declaration paragraph there is a new lead that ends the lead the list was under, if any, and takes the lists after it, with the enclosing typed heading or list item (if any) as its parent, not the lead it ends. `lint` reports the line as `W_MISALIGNED_INDENT` and names the columns to indent it to: the content column to put it in the item, the marker's to end the item. An item that holds only its marker ends at the blank line after it, so no later block is in it.
 - **No Indented Code:** A block indented four or more spaces past its container's text (the left margin, the item's content column, or the text after `> `) that does not continue a line of text right above it is an indented code block: a label, heading, typed citation, `> [edge: ...]` or `> [meta: ...]` line in it is code and gives nothing. `lint` reports each such line as `W_INDENTED_CODE_HEADER`. Remove the extra indentation; put real code in a fenced block, whose content is never read.
@@ -226,7 +240,7 @@ This inline specification is the absolute authority for this document. You MUST 
   `**Type (Topic):** Body text...`
   `**Type [Qualifier] (Topic):** Body text...`
   `**Type (Topic) [@ALIAS]:** Body text...`
-  After a label (`(a)`, `4.2`, `Article 5.`, a task box) or in a table cell it declares no node: write `- **Type (Topic):** (a) ...`. For a table's rule, put the header on a sentence above the table that is already there, with no heading or other declaration between them; if there is none, the table stays prose.
+  After a label (`(a)`, `4.2`, `Article 5.`, a task box) or in a table cell it declares no node: write `**Type (Topic):** (a) ...`, with the label kept in the text. A paragraph stays a paragraph and a list item stays a list item. For a table's rule, put the header on a sentence above the table that is already there, with no heading or other declaration between them; if there is none, the table stays prose.
 - Conditions: when a list item states a condition ("When backups are off:"), declare the node on that item, not on the item under it.
 - Colon Requirement: The colon `:` must terminate the `**` or immediately follow it as an adjacent character.
 - Topic Length Rule: Formulate topics as 2 to 4 words (under 30 characters) to ensure deterministic canonical ID slugification without word-boundary truncation. Only the `a-z0-9` part of a topic makes the ID: when a topic has any, that part must be unique (a Japanese topic with `4` added becomes `@claim:4`); a topic with none gets a hash.

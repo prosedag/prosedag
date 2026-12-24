@@ -4,9 +4,9 @@ Meta-test: the examples of the annotation guide follow the guide's own rules.
 test_doc_examples.py counts the nodes and edges of each example. This file checks
 what a count does not show, in docs/agent_annotation_guide.md:
 
-- Annotating keeps the text. The worked example has a source block (```text) and
-  an annotated document. The clean export of the second equals the first, apart
-  from paragraph breaks.
+- Annotating keeps the text. The worked example and the example of a clause with
+  a label each have a source block (```text) and an annotated document. The clean
+  export of the second equals the first, apart from paragraph breaks.
 - Every example passes `check` and `lint --strict-lint`. A count alone also passes
   for an example with a cycle.
 """
@@ -54,6 +54,13 @@ def _walkthrough() -> tuple[str, str]:
     return _blocks(section)[0], found["body"]
 
 
+def _clause() -> tuple[str, str]:
+    """(source, annotated document) of the example of a clause with a label."""
+    section = _guide().partition("**First Inline Token:**")[2].partition("**Blank Line Before:**")[0]
+    source, annotated = _blocks(section)
+    return source, annotated
+
+
 def _paragraph_breaks_removed(text: str) -> str:
     """*text* with each paragraph that follows a paragraph joined to it: a header in
     the middle of a paragraph needs a blank line before it."""
@@ -70,7 +77,7 @@ def _text_problem(source: str, annotated: str, workdir: Path) -> str | None:
     return None if want == got else f"source:\n{want}\nclean export:\n{got}"
 
 
-@pytest.mark.parametrize("pair", [_walkthrough])
+@pytest.mark.parametrize("pair", [_walkthrough, _clause])
 def test_annotating_keeps_the_text(pair, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
     problem = _text_problem(*pair(), tmp_path)
     assert problem is None, problem
