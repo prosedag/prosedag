@@ -97,17 +97,30 @@ Rather than performing an abstract sanity check, the agent must execute an expli
 
 Make an exception ("except when ...") a node of its own, with an edge **from the exception to the rule**, relation `qualifies`. An exception to an exception cites that exception. `ancestors @constraint:refund-window` then lists both exceptions below.
 
-Write them beside the rule, as paragraphs or as items of one list with the rule. Do not nest them under it (list items after the rule's paragraph, or anything under a rule heading): the nesting edge from the rule closes a cycle with an exception to an exception (`E_CYCLE`: E2 -> E1 -> W -> E2).
+The edge keeps this direction when the rule names its exception, as `Refund Window` does below ("except as..."). The rule does not cite the exception with an edge: that would close a cycle (`E_CYCLE`). `[ref: @x]` in the rule can keep the pointer.
 
 <!-- example: nodes=3 edges=2 -->
 ```markdown
-**Constraint (Refund Window):** A refund is paid within 30 days.
+**Constraint (Refund Window):** Except as the next rule says, a refund is paid within 30 days.
+[ref: @constraint:opened-software]
 
 **Constraint (Opened Software):** Opened software is not refunded.
 [-> @constraint:refund-window (qualifies)]
 
 **Constraint (Faulty Disc):** Opened software with a faulty disc is refunded.
 [-> @constraint:opened-software (qualifies)]
+```
+
+Leave the exceptions where the source has them. New text goes beside the rule, as above. When the source lists them under the rule, each one cites the node that holds it, and that citation replaces the nesting edge. An exception to an exception that stands beside it, as here, cites the exception (`qualifies`) and also the rule that holds both (`depends_on`), else the nesting edge closes a cycle (`E_CYCLE`, 3.2).
+
+<!-- example: nodes=3 edges=3 -->
+```markdown
+**Constraint (Return Period):** Goods can be returned within 14 days.
+
+- **Constraint (Custom Goods):** Goods made to order cannot be returned.
+  [-> @constraint:return-period (qualifies)]
+- **Constraint (Damaged Goods):** Goods made to order can be returned if they arrive damaged.
+  [-> @constraint:custom-goods (qualifies); @constraint:return-period (depends_on)]
 ```
 
 ### 3.4 A Rule for a Whole Section
@@ -220,7 +233,7 @@ This inline specification is the absolute authority for this document. You MUST 
 - Aliases: ASCII only. Aliases and IDs are shared by the whole workspace: keep topics unique across files, give each document its own alias prefix (`[@AUTH-SLA]`), and give every cited node with a non-English topic an alias and cite it.
 - Code & Parentheses: Technical terms inside topics keep their backticks inside parentheses: `**Decision (`mmap` Cache):**`. Acronyms must balance: `**Decision (Eviction (LRU)):**`.
 - Citations: Place at the end of the node's body: `[-> @target (relation)]`. Multi-target: `[-> @t1, @t2 (rel)]`. Mixed: `[-> @t1 (supports); @t2 (threatens)]`.
-- Exceptions and section rules: an exception is a node of its own with `[-> @rule (qualifies)]` (an exception to it cites it), written beside the rule, never nested under it. Nesting points from parent to child, so when a nested node's citations lead back to its parent, as through a sibling that cites the parent, the nested node must cite the parent itself too (else a cycle). For a rule on a whole section, nest the section's nodes under a typed heading and let the rule, but no nested node, cite the heading's node. Only a nested node that itself relies on that rule cites it, together with the node that directly holds it (else a cycle); the rule does not cite it back.
+- Exceptions and section rules: an exception is a node of its own with `[-> @rule (qualifies)]` (an exception to it cites it), also when the rule names the exception; the rule never cites its exception with an edge. Leave it where the source has it; if that is nested under the rule, an exception to an exception beside it cites the rule too (`depends_on`). Nesting points from parent to child, so when a nested node's citations lead back to its parent, as through a sibling that cites the parent, the nested node must cite the parent itself too (else a cycle). For a rule on a whole section, nest the section's nodes under a typed heading and let the rule, but no nested node, cite the heading's node. Only a nested node that itself relies on that rule cites it, together with the node that directly holds it (else a cycle); the rule does not cite it back.
 - References: A citation with an edge is for a real dependency. An arrow ALWAYS states an edge, so it MUST carry a relation from the allowed list. To point at a node without an edge (a "see also", a background or provenance pointer), write `[ref: @target]` or `[ref: @t1, @t2]`: lowercase `ref:`, no relation, no `;`. NEVER write an arrow with no relation (`[-> @target]`), and NEVER put a relation inside `[ref: ...]` (`[ref: @a (supports)]` is malformed and gives nothing).
 
 ### 4. MANDATORY CHAIN-OF-THOUGHT EXECUTION

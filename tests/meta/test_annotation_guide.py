@@ -116,12 +116,17 @@ def _ancestors(topics: list[str], node: str, workdir: Path) -> list[str]:
     return sorted(n["id"] for n in json.loads(result.stdout)["nodes"])
 
 
+_EXCEPTIONS = ["Refund Window", "Opened Software", "Faulty Disc"]
+_NESTED_EXCEPTIONS = ["Return Period", "Custom Goods", "Damaged Goods"]
 _SECTION_RULE = ["Payment Handling", "Card Storage", "Refund Log", "Audit Log", "Token Vault"]
 
 
 @pytest.mark.parametrize(
     ("topics", "node", "expected"),
     [
+        # 3.3: the rule lists its exceptions, also when it names one and when it holds them
+        (_EXCEPTIONS, "@constraint:refund-window", ["@constraint:faulty-disc", "@constraint:opened-software"]),
+        (_NESTED_EXCEPTIONS, "@constraint:return-period", ["@constraint:custom-goods", "@constraint:damaged-goods"]),
         # 3.4: a nested node that relies on the section's rule cites it and its parent
         (_SECTION_RULE, "@constraint:audit-log", ["@requirement:refund-log"]),
         (_SECTION_RULE, "@requirement:refund-log", []),
