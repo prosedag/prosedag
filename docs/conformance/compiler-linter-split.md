@@ -922,6 +922,19 @@ A qualifier written against its topic is a CommonMark link; the header declares 
 }
 ```
 
+White space written as a character reference before such a link counts as white space: the header lints `W_MALFORMED_HEADER` too (S4 [header-grammar]; S5 [compiler-linter-split]).
+
+```markdown
+**Claim&#32;[Formal](A):** a.
+```
+
+```json expected
+{
+  "nodes": {},
+  "lint": ["W_MALFORMED_HEADER"]
+}
+```
+
 A link that leads somewhere, or that stands after the topic, is no qualifier and topic: the span is prose with no warning (S5 [compiler-linter-split]).
 
 ```markdown

@@ -3,6 +3,7 @@
 ## Unreleased
 
 - `export --format markdown` accepts a declaration header with a tab, or `&#9;`, between its parts, and removes it as it does a space. Before, it refused the document ([#207](https://github.com/prosedag/prosedag/issues/207)).
+- `lint` reports `W_MALFORMED_HEADER` for a qualifier with no space before the topic also when the text before it holds a character reference such as `&#32;`, a tag, an image or emphasis. Before, it said nothing. A `lint --strict-lint` run that passed before can now exit 1 ([#208](https://github.com/prosedag/prosedag/issues/208)).
 
 ## 0.3.0 - 2026-12-24
 
