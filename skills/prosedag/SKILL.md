@@ -76,6 +76,8 @@ Run the steps in this order. To only answer a question, stop after step 3. `<tar
 6. **Check.** `prosedag <target> check --json` and `prosedag <target> lint --strict-lint`. Done at exit `0` for both. For a finding, open its `file` and `line` and fix it by its code (table in `references/annotation_protocol.md`).
 7. **Compare.** `prosedag diff <copy> <target> --json`. Repair the broken citations in `cited_by` of `nodes_removed` and `nodes_renamed`. Ask whether each change in `nodes_changed` is meant. Ask whether `nodes_added`, `edges_added`, `edges_removed`, `edges_relation_changed` and `detached` are meant. Read the `dependents` with `show`. Check that the edges of `text_changed_edges_not` still hold. Look at `new_cycles`. Done when each is settled, and step 6 passes again after a repair; then delete the copy. Exit `0` does not mean that nothing changed.
 
+If you cannot edit the documents, annotate a copy, or use a [sidecar file and a parser](https://github.com/prosedag/prosedag/blob/main/docs/extension_guide.md#documents-that-you-cannot-edit).
+
 ## Trust Boundaries
 
 - proseDAG validates **structural graph invariants** (syntax, ID resolution, causal acyclicity, orphans, metadata schema). It does **not** verify factual truth, semantic soundness of prose, or execute external code.

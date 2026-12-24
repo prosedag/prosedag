@@ -256,7 +256,7 @@ A label, citation or edge block inside an HTML comment is commented out: it decl
 
 ### External sidecars
 
-If raw Markdown must stay free of any markup, a sidecar file is possible. It is an extension, not core syntax: a custom `--parser` module reads the sidecar, fills the standard `GraphIR`, and passes it to `engine.build()`. The CLI then runs `validate_workspace()` on it.
+If raw Markdown must stay free of any markup, a sidecar file is possible. It is an extension, not core syntax: a custom `--parser` module reads the sidecar, fills the standard `GraphIR`, and passes it to `engine.build()`. The CLI then runs `validate_workspace()` on it. The extension guide has [an example](extension_guide.md#documents-that-you-cannot-edit).
 
 Two anchoring strategies were considered:
 
