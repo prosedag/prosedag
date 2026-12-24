@@ -17,6 +17,7 @@ import json
 import re
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -78,8 +79,9 @@ def _text_problem(source: str, annotated: str, workdir: Path) -> str | None:
 
 
 @pytest.mark.parametrize("pair", [_walkthrough, _clause])
-def test_annotating_keeps_the_text(pair, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
-    problem = _text_problem(*pair(), tmp_path)
+def test_annotating_keeps_the_text(pair: Callable[[], tuple[str, str]], tmp_path: Path) -> None:
+    source, annotated = pair()
+    problem = _text_problem(source, annotated, tmp_path)
     assert problem is None, problem
 
 
