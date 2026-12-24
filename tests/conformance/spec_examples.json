@@ -14294,6 +14294,102 @@
       "config": null,
       "expected": {
         "check": [
+          "E_ORPHAN_EDGE",
+          "E_ORPHAN_EDGE"
+        ],
+        "edges": [
+          [
+            null,
+            "@claim:e",
+            "supports"
+          ],
+          [
+            null,
+            "@claim:e",
+            "supports"
+          ]
+        ],
+        "lint": [],
+        "nodes": {
+          "@claim:e": {
+            "aliases": [],
+            "line": 1,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "E",
+            "type": "Claim"
+          }
+        },
+        "refs": {
+          "@claim:e": [
+            [
+              1,
+              null
+            ]
+          ]
+        }
+      },
+      "files": {
+        "a.md": "[-> @claim:e (supports)]\n",
+        "b.md": "> [edge: supports] -> @claim:e\n",
+        "c.md": "**Claim (E):** e.\n"
+      },
+      "id": "data-model-21",
+      "line": 499,
+      "rule": "S15 data-model",
+      "source": "docs/conformance/data-model.md"
+    },
+    {
+      "config": null,
+      "expected": {
+        "check": [
+          "E_ORPHAN_EDGE"
+        ],
+        "edges": [
+          [
+            null,
+            "@claim:e",
+            "supports"
+          ]
+        ],
+        "lint": [],
+        "nodes": {
+          "@claim:e": {
+            "aliases": [],
+            "line": 5,
+            "metadata": {},
+            "parent": null,
+            "qualifier": null,
+            "topic": "E",
+            "type": "Claim"
+          }
+        },
+        "refs": {
+          "@claim:e": [
+            [
+              1,
+              null
+            ],
+            [
+              3,
+              null
+            ]
+          ]
+        }
+      },
+      "files": {
+        "example.md": "[-> @claim:e (supports)]\n\n[-> @claim:e (supports)]\n\n**Claim (E):** e.\n"
+      },
+      "id": "data-model-22",
+      "line": 529,
+      "rule": "S15 data-model",
+      "source": "docs/conformance/data-model.md"
+    },
+    {
+      "config": null,
+      "expected": {
+        "check": [
           "E_CYCLE"
         ],
         "edges": [

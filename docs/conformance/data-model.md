@@ -493,3 +493,58 @@ d [-> @claim:x (supports)]
   }
 }
 ```
+
+The same orphan edge in two files, here a typed citation and an `[edge: ]` line, is two edges, one for each file, and two `E_ORPHAN_EDGE`; the expected block lists it twice (S15 [data-model], "Edges are a set"; S22 [finding-units]).
+
+```markdown file=a.md
+[-> @claim:e (supports)]
+```
+
+```markdown file=b.md
+> [edge: supports] -> @claim:e
+```
+
+```markdown file=c.md
+**Claim (E):** e.
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:e": {"type": "Claim", "topic": "E", "line": 1}
+  },
+  "edges": [
+    [null, "@claim:e", "supports"],
+    [null, "@claim:e", "supports"]
+  ],
+  "refs": {
+    "@claim:e": [[1, null]]
+  },
+  "check": ["E_ORPHAN_EDGE", "E_ORPHAN_EDGE"]
+}
+```
+
+A typed citation with no enclosing node written twice in one file is one edge and one `E_ORPHAN_EDGE`, and each citation records a ref site (S15 [data-model], "Edges are a set" and `refs`; S22 [finding-units]).
+
+```markdown
+[-> @claim:e (supports)]
+
+[-> @claim:e (supports)]
+
+**Claim (E):** e.
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:e": {"type": "Claim", "topic": "E", "line": 5}
+  },
+  "edges": [
+    [null, "@claim:e", "supports"]
+  ],
+  "refs": {
+    "@claim:e": [[1, null], [3, null]]
+  },
+  "check": ["E_ORPHAN_EDGE"]
+}
+```

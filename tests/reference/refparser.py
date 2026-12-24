@@ -809,7 +809,7 @@ def parse(files: dict, packaged_config: dict, config: dict | None) -> dict:  # n
 
     # EC5/EC6/FR2: bind every citation target
     refs: dict = {}
-    explicit: list = []            # (source, target, relation)
+    explicit: list = []            # (source, target, relation, file of an orphan edge)
     explicit_pairs = set()
     findings: list = []
     normed = {p: _norm_path(p) for p in files}
@@ -868,7 +868,10 @@ def parse(files: dict, packaged_config: dict, config: dict | None) -> dict:  # n
             edge_target, ref_key, found, bound = bind(cite)
             triple = (cite.source, edge_target, cite.relation)
             if cite.relation is not None:
-                explicit.append(triple)
+                # S15: the file of an orphan edge takes the place of its source, so the
+                # same one in two files is two edges. [orphan-edge-per-file]
+                held_in = cite.file if cite.source is None else None
+                explicit.append((*triple, held_in))
                 if cite.source is None:
                     # EC1: an orphan edge is reported as such, not as a dangling edge: an
                     # unbound target gives none of the not-found codes, E_FILE_NOT_FOUND
@@ -877,8 +880,8 @@ def parse(files: dict, packaged_config: dict, config: dict | None) -> dict:  # n
                     if not bound:
                         found = [c for c in found if c not in
                                  ("E_TARGET_NOT_FOUND", "E_TARGET_NOT_FOUND_IN_FILE", "E_FILE_NOT_FOUND")]
-                    # one E_ORPHAN_EDGE per distinct edge (edges are a set). [spec fix]
-                    unit_findings.setdefault(("orphan", triple), "E_ORPHAN_EDGE")
+                    # one E_ORPHAN_EDGE per distinct orphan edge (S22). [orphan-edge-per-file]
+                    unit_findings.setdefault(("orphan", triple, held_in), "E_ORPHAN_EDGE")
                 else:
                     explicit_pairs.add((cite.source, edge_target))
                     explicit_pairs.add((edge_target, cite.source))
@@ -888,18 +891,18 @@ def parse(files: dict, packaged_config: dict, config: dict | None) -> dict:  # n
     findings.extend(unit_findings.values())
 
     # S9 [supersession], S13: containment candidates commit unless an explicit edge pairs them
-    edge_set = set(explicit)
+    edge_set = set(explicit)  # (source, target, relation, file of an orphan edge)
     for res in results.values():
         for parent, child in res.candidates:
             if (parent, child) in explicit_pairs:
                 continue
             rel = containment_relation(cfg.get("containment_defaults", []),
                                        nodes[parent].type, nodes[child].type)
-            edge_set.add((parent, child, rel))
+            edge_set.add((parent, child, rel, None))
 
     # S21 [diagnostic-reporting]: structural findings
     touched = set()
-    for s, t, _ in edge_set:
+    for s, t, _, _ in edge_set:
         touched.add(s)
         touched.add(t)
     findings += ["E_ORPHAN_NODE"] * sum(1 for nid in nodes if nid not in touched)
@@ -907,14 +910,14 @@ def parse(files: dict, packaged_config: dict, config: dict | None) -> dict:  # n
     # `relation_classes` does not name is causal. [relation classes]
     classes = cfg.get("relation_classes") or {}
     findings += ["E_CYCLE"] * cyclic_components(
-        {(s, t) for s, t, r in edge_set if s is not None and classes.get(r) != "flow"})
+        {(s, t) for s, t, r, _ in edge_set if s is not None and classes.get(r) != "flow"})
 
     return {
         "nodes": {nid: {"type": n.type, "topic": n.topic, "qualifier": n.qualifier,
                         "aliases": list(n.aliases), "parent": n.parent,
                         "metadata": dict(n.metadata), "line": n.line}  # [node metadata]
                   for nid, n in nodes.items()},
-        "edges": [list(e) for e in edge_set],
+        "edges": [list(e[:3]) for e in edge_set],
         "refs": refs,
         "check": findings,
     }
