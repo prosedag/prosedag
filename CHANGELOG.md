@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `export --format markdown` accepts a declaration header with a tab, or `&#9;`, between its parts, and removes it as it does a space. Before, it refused the document ([#207](https://github.com/prosedag/prosedag/issues/207)).
+
 ## 0.3.0 - 2026-12-24
 
 This version helps an agent or a reader to work on one node at a time: `show` gives a node with its text and links, an MCP server gives the same queries to chat apps, and `diff` now sees changed text. One rare case of the language changes, see below.

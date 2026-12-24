@@ -4497,6 +4497,8 @@ def _read_header(
         else:
             end = pos + (1 if c.type.endswith("break") else _source_length(c))
             chars += [(ch, pos, end) for ch in piece]
+    # A tab, written or decoded, is HeaderWs as a space is (S4 [header-grammar]).
+    chars = [(" " if c == "\t" else c, a, b) for c, a, b in chars]
     chars = [c for c in chars if not c[0].isspace() or c[0] == " "]
     while chars and chars[-1][0] == " ":
         chars.pop()

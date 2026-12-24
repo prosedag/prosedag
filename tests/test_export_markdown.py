@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import random
 import subprocess
 import sys
 from pathlib import Path
@@ -260,6 +261,94 @@ def test_the_text_left_reads_as_before(source: str, expected: str, headers: str)
     assert _clean(source, headers) == expected
 
 
+@pytest.mark.parametrize(
+    "source, keep, drop",
+    [
+        ("**Claim\t(A):** x.\n", "**A:** x.\n", "x.\n"),
+        ("**Claim&#9;(A):** x.\n", "**A:** x.\n", "x.\n"),
+        ("**Claim\t[Formal] (A):** x.\n", "**A:** x.\n", "x.\n"),
+        ("**Claim [Very\tFormal]&#9;(A):** x.\n", "**A:** x.\n", "x.\n"),
+        ("**Claim (A)\t[@a]:** x.\n", "**A:** x.\n", "x.\n"),
+        ("**Claim (A) [@a]&#9;[@b]:** x.\n", "**A:** x.\n", "x.\n"),
+        ("**Claim\t\t(A)\t:** x.\n", "**A:** x.\n", "x.\n"),
+        ("-\t**Claim\t(A):** x.\n", "-\t**A:** x.\n", "-\tx.\n"),
+        (">\t**Claim\t(A):** x.\n", ">\t**A:** x.\n", ">\tx.\n"),
+        ("> -\t**Claim\t(A):** x.\n", "> -\t**A:** x.\n", "> -\tx.\n"),
+        ("**Claim\t\n(A)\t\n[@a]:** x.\n", "**A:** x.\n", "x.\n"),
+        ("# **Claim\t(A):** x\n", "# **A:** x\n", "# x\n"),
+        # A tab inside the topic is the author's text, as a space there is.
+        ("**Claim\t(a\tb):** x.\n", "**a\tb:** x.\n", "x.\n"),
+    ],
+)
+def test_a_tab_goes_with_the_header_as_a_space_does(
+    source: str, keep: str, drop: str
+) -> None:
+    assert _clean(source) == keep
+    assert _clean(source, "drop") == drop
+
+
+# What may stand between two parts of a header (HeaderWs, S4 [header-grammar]),
+# the tab also written as a character reference.
+_GAPS = (" ", "\t", "&#9;", "  ", "\t\t", " \t", "\t ", "&#9; \t")
+# (what opens the first line, what opens a following line)
+_CONTAINERS = (
+    ("", ""),
+    ("- ", "  "),
+    ("-\t", "\t"),
+    ("> ", "> "),
+    (">\t", ">\t"),
+    ("> -\t", ">\t"),
+    ("- > ", "  > "),
+    ("- -\t", "\t"),
+    ("# ", None),
+)
+
+
+def _gapped_document(rng: random.Random) -> tuple[str, str]:
+    """A declaration with a random gap between the parts of its header, and the
+    same document with a single space for each gap."""
+    head, more = rng.choice(_CONTAINERS)
+    parts = ["**Claim"]
+    if rng.random() < 0.5:
+        parts.append("[" + rng.choice(["Formal", "Very"]))
+        if rng.random() < 0.5:
+            parts.append("Open")
+        parts[-1] += "]"
+    parts.append("(" + rng.choice(["A", "a b", "c (d)"]) + ")")
+    parts += [f"[@t{i}]" for i in range(rng.choice([0, 0, 1, 2]))]
+    colon = rng.choice([":**", ":**", "**:"])
+    if colon == ":**" and rng.random() < 0.4:
+        parts.append(colon)  # a gap before the colon
+    else:
+        parts[-1] += colon
+
+    gapped, spaced = head + parts[0], head + parts[0]
+    for part in parts[1:]:
+        gap = rng.choice(_GAPS)
+        # No wrap before the colon or a second alias tag: the export refuses some
+        # such headers, with spaces as with tabs.
+        wraps = part[0] != ":" and (part[:2] != "[@" or part.startswith("[@t0"))
+        if more is not None and wraps and rng.random() < 0.15:
+            end = rng.choice(["", "\t", " "])
+            gapped += end + "\n" + more + part
+            spaced += end.replace("\t", " ") + "\n" + more + part
+        else:
+            gapped += gap + part
+            spaced += " " + part
+    body = rng.choice([" x.", "\tx y.", " x&#9;y.", ""]) + "\n"
+    return gapped + body, spaced + body
+
+
+def test_gaps_in_headers_export_as_single_spaces() -> None:
+    rng = random.Random(207)
+    for _ in range(300):
+        gapped, spaced = _gapped_document(rng)
+        walker = walk_document(gapped, "d.md", _CONFIG)
+        assert len(walker.walk().nodes) == 1, repr(gapped)
+        for headers in ("keep", "drop"):
+            assert _clean(gapped, headers) == _clean(spaced, headers), repr(gapped)
+
+
 _APART = "put a space or a blank line between the syntax and the text beside it"
 
 
@@ -348,6 +437,11 @@ def _verified(source: str, output: str) -> None:
         ("[a](u.md) [ref: @x]\n", "[a]\n"),
         ("> [meta: k] v\n\n```\nc\n```\n", "```\n```\n"),
         ("**Claim (topic):** x\n", "**opic:** x\n"),
+        # A tab in a header leaves the check as strict about the text after it.
+        ("**Claim\t(A):** a\tb.\n", "**A:** ab.\n"),
+        ("**Claim&#9;(A):** a&#9;b.\n", "**A:** ab.\n"),
+        ("**Claim\t(A):** a&#9;b.\n", "**A:** a b.\n"),
+        ("**Claim (a\tb):** x\n", "**ab:** x\n"),
     ],
 )
 def test_the_check_refuses_lost_or_left_characters(source: str, output: str) -> None:
