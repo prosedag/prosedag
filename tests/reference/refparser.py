@@ -184,8 +184,8 @@ def parse_header(children, types) -> Header | None:
         j += 1
     if j >= len(children):
         return None
-    # whitespace at the start of the payload is stripped [leading-whitespace]
-    payload = inline_plain_text(children[i + 1:j]).lstrip()
+    # whitespace at both ends of the payload is stripped [leading-whitespace, trailing-whitespace]
+    payload = inline_plain_text(children[i + 1:j]).strip()
     if payload.endswith(":"):
         payload = payload[:-1]
     else:

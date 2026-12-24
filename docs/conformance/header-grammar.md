@@ -1053,3 +1053,76 @@ A zero-width space is no whitespace, so it stays before the type and the header 
   "check": []
 }
 ```
+
+Whitespace after the colon inside the span is skipped, also a space, a tab or a line break that a character reference writes, and in underscore bold (S4 [header-grammar], `TailWs`).
+
+```markdown
+**Claim (a):&nbsp;** x.
+
+**Claim (b):&#32;&#9;** y.
+
+**Claim (c):&#10;** z.
+
+__Claim (d):&#x3000;__ u.
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:a": {"type": "Claim", "topic": "a", "line": 1},
+    "@claim:b": {"type": "Claim", "topic": "b", "line": 3},
+    "@claim:c": {"type": "Claim", "topic": "c", "line": 5},
+    "@claim:d": {"type": "Claim", "topic": "d", "line": 7}
+  },
+  "check": ["E_ORPHAN_NODE", "E_ORPHAN_NODE", "E_ORPHAN_NODE", "E_ORPHAN_NODE"]
+}
+```
+
+A tag or an image drops out and leaves its space at the end of the payload, where it is skipped too.
+
+```markdown
+**Claim (a): <b></b>** x.
+
+**Claim (b): ![i](u.png)** y.
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:a": {"type": "Claim", "topic": "a", "line": 1},
+    "@claim:b": {"type": "Claim", "topic": "b", "line": 3}
+  },
+  "check": ["E_ORPHAN_NODE", "E_ORPHAN_NODE"]
+}
+```
+
+The colon inside the span is the header's colon, so one right after the closing marker is body text.
+
+```markdown
+**Claim (a):&nbsp;**: x.
+```
+
+```json expected
+{
+  "nodes": {
+    "@claim:a": {"type": "Claim", "topic": "a", "line": 1}
+  },
+  "check": ["E_ORPHAN_NODE"]
+}
+```
+
+Negative: whitespace between the closing marker and a colon declares nothing.
+
+```markdown
+**Claim (a)** : x.
+
+**Claim (b)**&nbsp;: y.
+```
+
+```json expected
+{
+  "nodes": {},
+  "check": [],
+  "lint": ["W_MISSING_COLON", "W_MISSING_COLON"]
+}
+```

@@ -35,3 +35,4 @@ The first version was written blind, from the spec alone. A change marked "not b
 - **Item node**, blind, `[item node]`: how a list item's own declaration is found (S8 [scope-stack], list-item rule 2).
 - **Leading whitespace**, not blind, `[leading-whitespace]`: a decided question. Whitespace at the start of a header's payload is stripped (S4 [header-grammar], *Whitespace*).
 - **Orphan edge per file**, not blind, `[orphan-edge-per-file]`: a decided question. The same orphan edge in two files is two edges and two `E_ORPHAN_EDGE`; in one file it is one of each (S15 [data-model], *Edges are a set*; S22 [finding-units]).
+- **Trailing whitespace**, not blind, `[trailing-whitespace]`: a decided question. Whitespace after the colon inside a header's `Strong` span is skipped (S4 [header-grammar], *Whitespace*).

@@ -320,7 +320,7 @@ A citation of an alias binds to the canonical node; edges and refs carry the can
 Inside a `Strong` AST element appearing as the first inline child of a block:
 
 ```ebnf
-NodeHeader     ::= LeadWs? TypeName (HeaderWs '[' Qualifier ']')? HeaderWs '(' TopicName ')' (HeaderWs '[' Alias ']')* ColonWs? ':'
+NodeHeader     ::= LeadWs? TypeName (HeaderWs '[' Qualifier ']')? HeaderWs '(' TopicName ')' (HeaderWs '[' Alias ']')* ColonWs? ':' TailWs?
 TypeName       ::= [A-Z] [a-zA-Z0-9_-]*
 Qualifier      ::= [A-Za-z0-9_-]+ (HeaderWs [A-Za-z0-9_-]+)*
 TopicName      ::= TopicPart+        (* balanced parentheses, at least one non-blank character *)
@@ -329,17 +329,18 @@ Alias          ::= '@' [A-Za-z0-9_.:-]+
 HeaderWs       ::= [ \t]+
 LeadWs         ::= [\s]+         (* the same set as ColonWs *)
 ColonWs        ::= [\s]+         (* any whitespace, decoded: also a no-break space *)
+TailWs         ::= [\s]+         (* the same set; only inside the span, after its colon *)
 ```
 
-`HeaderWs` is one or more spaces or tabs. A header that wraps across lines still matches: its line breaks are normalized to a space before the grammar is applied (*Softbreak normalization* below). Any whitespace may stand before the terminal colon (`ColonWs`) and at the start of the span (`LeadWs`), judged on the decoded text as in the pre-filter (step 1 below): spaces, tabs, a line break, or a character reference such as `&nbsp;`. `**Claim (x) :**`, `**Claim (x) [@A] :**`, `**Claim (x)&nbsp;:**` and `**Decision (a)` / `:** z.` each declare a node.
+`HeaderWs` is one or more spaces or tabs. A header that wraps across lines still matches: its line breaks are normalized to a space before the grammar is applied (*Softbreak normalization* below). Any whitespace may stand before the terminal colon (`ColonWs`), at the start of the span (`LeadWs`) and, inside the span, after its colon (`TailWs`), judged on the decoded text as in the pre-filter (step 1 below): spaces, tabs, a line break, or a character reference such as `&nbsp;`. `**Claim (x) :**`, `**Claim (x) [@A] :**`, `**Claim (x)&nbsp;:**`, `**Claim (x):&nbsp;**` and `**Decision (a)` / `:** z.` each declare a node. After the closing marker nothing may stand before the colon: `**Claim (x)** : z.` declares no node.
 
-**Whitespace.** In the header grammar, whitespace is a character with the Unicode property `White_Space`, or an information separator (U+001C to U+001F): the characters that S1 [canonical-id] step 4 trims, and what `\s` matches in S6 [citation-grammar]. A zero-width space (U+200B) and a byte-order mark (U+FEFF) are not whitespace. The pre-filter (step 1 below), `LeadWs` and `ColonWs` all use this one set. Whitespace at the start of the span's payload is stripped: `**&nbsp;Claim (x):**` declares `@claim:x`, and so does `**<b> Claim</b> (x):**`, where the tag drops out and leaves its space at the start. A literal space, tab or no-break space right after `**` opens no `Strong` span (CommonMark), so it declares nothing.
+**Whitespace.** In the header grammar, whitespace is a character with the Unicode property `White_Space`, or an information separator (U+001C to U+001F): the characters that S1 [canonical-id] step 4 trims, and what `\s` matches in S6 [citation-grammar]. A zero-width space (U+200B) and a byte-order mark (U+FEFF) are not whitespace. The pre-filter (step 1 below), `LeadWs`, `ColonWs` and `TailWs` all use this one set. Whitespace at the start of the span's payload is stripped: `**&nbsp;Claim (x):**` declares `@claim:x`, and so does `**<b> Claim</b> (x):**`, where the tag drops out and leaves its space at the start. A literal space, tab or no-break space right after `**` opens no `Strong` span (CommonMark), so it declares nothing. Whitespace at the end of the span's payload is stripped too: `**Claim (x):&nbsp;**` declares `@claim:x`, and so does `**Claim (x): <b></b>**`, where the tags drop out and leave the space at the end.
 
 #### Deterministic Disambiguation Rules:
 1. **Pre-Topic Bracket `[...]`:** MUST be interpreted as `Qualifier`. Cannot start with `@`.
 2. **Parentheses `(...)`:** MUST be interpreted as `Topic`.
 3. **Post-Topic Bracket `[...]`:** MUST be interpreted as `Alias`. Must start with `@` (e.g., `[@OQ-EC.4]`). A header whose alias tag breaks the `Alias` grammar (`**Claim (A) [@REQ#3]:**`, `[@]`, `[REQ]`) declares no node.
-4. **Terminal Delimiter:** The colon `:` must be the terminal character within the `Strong` token or immediately follow it as an adjacent `Text` token.
+4. **Terminal Delimiter:** The colon `:` must be the last character within the `Strong` token that is not whitespace, or immediately follow the token as an adjacent `Text` token.
 
 #### Concrete Regular Expression:
 ```regex
@@ -355,12 +356,12 @@ Before the regex is applied, the walker runs three ordered checks:
 1. **Pre-filter:** The `Strong` inline node must be the first non-whitespace child of its parent block (`Paragraph`, `ListItem`, or `Heading`). Any block where a non-whitespace `Text` node precedes `strong_open` is treated as ordinary prose — the grammar is not evaluated. Whitespace is judged on the decoded text: a character reference that decodes to whitespace (`&nbsp;`, `&#32;`, `&#x2003;`) is whitespace, so `&nbsp;**Claim (x):** b` declares `@claim:x`.
 
 2. **Delimiter Check (Hard Precondition):** Verify that a colon terminates the declaration:
-   - Either the last character inside the `Strong` span is `:`, **or**
+   - Either the last character inside the `Strong` span that is not whitespace is `:`, **or**
    - The immediately adjacent AST sibling `Text` node begins with `:`. The colon is judged decoded, and an empty `Text` node between the span and it is skipped: an escaped or entity colon counts (`**Requirement (A)**\: a`, `**Requirement (A)**&#58; a`, `**Requirement (A)**&colon; a`), and so does one inside the span (`**Requirement (A)\:** a`).
    If this check fails, **halt immediately** — the block is ordinary bold text. Do not execute step 3.
    When the colon is the adjacent sibling rather than inside the `Strong` span, the walker consumes the leading `:` from that sibling's content so it is not emitted into the node's body prose.
 
-3. **Payload Match:** Apply the grammar regex to the normalized text payload extracted from the `Strong` span. Normalization strips the terminal colon before this step runs: if the colon was inside the `Strong` span (case 1), it is stripped from the span text; if the colon was in the adjacent sibling (case 2), the sibling's leading `:` is consumed and not appended. Any whitespace before the colon is stripped with it, and so is any whitespace at the start of the payload (`LeadWs`). Either way, the regex receives the payload without a terminal colon, and the `$` anchor requires no trailing characters after the final alias tag.
+3. **Payload Match:** Apply the grammar regex to the normalized text payload extracted from the `Strong` span. Normalization strips the terminal colon before this step runs: if the colon was inside the `Strong` span (case 1), it is stripped from the span text, with any whitespace after it (`TailWs`); if the colon was in the adjacent sibling (case 2), the sibling's leading `:` is consumed and not appended. Any whitespace before the colon is stripped with it, and so is any whitespace at the start of the payload (`LeadWs`). Either way, the regex receives the payload without a terminal colon, and the `$` anchor requires no trailing characters after the final alias tag.
 
    **Payload text.** The payload is the decoded text of the span's inline content: text, with character references and backslash escapes decoded (`**Claim (a &amp; b):**` declares `@claim:a-b`); a code span's inner text (FR6 [code-fence-isolation] rule 3); a soft or hard break as one space, and so is a line break that a character reference writes (both below); the text of an emphasis span or a link, its markers and destination dropped (`**Claim (a *e* b):**` declares `@claim:a-e-b`, `**Claim (a [l](u) b):**` `@claim:a-l-b`). An inline HTML tag drops out and the text between tags stays (`**Claim (a <span>h</span> b):**` declares `@claim:a-h-b`); an image drops out (`**Claim (a ![i](p.png) b):**` declares `@claim:a-b`).
 
@@ -2314,5 +2315,6 @@ This appendix is not normative. It maps each decision that changed the text abov
 | `decoded-line-break` | 2026-12-24 | S4 [header-grammar] (*Payload text* and *Softbreak normalization*: a line feed or carriage return that a character reference writes into a header is one space), S1 [canonical-id] step 4 and S15 [data-model] *Topic* (worded to match) |
 | `leading-whitespace` | 2026-12-24 | S4 [header-grammar] (`LeadWs`: whitespace at the start of the payload is stripped; one definition of whitespace for it, the pre-filter and `ColonWs`; no change of behaviour) |
 | `orphan-edge-per-file` | 2026-12-24 | S15 [data-model] (*Edges are a set*: the same orphan edge in two files is two edges, one in each file), S16 [path-provenance], S22 [finding-units] (one `E_ORPHAN_EDGE` for each; no change of behaviour) |
+| `trailing-whitespace` | 2026-12-24 | S4 [header-grammar] (`TailWs`: whitespace after the colon inside the span is skipped, so the delimiter check asks for the last character that is not whitespace; no change of behaviour) |
 
 Two corrections also changed the illustrative code and walkthrough: §4.3 step 3 resolves the relation after the pop, and §4.2 commits candidates only at document end.

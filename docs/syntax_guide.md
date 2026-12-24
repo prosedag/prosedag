@@ -42,7 +42,7 @@ The syntactic forms the parser recognizes are listed in the [Syntax Reference](s
 
 ### Rule 1: A Node Needs a Bold Label, a Colon and a Configured Type
 
-Only a bold span that ends in a colon, and whose type is in `types`, becomes a node. A bold label without a colon, or with a misspelled type, is ordinary emphasis and produces nothing:
+Only a bold span that ends in a colon (white space after it, such as `&nbsp;`, is skipped), and whose type is in `types`, becomes a node. A bold label without a colon, or with a misspelled type, is ordinary emphasis and produces nothing:
 
 ```markdown
 **Decision (Auth):** We will use OAuth2 tokens.
