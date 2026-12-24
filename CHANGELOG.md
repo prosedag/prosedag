@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.4.1 - 2026-12-24
+
+This version corrects the skill and the annotation guide, which contradicted themselves in several places. The tool and the language did not change: a document gives the same nodes, edges and findings as in 0.4.0.
+
 ### Skill and guides
 
 - The worked example of the annotation guide keeps every word of its input, and the guide and the skill say that annotating changes no word, also in annotated sentences ([#255](https://github.com/prosedag/prosedag/issues/255)).
@@ -11,6 +15,15 @@
 - A clause keeps its label in the text and its form as a paragraph or a list item ([#259](https://github.com/prosedag/prosedag/issues/259)).
 - A paragraph that holds two rules is split between them, and the node of a section heading is a `Scope`, or a `Goal` when it states one ([#261](https://github.com/prosedag/prosedag/issues/261)).
 - The cycle check of the guide covers nesting edges, and says not to reverse a true edge. Smaller statements now agree between the guide, its prompt and the skill ([#260](https://github.com/prosedag/prosedag/issues/260)).
+
+### What changes for existing use
+
+- A document that was annotated with the older skill stays valid. An agent with the new skill can annotate the same text with other nodes and edges: exceptions and mitigations are nodes, a section heading can become a `Scope`, and a paragraph with two rules can become two ([#256](https://github.com/prosedag/prosedag/issues/256), [#257](https://github.com/prosedag/prosedag/issues/257), [#261](https://github.com/prosedag/prosedag/issues/261)).
+
+### Known limits
+
+- The new text was tried with a few agents on two short documents. That checks the wording. It does not measure how well agents annotate.
+- Agents still differ on whether a borderline sentence states a rule.
 
 ## 0.4.0 - 2026-12-24
 
