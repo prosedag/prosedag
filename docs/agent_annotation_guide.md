@@ -22,7 +22,7 @@ Nothing outside the lists fails the compile, so a mistake can pass silently (S5 
 
 LLMs tend to over-annotate, turning introductory paragraphs, section overviews, and transitional commentary into nodes.
 
-**The Downstream Invalidation Heuristic:** A sentence qualifies as a graph node *if and only if* removing it would semantically invalidate or topologically disconnect a downstream requirement, decision, claim, or mitigation. If a sentence merely provides background, rhetorical framing, or narrative context, it **must remain plain Markdown prose**.
+**The Downstream Invalidation Heuristic:** A sentence qualifies as a graph node *if and only if* removing it would semantically invalidate or topologically disconnect a downstream requirement, decision, claim, or mitigation. If a sentence merely provides background, rhetorical framing, or narrative context, it **must remain plain Markdown prose**. So does a rule that depends on no other and that no other depends on: the agent does not split a paragraph or add a sentence to connect it.
 
 ---
 
@@ -81,6 +81,16 @@ Rather than performing an abstract sanity check, the agent must execute an expli
 
 **Explicit Supersession Rule (preventing false cycle detection):** If a child node explicitly cites its structural parent — e.g., a `Risk` list item cites `[-> @parent (threatens)]` — the compiler automatically suppresses the implicit containment edge `parent → child`. Only one directional edge exists in the compiled graph. Do **not** flag this as a 2-cycle in Pass 3.
 
+**Direction and Siblings:** The node that needs `@x` cites it (`depends_on`), so `ancestors @x` lists that node. A relation reads from the node that cites: `[-> @x (supports)]` in A says that A supports `x`. Nesting points from parent to child. So when a nested node's citations lead back to its parent, as through a sibling that cites the parent, the nested node must cite the parent itself too: else the nesting edge closes a cycle (`E_CYCLE`). In the last item here, leaving out `@decision:lead` does that.
+
+<!-- example: nodes=3 edges=3 -->
+```markdown
+**Decision (Lead):** Do two steps.
+
+- **Decision (Step One):** First. [-> @decision:lead (depends_on)]
+- **Decision (Step Two):** Second. [-> @decision:step-one, @decision:lead (depends_on)]
+```
+
 ### 3.3 Exceptions to a Rule
 
 Make an exception ("except when ...") a node of its own, with an edge **from the exception to the rule**, relation `qualifies`. An exception to an exception cites that exception. `ancestors @constraint:refund-window` then lists both exceptions below.
@@ -126,7 +136,8 @@ Declare the section as a typed heading, nest its nodes under it, and let the rul
 The agent formats the surface syntax to satisfy CommonMark AST parser matching:
 
 - **First Inline Token:** A declaration must start its block: the opening `**` is its first non-whitespace character. After a label (`(a)`, `4.2`, a task box), after a heading's number or in a table cell it declares no node. A typed citation beside it then gives its edge to another node, or to none.
-  - **Fix:** Put the header first and the label after the colon or in the topic. For a table, declare a node for its rule above it and leave the rows as prose.
+  - **Fix:** Put the header first and the label after the colon or in the topic. For a table's rule, put the header on a sentence above the table that is already there, with no heading or other declaration between them, and leave the rows as prose; if there is no such sentence, the table stays prose.
+  - **A condition:** When a list item states a condition ("When backups are off:"), declare the node on that item, not on the item under it: `show` leaves out the text of a plain item above a node.
   - **What `lint` misses:** It reports `W_HEADER_NOT_FIRST`, but nothing after a label that holds a word (`Article 5.`, `Clause 2:`, `Điều 4.`, `第4条`), or where a code span runs across cells. Compare the node count `check` reports with the symbol registry.
 
   The clause `(a) **Constraint (Retry Limit):** No more than five retries.` becomes the list item below. A list after a declaration paragraph belongs to that node (its items are children); under an untyped heading the items are siblings.
@@ -144,6 +155,7 @@ The agent formats the surface syntax to satisfy CommonMark AST parser matching:
   - Use **F6 [cross-boundary-edge]** (`> [edge: relation] -> [file#]@target`) for an edge on a blockquote line of its own, apart from the prose. It too reaches any section or file, and needs an enclosing node (`check` reports `E_ORPHAN_EDGE` otherwise).
   - Use **F8 [ref-citation]** (`[ref: @target]`, several targets `[ref: @t1, @t2]`) for a background pointer, which adds no edge: "see also", provenance, anything the node does not depend on. It takes no relation and no `;`. An arrow always means an edge, so never write an arrow with no relation (`[-> @target]`, the older form of F8 [ref-citation], still valid but hinted by `lint` as `H_UNTYPED_ARROW`).
 - **Metadata (F7 [metadata-line]):** Write `> [meta: key] value` lines under a node only for facts about the node itself (status, owner and similar) that the source states or the task asks for, using keys from the schema when the config has a `metadata` key. A metadata line is not part of the argument and adds no edge, and it can go stale relative to the prose: when you change a node's text, re-check its metadata.
+- **Compare the Text:** An agent that can run commands compares `prosedag <file> export --format markdown --headers drop` with the original ([what can differ](agentic_use.md#clean-markdown-export); a folder needs `--out-dir`). If only annotations were added, they should be the same, and the agent looks at each difference.
 
 ---
 
@@ -195,20 +207,21 @@ This inline specification is the absolute authority for this document. You MUST 
   `**Type (Topic):** Body text...`
   `**Type [Qualifier] (Topic):** Body text...`
   `**Type (Topic) [@ALIAS]:** Body text...`
-  After a label (`(a)`, `4.2`, `Article 5.`, a task box) or in a table cell it declares no node: write `- **Type (Topic):** (a) ...`, and declare a table's rule above the table.
+  After a label (`(a)`, `4.2`, `Article 5.`, a task box) or in a table cell it declares no node: write `- **Type (Topic):** (a) ...`. For a table's rule, put the header on a sentence above the table that is already there, with no heading or other declaration between them; if there is none, the table stays prose.
+- Conditions: when a list item states a condition ("When backups are off:"), declare the node on that item, not on the item under it.
 - Colon Requirement: The colon `:` must terminate the `**` or immediately follow it as an adjacent character.
 - Topic Length Rule: Formulate topics as 2 to 4 words (under 30 characters) to ensure deterministic canonical ID slugification without word-boundary truncation. Only the `a-z0-9` part of a topic makes the ID: when a topic has any, that part must be unique (a Japanese topic with `4` added becomes `@claim:4`); a topic with none gets a hash.
 - Aliases: ASCII only. Aliases and IDs are shared by the whole workspace: keep topics unique across files, give each document its own alias prefix (`[@AUTH-SLA]`), and give every cited node with a non-English topic an alias and cite it.
 - Code & Parentheses: Technical terms inside topics keep their backticks inside parentheses: `**Decision (`mmap` Cache):**`. Acronyms must balance: `**Decision (Eviction (LRU)):**`.
 - Citations: Place at the end of the node's body: `[-> @target (relation)]`. Multi-target: `[-> @t1, @t2 (rel)]`. Mixed: `[-> @t1 (supports); @t2 (threatens)]`.
-- Exceptions and section rules: an exception is a node of its own with `[-> @rule (qualifies)]` (an exception to it cites it), written beside the rule, never nested under it. For a rule on a whole section, nest the section's nodes under a typed heading and let the rule, but no nested node, cite the heading's node.
+- Exceptions and section rules: an exception is a node of its own with `[-> @rule (qualifies)]` (an exception to it cites it), written beside the rule, never nested under it. Nesting points from parent to child, so when a nested node's citations lead back to its parent, as through a sibling that cites the parent, the nested node must cite the parent itself too (else a cycle). For a rule on a whole section, nest the section's nodes under a typed heading and let the rule, but no nested node, cite the heading's node.
 - References: A citation with an edge is for a real dependency. An arrow ALWAYS states an edge, so it MUST carry a relation from the allowed list. To point at a node without an edge (a "see also", a background or provenance pointer), write `[ref: @target]` or `[ref: @t1, @t2]`: lowercase `ref:`, no relation, no `;`. NEVER write an arrow with no relation (`[-> @target]`), and NEVER put a relation inside `[ref: ...]` (`[ref: @a (supports)]` is malformed and gives nothing).
 
 ### 4. MANDATORY CHAIN-OF-THOUGHT EXECUTION
 You MUST generate your response in four distinct XML blocks. Do not output `<pass4_annotated_markdown>` until the preceding three blocks are complete.
 
 #### Block 1: <pass1_entity_table>
-Identify candidate nodes from the text. Apply the Sparsity Test: Only annotate a sentence if removing it would disconnect or semantically invalidate a downstream node.
+Identify candidate nodes from the text. Apply the Sparsity Test: Only annotate a sentence if removing it would disconnect or semantically invalidate a downstream node. A rule that depends on no other and that no other depends on stays plain text: do not split a paragraph or add a sentence to connect it.
 Output a markdown table with columns:
 | Raw Sentence / Passage | Proposed Type | Concise Topic (≤4 words) | Sparsity Justification |
 

@@ -19,7 +19,7 @@ Both ASCII `->` and Unicode `→` work in F4–F6.
 
 ## Header Invariants
 
-- The opening `**` must be the **first non-whitespace token** of the paragraph, list item, or heading. After a label (`(a)`, `4.2`, a task box) or in a table cell it declares no node (`W_HEADER_NOT_FIRST`, which misses labels with a word, such as `Article 5.`, and some table cells).
+- The opening `**` must be the **first non-whitespace token** of the paragraph, list item, or heading. After a label (`(a)`, `4.2`, a task box) or in a table cell it declares no node (`W_HEADER_NOT_FIRST`, which misses labels with a word, such as `Article 5.`, and some table cells). For a table's rule, put the header on a sentence above the table that is already there, with no heading or other declaration between them; if there is none, the table stays prose.
 - An alias is ASCII only and shared by the whole workspace, so prefix it per document (`[@AUTH-SLA]`).
 - A colon `:` must end the bold span (`**Type (Topic):**`) or immediately follow it (`**Type (Topic)**:`).
 - Bracket disambiguation: `[Qualifier]` precedes `(Topic)` and never starts with `@`; `[@Alias]` follows `(Topic)` and always starts with `@`.
@@ -55,6 +55,20 @@ Allowed top-level keys:
 - `relation_classes`: `"causal"` (default) or `"flow"`; `cycles`/`chain` check causal edges only.
 - `containment_defaults`: default relation for F3 containment edges.
 - `metadata`: optional per-type (or `"*"`) schema for F7 keys (`{}`, `{"values": [...]}`, or `{"kind": "string|integer|number|boolean|date"}`).
+
+The packaged config (`prosedag/parsers/graph_config.json`) has these lists:
+
+- Allowed Node Types:
+  Goal, Claim, Decision, Risk, Constraint, Evidence, Requirement, Sub-question, Argument, Scope, Closure, Mitigation, Invariant
+
+- Allowed Qualifiers (per type; put no qualifier on any other type, which lint will not catch):
+  Sub-question: Empirical, Formal, Conceptual, Derivable, Design
+  Requirement: Derivable, Functional, Non-Functional
+
+- Allowed Edge Relations:
+  supports, refutes, depends_on, implements, mitigates, threatens, satisfies, resolves, qualifies, contains, constrains, defended_by, supported_by, realized_by, threatened_by, constrained_by, mitigated_by, probed_by, implemented_by, qualified_by
+
+For your own, set `types` and `relations`: each replaces the whole packaged list, and the other keys can be left out.
 
 ## Isolation Guarantees
 

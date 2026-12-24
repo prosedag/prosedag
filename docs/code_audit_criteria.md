@@ -245,7 +245,7 @@ Every row is also scanned by `tests/meta/test_doc_examples.py` (fenced `markdown
 | `docs/roadmap.md` | user and maintainer | what does not change, what is planned and in which order, what stays out | reviewed by hand (it may name commands that are planned, so the path and CLI guards skip it) |
 | `docs/testing.md` | contributor | running and listing the tests, fixture schema and notes | `tests/meta/test_docs_guards.py` (backticked paths and calls exist; shell CLI lines match the manifest); prose reviewed by hand |
 | `docs/code_audit_criteria.md` | AI agent / reviewer | adversarial review protocol (R1-R13, P1-P8) and enforcement status | `tests/meta/test_docs_guards.py` (backticked paths and calls exist; shell CLI lines match the manifest); prose reviewed by hand |
-| `skills/prosedag/` (`SKILL.md` and `references/*.md`) | agent | portable skill: run the CLI, annotate prose, query a workspace | `tests/meta/test_docs_guards.py` (codes it names are in the spec; every spec form, with its slug, in the cheatsheet; its `references/` paths, backticked repo paths and calls exist; shell CLI lines match the manifest); prose reviewed by hand |
+| `skills/prosedag/` (`SKILL.md` and `references/*.md`) | agent | portable skill: run the CLI, annotate prose, query a workspace | `tests/meta/test_docs_guards.py` (codes it names are in the spec; every spec form, with its slug, in the cheatsheet; the cheatsheet's types, qualifiers and relations match the packaged config; its `references/` paths, backticked repo paths and calls exist; shell CLI lines match the manifest); prose reviewed by hand |
 
 ---
 
@@ -326,7 +326,7 @@ For a fixed input and config, every command's stdout must be identical across pr
 | P2 / P4 doc examples parse | `tests/meta/test_doc_examples.py` | Enforced |
 | P4 / P7 diagnostic code parity | `tests/meta/test_diagnostic_code_parity.py` | Enforced |
 | R7 config schema and coherence | `tests/meta/test_config_schema.py` | Enforced |
-| R13 docs register | `tests/meta/test_docs_guards.py` (codes in the annotation guide and the skill, forms in the syntax reference and the skill's cheatsheet, the skill's `references/` paths, backticked paths and calls, shell CLI lines, the README CLI table and Docs index, the architecture tree and `Graph` listing, the extension guide's IR listing, the S11 example config, the spec's ebnf rules defined once and quoted as defined, the check commands in `AGENTS.md` against the CI workflow, the links of the three root docs); the other tests each register row names; the register rows marked "reviewed by hand" | Enforced for the guarded claims; other prose claims by review |
+| R13 docs register | `tests/meta/test_docs_guards.py` (codes in the annotation guide and the skill, forms in the syntax reference and the skill's cheatsheet, the config lists in the guide's prompt and the skill's cheatsheet, the skill's `references/` paths, backticked paths and calls, shell CLI lines, the README CLI table and Docs index, the architecture tree and `Graph` listing, the extension guide's IR listing, the S11 example config, the spec's ebnf rules defined once and quoted as defined, the check commands in `AGENTS.md` against the CI workflow, the links of the three root docs); the other tests each register row names; the register rows marked "reviewed by hand" | Enforced for the guarded claims; other prose claims by review |
 
 ---
 
