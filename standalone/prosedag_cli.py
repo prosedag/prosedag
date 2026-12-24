@@ -3529,6 +3529,8 @@ _BLOCK_MD = commonmark_md()
 # What opens a line before its text: quote markers and list markers.
 _PREFIX_RE = re.compile(r"(?:[ \t>]|(?:[-+*]|\d{1,9}[.)])(?=[ \t]|$))*")
 _MARKER_RE = re.compile(r"(?:[-+*]|\d{1,9}[.)])(?=[ \t]|$)")
+# White space, with line breaks, hard ones too.
+_BREAKS_RE = re.compile(r"(?:[ \t\n]|\\\n)*")
 _FOOTNOTE_RE = re.compile(r"(?m)^([ \t>]*)\[\^")
 # What may follow a removed citation with no space before it.
 _CLOSING = ".,;:!?)]}\u201d\u2019\u00bb"
@@ -4030,7 +4032,9 @@ def _plan(
                 cuts.append((*header.drop, ""))
             else:
                 cuts += header.keep
-        cuts = _from_line_start(content, _union(cuts), openers)
+        # The text of a label that is kept starts where the header's marker ends.
+        label = header.keep[0][0] if header and not drop else -1
+        cuts = _from_line_start(content, _union(cuts), openers, label)
         lines = _logical_lines(inline, cuts)
         ok, escapes = _fits(inline, lines)
         # A dropped header that has a topic is kept rather than escaped around.
@@ -4046,7 +4050,7 @@ def _plan(
             for i in range(max(lo, a), min(hi, b)):
                 topic[i - a] = " "
         # A topic that was only a citation leaves no label to keep.
-        labelled = bool("".join(topic).strip()) or a == b
+        labelled = bool(_BREAKS_RE.sub("", "".join(topic)).strip()) or a == b
         drop = headers == "drop" or not labelled
     ok, result = plan(drop)
     if not ok and drop and labelled:
@@ -4055,13 +4059,20 @@ def _plan(
     # A result that still does not fit is left to _verify.
     return result if result.cuts else None
 
-def _from_line_start(content: str, cuts: list[Span], openers: set[int]) -> list[Span]:
+def _from_line_start(
+    content: str, cuts: list[Span], openers: set[int], label: int
+) -> list[Span]:
     """*cuts*, one that starts a line, or the text of an emphasis (*openers*),
     taking the spaces after it too, such as the one a citation right after a
-    dropped header leaves."""
+    dropped header leaves. Where a header's label starts (*label*, -1 for none), as
+    after citations that start its topic, line breaks go too: no white space may
+    follow the '**'."""
     out: list[Span] = []
     for a, b, new in cuts:
-        if not new and (a == 0 or content[a - 1] == "\n" or a in openers):
+        if not new and a <= label:
+            # The next cut may start where this one ends.
+            b = label = _BREAKS_RE.match(content, b).end()  # type: ignore[union-attr]
+        elif not new and (a == 0 or content[a - 1] == "\n" or a in openers):
             while b < len(content) and content[b] in " \t":
                 b += 1
         out.append((a, b, new))
