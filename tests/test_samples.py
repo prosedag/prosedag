@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 from collections import Counter
@@ -20,6 +21,7 @@ from _cli_helpers import (
     ROOT,
     SAMPLES_DIR,
     WORKSPACE_DIR,
+    _one_error_line,
     _run_amalgam_inproc,
     _run_package_inproc,
 )
@@ -320,6 +322,177 @@ def test_extension_guide_export_excerpt_matches_real_export(
         assert excerpt[key] == {node: real[key][node] for node in excerpt[key]}, key
     for key in ("cross_edges", "relation_classes"):
         assert excerpt[key] == real[key], key
+
+
+def _sidecar_guide() -> tuple[str, dict[str, str]]:
+    """The extension guide's section on documents that cannot be edited, and the
+    first code block of each language in it."""
+    guide = (ROOT / "docs" / "extension_guide.md").read_text(encoding="utf-8")
+    section = guide.split("\n## Documents that you cannot edit\n")[1].split("\n## ")[0]
+    blocks: dict[str, str] = {}
+    for token in MarkdownIt().parse(section):
+        if token.type == "fence":
+            blocks.setdefault(token.info, token.content)
+    return section, blocks
+
+
+def _sidecar_workspace(tmp_path: Path) -> None:
+    """The guide's parser and `graph.json`, with a document for each file it names."""
+    _, blocks = _sidecar_guide()
+    (tmp_path / "sidecar_parser.py").write_text(blocks["python"], encoding="utf-8")
+    (tmp_path / "policy").mkdir()
+    (tmp_path / "policy" / "graph.json").write_text(blocks["json"], encoding="utf-8")
+    for name, nodes in json.loads(blocks["json"]).items():
+        text = "".join(f"{node['heading']}\n\nText.\n" for node in nodes)
+        (tmp_path / "policy" / name).write_text(text, encoding="utf-8")
+
+
+def _sidecar_run(
+    run: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path, *args: str
+) -> subprocess.CompletedProcess[str]:
+    return run(*args, cwd=tmp_path, env={"PYTHONPATH": str(tmp_path)})
+
+
+_SIDECAR = ("--parser", "sidecar_parser")
+
+
+@pytest.mark.parametrize("run", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
+def test_extension_guide_sidecar_example_runs(
+    run: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
+) -> None:
+    """The guide's sidecar parser checks its documents, answers `ancestors` as quoted,
+    and gives no node to a document that `graph.json` does not name."""
+    _sidecar_workspace(tmp_path)
+    (tmp_path / "policy" / "other.md").write_text("# Other\n\nText.\n", encoding="utf-8")
+    proc = _sidecar_run(run, tmp_path, "policy", *_SIDECAR, "check")
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "3 files, 2 nodes, 1 edges" in proc.stdout
+
+    _, blocks = _sidecar_guide()
+    command, *quoted = blocks["console"].splitlines()
+    argv = shlex.split(command.removeprefix("$ PYTHONPATH=. prosedag "))
+    proc = _sidecar_run(run, tmp_path, *argv)
+    assert (proc.returncode, proc.stdout.splitlines()) == (0, quoted), proc.stderr
+
+
+@pytest.mark.parametrize("run", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
+@pytest.mark.parametrize(
+    ("name", "key", "before", "line"),
+    [
+        pytest.param("access.md", "access.md", "Text.\n\n", 3, id="later-line"),
+        pytest.param("access.md", "access.md", "\ufeff", 1, id="byte-order-mark"),
+        pytest.param("access.md", "access.md", "---\n# Access\n---\n", 4, id="front-matter"),
+        pytest.param("access.md", "./access.md", "", 1, id="second-key-for-one-file"),
+        pytest.param("sub/access.md", "sub/access.md", "", 1, id="subfolder"),
+    ],
+)
+def test_extension_guide_sidecar_example_places_nodes_and_edges(
+    run: Callable[..., subprocess.CompletedProcess[str]],
+    name: str,
+    key: str,
+    before: str,
+    line: int,
+    tmp_path: Path,
+) -> None:
+    """Each named node is read, and it and its edge have the heading's line."""
+    _sidecar_workspace(tmp_path)
+    policy = tmp_path / "policy"
+    graph = json.loads((policy / "graph.json").read_text(encoding="utf-8"))
+    badge = graph.pop("access.md")
+    (policy / "access.md").unlink()
+    (policy / name).parent.mkdir(exist_ok=True)
+    (policy / name).write_text(f"{before}# Access\n", encoding="utf-8")
+    graph[key] = badge
+    if key.startswith("./"):
+        # A second spelling of the same file adds its nodes to those of the first.
+        graph[name] = [{"id": "@requirement:pass", "heading": "# Access", "edges": []}]
+    (policy / "graph.json").write_text(json.dumps(graph), encoding="utf-8")
+
+    proc = _sidecar_run(run, tmp_path, "policy", *_SIDECAR, "export", "--format", "json")
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    ir = json.loads(proc.stdout)
+    assert ir["attrs"]["@requirement:badge"]["line"] == line
+    assert ir["edge_sites"] == [["@requirement:badge", "@requirement:escort", "depends_on", line]]
+    assert len(ir["nodes"]) == (3 if key.startswith("./") else 2)
+
+
+@pytest.mark.parametrize("run", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
+def test_extension_guide_sidecar_example_compares_two_versions(
+    run: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
+) -> None:
+    """The guide's `diff` command: each version is read with its own `graph.json`, so
+    only the removed node is reported."""
+    _sidecar_workspace(tmp_path)
+    new = tmp_path / "new" / "policy"
+    shutil.copytree(tmp_path / "policy", new)
+    graph = json.loads((new / "graph.json").read_text(encoding="utf-8"))
+    graph["access.md"][0]["edges"] = []
+    del graph["visitors.md"]
+    (new / "graph.json").write_text(json.dumps(graph), encoding="utf-8")
+
+    command = _sidecar_guide()[1]["bash"]
+    argv = shlex.split(command.removeprefix("PYTHONPATH=. prosedag "))
+    proc = _sidecar_run(run, tmp_path, *argv, "--json")
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    report = json.loads(proc.stdout)
+    assert [node["id"] for node in report["nodes_removed"]] == ["@requirement:escort"]
+    assert report["nodes_added"] == []
+
+
+_RENAMED = "Error: graph.json: visitors.md must have the heading '# Visitors' once"
+_NO_FILE = "Error: graph.json: no .md file 'visitors.md'"
+_NOT_MD = "Error: graph.json: no .md file 'visitors.txt'"
+_TWICE = "Error: graph.json: access.md declares '@requirement:badge' twice"
+_NO_GRAPH = "Error: no graph.json above policy/access.md"
+
+
+@pytest.mark.parametrize("run", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        pytest.param({"visitors.md": "# Guests\n"}, _RENAMED, id="heading-renamed"),
+        pytest.param(
+            {"visitors.md": "# Guests\n\n```\n# Visitors\n```\n"}, _RENAMED, id="heading-only-in-code"
+        ),
+        pytest.param({"visitors.md": "# Visitors\n\n# Visitors\n"}, _RENAMED, id="heading-twice"),
+        pytest.param({"visitors.md": None}, _NO_FILE, id="file-deleted"),
+        pytest.param(
+            {"visitors.txt": "# Visitors\n", "graph.json": ("visitors.md", "visitors.txt")},
+            _NOT_MD,
+            id="not-markdown",
+        ),
+        pytest.param(
+            {"graph.json": ('"edges": [["@requirement:escort", "depends_on"]]}',
+                            '"edges": []}, {"id": "@requirement:badge", "heading": "# Access", "edges": []}')},
+            _TWICE,
+            id="id-twice",
+        ),
+        pytest.param({"graph.json": None}, _NO_GRAPH, id="no-graph-file"),
+    ],
+)
+def test_extension_guide_sidecar_example_fails_on_a_mismatch(
+    run: Callable[..., subprocess.CompletedProcess[str]],
+    changes: dict[str, str | tuple[str, str] | None],
+    message: str,
+    tmp_path: Path,
+) -> None:
+    """The guide's parser exits 1 with the quoted message; it never drops a node.
+    A change is a file's new text, a replacement in it, or None to delete it."""
+    _sidecar_workspace(tmp_path)
+    for name, change in changes.items():
+        path = tmp_path / "policy" / name
+        if change is None:
+            path.unlink()
+        elif isinstance(change, str):
+            path.write_text(change, encoding="utf-8")
+        else:
+            text = path.read_text(encoding="utf-8")
+            assert change[0] in text
+            path.write_text(text.replace(*change), encoding="utf-8")
+    assert f"`{message}`" in _sidecar_guide()[0]
+    # One file as the target where there is no graph.json, so the message names it.
+    target = "policy/access.md" if message == _NO_GRAPH else "policy"
+    _one_error_line(_sidecar_run(run, tmp_path, target, *_SIDECAR, "check"), message)
 
 
 def test_db_migration_parses_cleanly() -> None:

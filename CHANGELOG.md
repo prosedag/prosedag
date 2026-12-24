@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The extension guide shows how to use proseDAG with documents that you cannot edit: an annotated copy, or a sidecar file with a small `--parser` module, with a tested example ([#244](https://github.com/prosedag/prosedag/issues/244)).
+
 ## 0.3.1 - 2026-12-24
 
 This version repairs rare cases. The clean Markdown export accepts more ways to write a header, `lint` reports more headers that declare no node, and the skill says more about reading and changing a graph. The language did not change: a document gives the same nodes and edges as in 0.3.0.

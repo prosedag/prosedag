@@ -137,6 +137,122 @@ The engine and CLI are entirely unchanged; only the parser is swapped. Every gra
 
 ---
 
+## Documents that you cannot edit
+
+Some documents belong to someone else, or must stay exactly as published. You can use proseDAG with them in two ways.
+
+### An annotated copy
+
+This is the default. Copy the documents and annotate the copy. It needs no code, and every command works.
+
+Run `prosedag <copy> export --format markdown --headers drop` and compare the result with the original. Some differences can remain when you only added annotations. A header above a table can stay as a bold label. Where the text would otherwise read differently, a label or a backslash stays. A bold label that you turned into a header is dropped. See [Clean Markdown export](agentic_use.md#clean-markdown-export). For a folder, add `--out-dir <new-dir>`.
+
+When the original changes, export the copy in the same way. Compare that export with the new original. Carry the differences over to the copy by hand.
+
+### A sidecar file
+
+A sidecar file lists the nodes and edges beside the documents. A small `--parser` module reads it. This suits documents that change often, because there is no copy to keep up to date.
+
+Put `graph.json` in the folder of the documents. It names each file by its path from that folder, and ties each node to a heading line:
+
+```json
+{
+  "access.md": [
+    {"id": "@requirement:badge", "heading": "# Access", "edges": [["@requirement:escort", "depends_on"]]}
+  ],
+  "visitors.md": [
+    {"id": "@requirement:escort", "heading": "# Visitors", "edges": []}
+  ]
+}
+```
+
+Save this as `sidecar_parser.py` beside that folder:
+
+```python
+import json
+import re
+from pathlib import Path
+
+from markdown_it import MarkdownIt
+
+from prosedag.ir import GraphIR, NodeAttr
+from prosedag.parsers.markdown_parser import ConfigError
+
+
+def parse(doc_path, config=None):
+    doc = Path(doc_path).resolve()
+    root = next((d for d in doc.parents if (d / "graph.json").is_file()), None)
+    if root is None:
+        raise ConfigError(f"no graph.json above {doc_path}")
+    nodes = []
+    for name, entries in json.loads((root / "graph.json").read_text(encoding="utf-8")).items():
+        if not (name.endswith(".md") and (root / name).is_file()):
+            raise ConfigError(f"graph.json: no .md file '{name}'")
+        if (root / name).resolve() == doc:
+            nodes += entries
+    text = doc.read_text(encoding="utf-8-sig")
+    # Blank the YAML front matter, so that a comment in it is not read as a heading.
+    text = re.sub(r"\A---[ \t]*\n(.*\n)*?---[ \t]*\n", lambda m: "\n" * m[0].count("\n"), text)
+    lines = text.split("\n")
+    headings = [t.map[0] for t in MarkdownIt().parse(text) if t.type == "heading_open"]
+    ir = GraphIR()
+    for node in nodes:
+        found = [i + 1 for i in headings if lines[i] == node["heading"]]
+        if len(found) != 1:
+            raise ConfigError(f"graph.json: {doc.name} must have the heading '{node['heading']}' once")
+        if node["id"] in ir.nodes:
+            raise ConfigError(f"graph.json: {doc.name} declares '{node['id']}' twice")
+        ir.nodes.add(node["id"])
+        ir.attrs[node["id"]] = NodeAttr(
+            type="Requirement", topic=node["heading"].lstrip("# "), lead_sentence="",
+            line=found[0], source_file=doc_path,
+        )
+        for target, relation in node["edges"]:
+            ir.edges.append((node["id"], target, relation))
+            ir.edge_sites.append((node["id"], target, relation, found[0]))
+    return ir
+```
+
+With the documents in `policy/`, run:
+
+```console
+$ PYTHONPATH=. prosedag policy --parser sidecar_parser ancestors @requirement:escort
+Ancestors of @requirement:escort: ['@requirement:badge']
+```
+
+The parser stops with an error and exit code 1 when `graph.json` does not fit a document that it reads:
+
+| What happened | Message |
+|---|---|
+| A heading was renamed or removed | `Error: graph.json: visitors.md must have the heading '# Visitors' once` |
+| A heading now stands twice in a file | the same message |
+| A file was renamed or deleted | `Error: graph.json: no .md file 'visitors.md'` |
+| A name is not a `.md` file | `Error: graph.json: no .md file 'visitors.txt'` |
+| One `id` stands twice for a file | `Error: graph.json: access.md declares '@requirement:badge' twice` |
+| A document has no `graph.json` in its folder or above | `Error: no graph.json above policy/access.md` |
+
+Do not replace these errors with a skip. A skipped node is gone from the graph, and `check` can still pass.
+
+Run `check` on the whole folder. With one file or a subfolder as the target, the headings of the other files are not checked.
+
+A document that `graph.json` does not name has no nodes. This is allowed. Name each file only once, because JSON keeps only the last of two equal keys.
+
+The parser looks for `graph.json` in the folder of the document, then in each folder above it. It takes the first one that it finds, so keep one `graph.json` for each set of documents. A copy of `policy/` carries its own `graph.json`, so `diff` can compare two versions:
+
+```bash
+PYTHONPATH=. prosedag diff policy new/policy --parser sidecar_parser
+```
+
+The example records no `text_digest`. `diff` therefore reports the text of each node as not compared; [the paragraph on `text_digest`](#graphir--the-shared-boundary) says how a parser records it.
+
+A sidecar cannot do everything that the default grammar does:
+
+- `lint`, `export --format markdown`, `check --strict-qualifiers` and `check --strict-metadata` refuse another parser.
+- `show` gives no text for a node, because the parser records none.
+- The single-file script runs this parser only where the package `prosedag` can also be imported. Without it, the script prints `Cannot import parser 'sidecar_parser': No module named 'prosedag'`.
+
+---
+
 ## Single-file variant
 
 `standalone/prosedag_cli.py` is a standalone version of the full stack. Every layer — IR, config, parser, linter, engine, formatters, manifest, CLI — is concatenated into one file with no internal imports.
