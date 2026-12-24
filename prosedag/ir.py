@@ -56,7 +56,7 @@ from collections.abc import Callable, Container, Mapping
 from collections.abc import Set as AbstractSet
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path as _Path
-from typing import Any
+from typing import Any, NamedTuple
 
 
 @dataclass
@@ -297,6 +297,20 @@ def _one_line(message: str) -> str:
     the line it is written in stays one line: a suggested header that holds one still
     declares the same node, a name in a message keeps its line."""
     return _LINE_SPLIT_RE.sub(lambda m: f"&#{ord(m.group(0))};", message)
+
+
+class TextBlock(NamedTuple):
+    """One block of a document, for diff's text outside every node. The default
+    parser makes these; they are no part of a GraphIR."""
+
+    parts: str  # the block's parts, as the text digest writes them
+    # True: in no node and no heading, so diff can report it. False: it ends a run
+    # of such blocks. None: a heading in a list or quote and in no node, which does
+    # neither.
+    outside: bool | None
+    heading: str | None  # the text of the heading above it; None where there is none
+    line: int  # the first line that gives a part, from 1
+    source: str  # that line, without the white space at its ends
 
 
 class DuplicateNodeError(ValueError):

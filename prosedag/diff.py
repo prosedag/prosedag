@@ -7,7 +7,7 @@ Markdown here: a GraphIR holds no text of a node, only a digest of it
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -15,6 +15,7 @@ from prosedag.engine import Graph, _edge_order, build
 from prosedag.ir import (
     GraphIR,
     NodeAttr,
+    TextBlock,
     _declared_attrs,
     _edge_sites,
     _json_default,
@@ -87,6 +88,44 @@ class GraphDiff:
             or self.edges_relation_changed
             or self.new_cycles  # a parser may class a relation anew with no edge changed
         )
+
+
+@dataclass
+class OutsideText:
+    """A run of blocks of NEW that are in no node and that OLD does not have."""
+
+    file: str
+    line: int  # of the first line that counts in the first block
+    heading: str | None
+    blocks: int
+    text: str  # that source line
+
+
+def text_outside_nodes(
+    old: Iterable[TextBlock], new: Iterable[tuple[str, Iterable[TextBlock]]]
+) -> list[OutsideText]:
+    """The text outside every node in NEW that OLD does not have. old holds every
+    block of every file of OLD; new holds (file, its blocks in document order).
+
+    Blocks are compared by their parts, those of the text digest (S15
+    [data-model], *Text digest*). A block that OLD has anywhere, in a node or not,
+    is known. One entry is a run of unknown blocks of one file, with no heading
+    between them."""
+    known = {block.parts for block in old}
+    found: list[OutsideText] = []
+    for file, blocks in new:
+        run: OutsideText | None = None
+        for block in blocks:
+            if block.outside is None:
+                continue
+            if not block.outside or block.parts in known:
+                run = None
+            elif run is not None:
+                run.blocks += 1
+            else:
+                run = OutsideText(file, block.line, block.heading, 1, block.source)
+                found.append(run)
+    return found
 
 
 def _plain(value: Any) -> Any:

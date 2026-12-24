@@ -23,7 +23,7 @@ To change an annotated workspace, an agent runs these steps in this order. To on
 4. **Copy.** `cp -r <target> <copy>`, with `<copy>` outside `<target>`: a copy inside it declares every ID twice. Done when the copy exists.
 5. **Edit.** Done when the change is written. A new topic is a new ID: the agent declares the old ID as an alias (`[@type:old-topic]`), or changes every citation.
 6. **Check.** `prosedag <target> check --json` and `prosedag <target> lint --strict-lint`. Done at exit 0 for both. For a finding, the agent opens its `file` and `line` and fixes it by its code: the skill has [a fix for each code](../skills/prosedag/references/annotation_protocol.md#diagnostic-fixes).
-7. **Compare.** `prosedag diff <copy> <target> --json` ([what the report holds](#checking-what-an-edit-did)). Repair the broken citations in `cited_by` of `nodes_removed` and `nodes_renamed`. Ask whether each change in `nodes_changed` is meant. Ask whether `nodes_added`, `edges_added`, `edges_removed`, `edges_relation_changed` and `detached` are meant. Read the `dependents` with `show`. Check that the edges of `text_changed_edges_not` still hold. Look at `new_cycles`. Done when each is settled, and step 6 passes again after a repair; then delete the copy.
+7. **Compare.** `prosedag diff <copy> <target> --json` ([what the report holds](#checking-what-an-edit-did)). Repair the broken citations in `cited_by` of `nodes_removed` and `nodes_renamed`. Ask whether each change in `nodes_changed` is meant. Ask whether `nodes_added`, `edges_added`, `edges_removed`, `edges_relation_changed` and `detached` are meant. Read the `dependents` with `show`. Check that the edges of `text_changed_edges_not` still hold. Look at `new_cycles`. Each entry of `text_outside_nodes` shows only the first line of its run: open `file` at `line`, read the whole run, and annotate what states a rule; else leave it. Done when each is settled, and step 6 passes again after a repair; then delete the copy.
 
 ---
 
@@ -163,7 +163,9 @@ The report lists what the edit changed in the graph. Each entry of `nodes_remove
 
 A `[ref: @target]` or untyped citation is no edge, so adding or removing one is not reported: it only counts for `cited_by`. `check` on the folder finds broken citations. An edge in `edges_added` or `edges_relation_changed` with `"target_found": false` points at no node.
 
-A changed text is a changed field `text`, without the words. `text_changed_edges_not` in `--json` lists the nodes whose text changed while no edge from or to them did. Text outside every node is not compared, so `No changes.` does not mean that no words changed. `diff` exits 0 whether or not something changed; `check` stays the gate.
+A changed text is a changed field `text`, without the words. `text_changed_edges_not` in `--json` lists the nodes whose text changed while no edge from or to them did. `diff` exits 0 whether or not something changed; `check` stays the gate.
+
+`search` and `ancestors` do not find text outside every node, and `check` reads it only for its citations. `text_outside_nodes` lists the text outside every node in the edited version that the copy does not have, new or reworded: each entry has `file`, `line`, `heading`, `blocks` (how many blocks the run holds) and `text`. `line` and `text` give the first line that counts. The unit is a block (a paragraph, table or HTML block), so a paragraph that a blank line splits in two is listed. A rule in such an entry needs an annotation; other text can stay as it is. Text that the copy has anywhere, in a node or not, is not listed, so moved or rewrapped text is not, and removed text is never listed. Headings, front matter, code blocks, HTML comments, `[edge: ]` and `[meta: ]` lines and link definitions do not count. `changed` is about the graph and the text of its nodes, so it can be `false` while this list has entries. With a `--parser` other than the default, it is `null`: this text is not compared.
 
 ---
 

@@ -24,7 +24,7 @@ from collections.abc import Callable, Container, Mapping
 from collections.abc import Set as AbstractSet
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path as _Path
-from typing import Any
+from typing import Any, NamedTuple
 
 @dataclass
 class NodeAttr:
@@ -253,6 +253,19 @@ def _one_line(message: str) -> str:
     the line it is written in stays one line: a suggested header that holds one still
     declares the same node, a name in a message keeps its line."""
     return _LINE_SPLIT_RE.sub(lambda m: f"&#{ord(m.group(0))};", message)
+
+class TextBlock(NamedTuple):
+    """One block of a document, for diff's text outside every node. The default
+    parser makes these; they are no part of a GraphIR."""
+
+    parts: str  # the block's parts, as the text digest writes them
+    # True: in no node and no heading, so diff can report it. False: it ends a run
+    # of such blocks. None: a heading in a list or quote and in no node, which does
+    # neither.
+    outside: bool | None
+    heading: str | None  # the text of the heading above it; None where there is none
+    line: int  # the first line that gives a part, from 1
+    source: str  # that line, without the white space at its ends
 
 class DuplicateNodeError(ValueError):
     """Two declarations produce the same canonical node ID (FR2 [id-collision]).
@@ -2539,11 +2552,12 @@ _HTML_SCAN_RE = re.compile(
 # The start of an HTML block of CommonMark's first kind.
 _RAW_TEXT_BLOCK_RE = re.compile(r" {0,3}<(?:script|pre|style|textarea)(?=[\s>]|$)", re.IGNORECASE)
 
-def _without_comments(html: str) -> str:
+def _without_comments(html: str, cut: list[tuple[int, int]] | None = None) -> str:
     """html, an HTML block, without its comments, each with the white space before it.
 
     Only a closed comment outside a tag goes; a block of CommonMark's first kind
-    (script, pre, style, textarea) is taken as written.
+    (script, pre, style, textarea) is taken as written. *cut* gets the (start, end)
+    of each comment that goes.
     """
     if "<!--" not in html or _RAW_TEXT_BLOCK_RE.match(html):
         return html
@@ -2559,8 +2573,22 @@ def _without_comments(html: str) -> str:
                 continue
             parts.append(html[done : found.start()].rstrip(_BLANKS))
             done = pos = end + 3
+            if cut is not None:
+                cut.append((found.start(), done))
     parts.append(html[done:])
     return "".join(parts)
+
+def _first_html_line(html: str) -> int:
+    """The line of an HTML block, from 0, of its first character that is no white
+    space and in no comment that the text digest leaves out."""
+    cut: list[tuple[int, int]] = []
+    _without_comments(html, cut)
+    pos = len(html) - len(html.lstrip(_BLANKS))
+    for start, end in cut:
+        if pos < start:
+            break
+        pos = len(html) - len(html[end:].lstrip(_BLANKS))
+    return html.count("\n", 0, pos)
 
 def _collapsed(text: str) -> str:
     """text with each run of spaces, tabs and line breaks as one space."""
@@ -2698,18 +2726,31 @@ def _strip_block(out: list[_Part]) -> None:
                 break
             del out[end]
 
+def _note_line(
+    first: list[int] | None, c: Token, text: str, start: int, cuts: list[tuple[int, int]], k: int
+) -> None:
+    """Put the line of the token c into *first* if that is empty and text, which c
+    gives, is more than white space without the cuts (_append_without_cuts)."""
+    if first == []:
+        own: list[str] = []
+        _append_without_cuts(own, text, start, cuts, k)
+        if any(piece.strip() for piece in own):
+            first.append(c.meta["line"])
+
 def _inline_text(
     pairs: list[tuple[Token, str]],
     cuts: list[tuple[int, int]],
     declares: bool,
     form_lines: Collection[int],
+    first: list[int] | None = None,
 ) -> list[_Part]:
     """The parts of an inline's text: without its declaration header (declares), the
     citations (cuts) and the lines of form_lines.
 
     Of a form line only its own text goes, and a construct that stands wholly on
     form lines. When a construct starts on one, pairs are of offset_tokens, which
-    keep the source of every construct.
+    keep the source of every construct. *first*, an empty list, gets the line in
+    tok.content of the first token that gives a part.
     """
     out: list[_Part] = []
     prose: list[str] = []
@@ -2743,6 +2784,7 @@ def _inline_text(
             if colon and text:
                 text, colon = text.removeprefix(":"), False
             _append_without_cuts(prose, text, start, cuts, k)
+            _note_line(first, c, text, start, cuts, k)
             continue
         if kind == "link_close":
             autolink = False
@@ -2765,6 +2807,7 @@ def _inline_text(
         elif found := _construct_parts(c, hrefs):
             flush()
             out.extend(found)
+            _note_line(first, c, kind, start, [], 0)  # a construct is never blank
     flush()
     _strip_block(out)
     return out
@@ -2968,6 +3011,11 @@ class _DocumentWalker:
         self.text_blocks: dict[str, list[str]] = {}
         # The token map of each of those blocks, one with no digest part too.
         self.block_maps: dict[str, list[list[int]]] = {}
+        # Every block in document order, of a node or not, for diff's text outside
+        # every node; None when the caller does not ask. With it, the text of the
+        # last heading outside lists and quotes.
+        self.all_blocks: list[TextBlock] | None = None
+        self.heading: str | None = None
 
     def _local_symbol_table(self) -> dict[str, str]:
         # Phase 1: local symbol table, used only by the Explicit Supersession Rule
@@ -3082,8 +3130,8 @@ class _DocumentWalker:
                     self.ir.edge_sites.append((src, tgt, rel, line + offset))
                     self.scope.record_explicit_edge(src, self.resolve(tgt))
                     self.citation_sources[line + offset] = owner
-        if owner:
-            self._add_map(owner, block)
+        collect = self.all_blocks is not None
+        if owner or collect:
             forms = self.form_lines.get(id(tok), ())
             starts = {
                 start for _, targets, start in clauses if targets and lines[start] not in forms
@@ -3098,25 +3146,60 @@ class _DocumentWalker:
                 pairs = _prose_token_parts(tok, self.md_env, offset_tokens(tok, self.md_env))
             # A NUL stands for code, an image, HTML, an autolink or a bracket, and a
             # '[' for a link: with neither, the block is one stretch of text.
-            if not (cuts or forms or "\0" in prose or "[" in prose):
-                self._add_text(owner, _plain_text(pairs, declares))
+            # Outside every node, the line of the first part is wanted too.
+            first: list[int] | None = None if owner else []
+            if first is None and not (cuts or forms or "\0" in prose or "[" in prose):
+                parts = _plain_text(pairs, declares)
             else:
-                self._add_text(owner, _inline_text(pairs, cuts, declares, forms))
+                parts = _inline_text(pairs, cuts, declares, forms, first)
+            data = "".join([f"{kind}{len(text)}:{text}" for kind, text in parts])
+            data = data and f"{data}|"  # a block with no part is none
+            if owner:
+                self._add_map(owner, block)
+                if data:
+                    self.text_blocks.setdefault(owner, []).append(data)
+            if collect:
+                heading = block.type == "heading_open"
+                top_heading = heading and block.level == 0
+                outside = None if heading and not owner else not owner
+                # A node's block and a heading outside lists and quotes end a run of
+                # blocks outside, also with no part.
+                if data or owner or top_heading:
+                    self._collect(
+                        block,
+                        data,
+                        False if top_heading else outside,
+                        first[0] if first else 0,
+                    )
 
-    def _add_text(self, owner: str, block: list[_Part]) -> None:
-        """Add one block to the text of the node owner; a block with no part is none."""
-        if block:
-            data = "".join([f"{kind}{len(text)}:{text}" for kind, text in block])
-            self.text_blocks.setdefault(owner, []).append(f"{data}|")
+    def _collect(
+        self, block: Token, parts: str, outside: bool | None, first: int = 0
+    ) -> None:
+        """Add one block to all_blocks; first counts from the block's first line to
+        the first one that gives a part."""
+        if self.all_blocks is None or not block.map:
+            return
+        start = block.map[0] + first
+        self.all_blocks.append(
+            TextBlock(
+                parts,
+                outside,
+                self.heading,
+                start + 1,
+                self.src_lines[start].strip(),
+            )
+        )
 
     def _on_raw_block(self, i: int) -> int:
         """A code or HTML block: text of the node in scope, never syntax
         (FR6 [code-fence-isolation])."""
         owner = self.scope.current_source_node()
-        if not owner:
-            return i + 1
         tok = self.tokens[i]
-        self._add_map(owner, tok)
+        # Outside every node, only an HTML block is text that diff reports.
+        if not owner and (self.all_blocks is None or tok.type != "html_block"):
+            return i + 1
+        if owner:
+            self._add_map(owner, tok)
         text = tok.content
         # One block in the form of _add_text, written without a list of parts.
         if tok.type != "html_block":
@@ -3127,6 +3210,11 @@ class _DocumentWalker:
             if not html:
                 return i + 1
             data = f"H{len(html)}:{html}|"
+        if self.all_blocks is not None:
+            line = _first_html_line(tok.content) if tok.type == "html_block" else 0
+            self._collect(tok, data, not owner, line)
+        if not owner:
+            return i + 1
         blocks = self.text_blocks.get(owner)
         if blocks is None:
             blocks = self.text_blocks[owner] = []
@@ -3180,6 +3268,8 @@ class _DocumentWalker:
         level = int(tok.tag[1]) if len(tok.tag) > 1 else 1
         inline_tok = tokens[i + 1] if i + 1 < len(tokens) else None
         decl = self.declarations.get(id(inline_tok)) if inline_tok else None
+        if self.all_blocks is not None and tok.level == 0 and inline_tok is not None:
+            self.heading = " ".join(inline_tok.content.split()) or None
         if list_item_stack:
             # S8 [scope-stack] rule 2-3: heading levels carry no scope inside a list. The
             # item's own declaration was declared with the item.
@@ -3414,11 +3504,19 @@ def parse(doc_path: str, config: str | dict | None = None) -> GraphIR:
     cfg = _config_in_use(config)  # a config load_config returned is not reloaded while unchanged
     return _parse_text(_read_document(Path(doc_path)), doc_path, cfg)
 
-def _parse_text(text: str, doc_path: str, cfg: dict[str, Any]) -> GraphIR:
+def _parse_text(
+    text: str,
+    doc_path: str,
+    cfg: dict[str, Any],
+    blocks: list[TextBlock] | None = None,
+) -> GraphIR:
     """parse() after its read, for a caller that needs the text again: a pipe can be
     read only once. *text* is what _read_document gave for *doc_path*, and *cfg* a
-    config load_config returned: it is neither validated nor merged here."""
-    ir = walk_document(text, doc_path, cfg).walk()
+    config load_config returned: it is neither validated nor merged here. With
+    *blocks*, every block of the document is added to it, in the same walk."""
+    walker = walk_document(text, doc_path, cfg)
+    walker.all_blocks = blocks
+    ir = walker.walk()
     ir.relation_classes = dict(cfg.get("relation_classes", {}))
     return ir
 
@@ -8377,7 +8475,7 @@ def sarif_log(findings: Sequence[Mapping[str, Any]], version: str) -> dict[str, 
     }
 
 # ── 8. Diff ───────────────────────────────────────────────────────────────────
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, replace
 from typing import Any
 
@@ -8440,6 +8538,42 @@ class GraphDiff:
             or self.edges_relation_changed
             or self.new_cycles  # a parser may class a relation anew with no edge changed
         )
+
+@dataclass
+class OutsideText:
+    """A run of blocks of NEW that are in no node and that OLD does not have."""
+
+    file: str
+    line: int  # of the first line that counts in the first block
+    heading: str | None
+    blocks: int
+    text: str  # that source line
+
+def text_outside_nodes(
+    old: Iterable[TextBlock], new: Iterable[tuple[str, Iterable[TextBlock]]]
+) -> list[OutsideText]:
+    """The text outside every node in NEW that OLD does not have. old holds every
+    block of every file of OLD; new holds (file, its blocks in document order).
+
+    Blocks are compared by their parts, those of the text digest (S15
+    [data-model], *Text digest*). A block that OLD has anywhere, in a node or not,
+    is known. One entry is a run of unknown blocks of one file, with no heading
+    between them."""
+    known = {block.parts for block in old}
+    found: list[OutsideText] = []
+    for file, blocks in new:
+        run: OutsideText | None = None
+        for block in blocks:
+            if block.outside is None:
+                continue
+            if not block.outside or block.parts in known:
+                run = None
+            elif run is not None:
+                run.blocks += 1
+            else:
+                run = OutsideText(file, block.line, block.heading, 1, block.source)
+                found.append(run)
+    return found
 
 def _plain(value: Any) -> Any:
     """value with each set as the text the JSON export writes for it, so that no
@@ -9655,8 +9789,9 @@ COMMANDS: list[dict[str, Any]] = [
             "or two directories. Compared are each node's type, qualifier, topic, "
             "aliases, parent, file, metadata and text, and the edges. The text is "
             "compared by a digest and is never shown; citations, [edge:] and [meta:] "
-            "lines, HTML comments and line wraps are no change of text, and text "
-            "outside every node is not compared. A [ref:] or untyped citation is no edge, so adding or "
+            "lines, HTML comments and line wraps are no change of text. Text "
+            "outside every node that OLD does not have is listed apart, in "
+            "text_outside_nodes. A [ref:] or untyped citation is no edge, so adding or "
             "removing one is not reported; it only counts for who cited a removed "
             "or renamed node, and check finds the broken ones. "
             "Files are compared by their path from OLD and from NEW; two "
@@ -9702,14 +9837,21 @@ COMMANDS: list[dict[str, Any]] = [
             "default": (
                 "'No changes.', or a section for each non-empty list of the JSON, in "
                 "its order; the nodes that cited a removed or renamed node are under "
-                "that node."
+                "that node. An entry of text_outside_nodes is its file, its line "
+                "and the text of that line, cut short; with such an entry there is no 'No changes.'."
             ),
             "json": {
                 "type": "object",
                 "properties": {
                     "old": {"type": "string", "description": "OLD as given."},
                     "new": {"type": "string", "description": "NEW as given."},
-                    "changed": {"type": "boolean", "description": "False for 'No changes.'"},
+                    "changed": {
+                        "type": "boolean",
+                        "description": (
+                            "Whether the graph or the text of a node changed; "
+                            "text_outside_nodes does not count."
+                        ),
+                    },
                     "nodes_removed": {
                         "type": "array",
                         "description": (
@@ -9804,6 +9946,23 @@ COMMANDS: list[dict[str, Any]] = [
                             "versions whose text was not compared, since the parser "
                             "records no digest in one of them or both, or digests of "
                             "two schemes. It is no difference: changed stays false."
+                        ),
+                    },
+                    "text_outside_nodes": {
+                        "type": ["array", "null"],
+                        "description": (
+                            "{file, line, heading, blocks, text}: the text outside every "
+                            "node in NEW that OLD does not have, new or reworded. OLD has "
+                            "a block when it holds it anywhere, in a node or not, so "
+                            "moved or rewrapped text is not listed, and removed text "
+                            "never is. One entry for each run of such blocks under one "
+                            "heading of one file: line and text are of the first line "
+                            "that counts in its first block (text is that source line), heading "
+                            "is null where there is no heading text, blocks is how many. "
+                            "A block is a paragraph, table or HTML block. Front "
+                            "matter, headings, code blocks, HTML comments, [edge:] and "
+                            "[meta:] lines and link definitions do not count. null with a "
+                            "--parser other than the default, which records none."
                         ),
                     },
                 },
@@ -10392,6 +10551,9 @@ class _Workspace:
     written_edge_sites: list[tuple[str, str, str, int]]
     # ir.edges as parsed, each end as written (ir.edges is bound).
     written_edges: list[tuple[str, str, str]]
+    # Each file's blocks, in the order of files, when the caller asked for them;
+    # empty otherwise, and for a --parser module.
+    blocks: list[list[TextBlock]]
 
 def _parser_config(args: argparse.Namespace) -> Any:
     """The config for the parser. The default parser gets the loaded config, read
@@ -10476,12 +10638,14 @@ def _parse_document(
     name: str,
     texts: list[str],
     documents: _Documents,
+    blocks: list[list[TextBlock]] | None = None,
 ) -> GraphIR:
     """The GraphIR of the document at *path*, parser_mod being the --parser module
     *name*. The default parser's document is read here, once, and its text appended
     to *texts*; one that cannot be read is an error, not a traceback. A --parser
     module gets parse(path, config), and its own exceptions propagate; a result
-    without the GraphIR shape is one error line, naming the module."""
+    without the GraphIR shape is one error line, naming the module. With
+    *blocks*, the default parser appends the document's blocks to it."""
     if name != _DEFAULT_PARSER:
         ir = parser_mod.parse(path, config)
         reason = _ir_shape_error(ir)
@@ -10491,7 +10655,11 @@ def _parse_document(
     try:
         text = documents.read(path)
         texts.append(text)
-        return _parse_text(text, path, config)
+        found: list[TextBlock] | None = None
+        if blocks is not None:
+            found = []
+            blocks.append(found)
+        return _parse_text(text, path, config, found)
     except (OSError, UnicodeDecodeError) as e:
         sys.exit(_read_error(path, e))
 
@@ -10560,10 +10728,12 @@ def _compile(
     args: argparse.Namespace,
     loaded: tuple[Any, Any] | None = None,
     documents: _Documents | None = None,
+    with_blocks: bool = False,
 ) -> _Workspace:
     """The compiled args.document. loaded is (parser module, config) when the
     caller compiles more than one path and has them already. documents finds and
-    reads the files; without it they are read as they are."""
+    reads the files; without it they are read as they are. with_blocks keeps each
+    file's blocks, for diff."""
     if loaded is None:
         # The config is loaded before the path is looked at, so an invalid
         # config is reported even for a missing path or a directory with no .md file.
@@ -10581,6 +10751,8 @@ def _compile(
         sys.exit(f"Error: path does not exist: '{_one_line(str(target))}'")
 
     texts: list[str] = []
+    blocks: list[list[TextBlock]] = []
+    collected = blocks if with_blocks else None
     if stat.S_ISDIR(found.st_mode):
         try:
             files = documents.discover(target)
@@ -10590,14 +10762,16 @@ def _compile(
             sys.exit(f"No .md files found under '{_one_line(str(target))}'")
         ir = merge(
             [
-                _parse_document(parser_mod, str(f), config, args.parser, texts, documents)
+                _parse_document(
+                    parser_mod, str(f), config, args.parser, texts, documents, collected
+                )
                 for f in files
             ]
         )
     else:
         files = [target]
         ir = _parse_document(
-            parser_mod, args.document, config, args.parser, texts, documents
+            parser_mod, args.document, config, args.parser, texts, documents, collected
         )
 
     root_paths = root_relative_names(args.document, files)
@@ -10620,6 +10794,7 @@ def _compile(
         typed_edges,
         written_edge_sites,
         written_edges,
+        blocks,
     )
 
 # ---------------------------------------------------------------------------
@@ -12113,7 +12288,9 @@ def _compile_version(
     """_compile for one side of diff; an error names the side."""
     side = f"{name} ('{_one_line(path)}')"
     try:
-        ws = _compile(argparse.Namespace(**{**vars(args), "document": path}), loaded)
+        ws = _compile(
+            argparse.Namespace(**{**vars(args), "document": path}), loaded, with_blocks=True
+        )
     except SystemExit as e:
         if not isinstance(e.code, str):
             raise
@@ -12127,7 +12304,9 @@ def _compile_version(
         print(f"Warning: {side}: no nodes found.", file=sys.stderr)
     return ws
 
-def _diff_json(args: argparse.Namespace, diff: GraphDiff) -> dict[str, Any]:
+def _diff_json(
+    args: argparse.Namespace, diff: GraphDiff, outside: list[OutsideText] | None
+) -> dict[str, Any]:
     def old(nid: str) -> dict[str, Any]:
         return _node_record(nid, diff.old_attrs.get(nid))
 
@@ -12205,6 +12384,7 @@ def _diff_json(args: argparse.Namespace, diff: GraphDiff) -> dict[str, Any]:
             "count": len(diff.text_not_compared),
             "nodes": diff.text_not_compared,
         },
+        "text_outside_nodes": None if outside is None else [asdict(e) for e in outside],
     }
 
 def _diff_node(node: dict[str, Any]) -> str:
@@ -12273,12 +12453,21 @@ def _diff_dependents(entries: list[dict[str, Any]]) -> list[str]:
         ]
     return lines
 
+# The most characters of a source line that the text report of diff shows.
+_SHOWN_TEXT = 72
+
 def _diff_text(report: dict[str, Any]) -> list[str]:
     """The text report of _diff_json's object, a section for each non-empty list."""
     skipped = report["text_not_compared"]["count"]
-    note = [f"Text not compared for {skipped} node(s): no two digests of one version."]
-    if not report["changed"]:
-        return ["No changes.", *(note if skipped else [])]
+    note = (
+        [f"Text not compared for {skipped} node(s): no two digests of one version."]
+        if skipped
+        else []
+    )
+    if report["text_outside_nodes"] is None:
+        note.append("Text outside every node not compared: the --parser records none.")
+    if not report["changed"] and not report["text_outside_nodes"]:
+        return ["No changes.", *note]
     lines: list[str] = []
 
     def section(title: str, key: str, rows: Callable[[Any], list[str]]) -> None:
@@ -12324,7 +12513,15 @@ def _diff_text(report: dict[str, Any]) -> list[str]:
     )
     section("Nodes that have no edge now and had one", "detached", node)
     section("Text changed, edges not", "text_changed_edges_not", node)
-    return lines + (note if skipped else [])
+
+    def outside(entry: dict[str, Any]) -> list[str]:
+        text = entry["text"]
+        if len(text) > _SHOWN_TEXT:
+            text = f"{text[: _SHOWN_TEXT - 3]}..."
+        return [_one_line(f"  {entry['file']}:{entry['line']}  {text}")]
+
+    section("Text outside every node that is not in OLD", "text_outside_nodes", outside)
+    return lines + note
 
 def _cmd_diff(args: argparse.Namespace) -> int:
     loaded = _load_parser(args), _parser_config(args)
@@ -12346,7 +12543,14 @@ def _cmd_diff(args: argparse.Namespace) -> int:
         old_files = {args.old: Path(args.new).name}
         new_files = {args.new: Path(args.new).name}
     diff = compare(old.ir, new.ir, old_files=old_files, new_files=new_files)
-    report = _diff_json(args, diff)
+    outside = None
+    if args.parser == _DEFAULT_PARSER:
+        outside = text_outside_nodes(
+            (block for blocks in old.blocks for block in blocks),
+            # both in file order
+            zip(new.root_paths, new.blocks, strict=True),
+        )
+    report = _diff_json(args, diff, outside)
     if args.json_out:
         import json as _json
 

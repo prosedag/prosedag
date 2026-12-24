@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import os
+import random
+import re
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
@@ -19,7 +21,8 @@ from _cli_helpers import (
 
 from prosedag.diff import GraphDiff, compare
 from prosedag.engine import Graph
-from prosedag.ir import GraphIR, NodeAttr
+from prosedag.ir import GraphIR, NodeAttr, TextBlock
+from prosedag.parsers.markdown_parser import _parse_text, load_config, node_lines
 
 _Run = Callable[..., subprocess.CompletedProcess[str]]
 
@@ -85,7 +88,7 @@ _EMPTY = (
     [
         _OLD,
         _OLD.replace("**Claim (A) [@A]:** a. ", "**Claim (A) [@A]:** a.\n"),
-        _OLD.replace("# Doc\n", "# Doc\n\nAn added line of prose.\n\n"),
+        _OLD.replace("# Doc\n", "# Doc\n\n\n\n\n"),
         # an island and a cycle of one version are no news in the other
         _OLD.replace("**Claim (E) [@E]:** e.", "**Claim (E) [@E]:**    e."),
     ],
@@ -477,7 +480,14 @@ def test_another_parser_gives_null_for_what_it_does_not_record(
 
 def test_the_json_keys_are_in_a_fixed_order(tmp_path: Path) -> None:
     report = _diff(tmp_path, _OLD, _OLD)
-    assert list(report) == ["old", "new", "changed", *_EMPTY, "text_not_compared"]
+    assert list(report) == [
+        "old",
+        "new",
+        "changed",
+        *_EMPTY,
+        "text_not_compared",
+        "text_outside_nodes",
+    ]
 
 
 @pytest.mark.parametrize("run", [_run_package, _run_amalgam], ids=["package", "amalgam"])
@@ -778,3 +788,315 @@ def test_a_root_source_is_in_both_versions_while_its_file_is(tmp_path: Path) -> 
     )
     (gone,) = report["nodes_removed"]
     assert [(c["id"], c["status"]) for c in gone["cited_by"]] == [("a.md:root", "both")]
+
+
+# --- Text outside every node ------------------------------------------------
+
+_NODE = "**Claim (A) [@A]:** a.\n"
+_VISITORS = "Visitors must be escorted."
+
+
+def _outside(
+    tmp_path: Path, old: dict[str, str], new: dict[str, str], run: _Run = _run_package_inproc
+) -> tuple[list[tuple[str, int, str | None, int, str]], str]:
+    """The text_outside_nodes entries of diff over two folders, and the text report."""
+    for version, files in (("old", old), ("new", new)):
+        (tmp_path / version).mkdir()
+        for name, text in (files or {"empty.md": ""}).items():
+            path = tmp_path / version / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(text.encode())
+    result = run("diff", "old", "new", "--json", cwd=tmp_path)
+    assert result.returncode == 0, result.stderr
+    entries = json.loads(result.stdout)["text_outside_nodes"]
+    shown = run("diff", "old", "new", cwd=tmp_path)
+    assert shown.returncode == 0, shown.stderr
+    return [
+        (e["file"], e["line"], e["heading"], e["blocks"], e["text"]) for e in entries
+    ], shown.stdout
+
+
+@_RUNNERS
+def test_an_added_section_with_no_node_is_listed(tmp_path: Path, run: _Run) -> None:
+    old = f"# Policy\n\n## Access\n\n{_NODE}"
+    new = f"{old}\n## Visitors\n\n{_VISITORS}\n"
+    entries, text = _outside(tmp_path, {"p.md": old}, {"p.md": new}, run)
+    assert entries == [("new/p.md", 9, "Visitors", 1, _VISITORS)]
+    assert text == (
+        f"Text outside every node that is not in OLD (1):\n  new/p.md:9  {_VISITORS}\n"
+    )
+    report = json.loads(run("diff", "old", "new", "--json", cwd=tmp_path).stdout)
+    assert report["changed"] is False
+    assert list(report)[-1] == "text_outside_nodes"
+
+
+@pytest.mark.parametrize(
+    "new, expected",
+    [
+        pytest.param(f"Before.\n\n{_NODE}", [(1, None, 1, "Before.")], id="before-first-node"),
+        pytest.param(
+            f"## **Claim (A) [@A]:** a.\n\n## Other\n\n{_VISITORS}\n",
+            [(5, "Other", 1, _VISITORS)],
+            id="after-a-heading-that-ends-the-scope",
+        ),
+        pytest.param(
+            f"- {_NODE}\nBetween.\n\n* one\n",
+            [(3, None, 2, "Between.")],
+            id="between-two-lists",
+        ),
+        pytest.param(
+            f"{_NODE}\n## N\n\n> Quoted.\n", [(5, "N", 1, "> Quoted.")], id="quote"
+        ),
+        pytest.param(
+            "> [meta: owner] bob\n> Visitors must be escorted.\n",
+            [(2, None, 1, "> Visitors must be escorted.")],
+            id="after-a-meta-line",
+        ),
+        pytest.param(
+            "> [edge: supports] -> @A\n> Visitors must be escorted.\n",
+            [(2, None, 1, "> Visitors must be escorted.")],
+            id="after-an-edge-line",
+        ),
+        pytest.param(
+            "[ref: @A]\nVisitors must be escorted.\n",
+            [(2, None, 1, "Visitors must be escorted.")],
+            id="after-a-citation-line",
+        ),
+        pytest.param(
+            "[ref: @A]\n`code`\n", [(2, None, 1, "`code`")], id="code-after-a-citation-line"
+        ),
+        pytest.param(
+            "<!-- reviewed\n2026 --> Visitors must be escorted.\n",
+            [(2, None, 1, "2026 --> Visitors must be escorted.")],
+            id="after-a-comment-in-an-html-block",
+        ),
+        pytest.param(
+            "<!-- a -->\n<!-- b\n-->\n", [], id="html-blocks-of-comments-only"
+        ),
+        pytest.param(
+            "<div>\n<!-- b -->\nShown.\n</div>\n", [(1, None, 1, "<div>")], id="html-div"
+        ),
+        pytest.param(
+            "## N\n\nOne.\n\n##\n\nTwo.\n",
+            [(3, "N", 1, "One."), (7, None, 1, "Two.")],
+            id="an-empty-heading-ends-a-run",
+        ),
+        pytest.param(
+            "## N\n\nOne.\n\n> ## Quoted heading\n\nTwo.\n\n- ## Item heading\n\nThree.\n",
+            [(3, "N", 3, "One.")],
+            id="a-heading-in-a-quote-or-list-splits-no-run",
+        ),
+        pytest.param(
+            "## N\n\n> ## Quoted heading\n> Inside.\n\n- ## Item heading\n\nAfter.\n",
+            [(4, "N", 2, "> Inside.")],
+            id="a-heading-in-a-quote-or-list-names-nothing",
+        ),
+        pytest.param(
+            f"## N\n\n- plain item\n- {_NODE}",
+            [(3, "N", 1, "- plain item")],
+            id="list-item-without-node",
+        ),
+        pytest.param(
+            "| a | b |\n| - | - |\n| 1 | 2 |\n", [(1, None, 1, "| a | b |")], id="table"
+        ),
+        pytest.param("<div>Shown.</div>\n", [(1, None, 1, "<div>Shown.</div>")], id="html"),
+        pytest.param(
+            "One.\n\n```\ncode\n```\n\nTwo.\n\nThree.\n",
+            [(1, None, 3, "One.")],
+            id="one-run-over-code",
+        ),
+        pytest.param(
+            "## N\n\nOne.\n\n## N\n\nTwo.\n",
+            [(3, "N", 1, "One."), (7, "N", 1, "Two.")],
+            id="each-heading-starts-an-entry",
+        ),
+        pytest.param(
+            f"One.\n\n- {_NODE}\nTwo.\n",
+            [(1, None, 1, "One."), (5, None, 1, "Two.")],
+            id="a-node-ends-a-run",
+        ),
+        pytest.param(
+            "One.\n\n- **Claim (A):**\n\nTwo.\n",
+            [(1, None, 1, "One."), (5, None, 1, "Two.")],
+            id="a-node-with-no-text-ends-a-run",
+        ),
+        pytest.param(
+            "Title\nof two lines\n===\n\nText.\n",
+            [(5, "Title of two lines", 1, "Text.")],
+            id="setext-heading",
+        ),
+        pytest.param(
+            "---\r\ntitle: x\r\n---\r\n\r\n#\tNotes\r\n\r\n\ta\tcode\r\n\r\n  Tab\there.\r\n",
+            [(9, "Notes", 1, "Tab\there.")],
+            id="crlf-tab-front-matter",
+        ),
+    ],
+)
+def test_text_outside_every_node_is_listed(
+    tmp_path: Path, new: str, expected: list[tuple[int, str | None, int, str]]
+) -> None:
+    entries, _ = _outside(tmp_path, {"d.md": ""}, {"d.md": new})
+    assert entries == [("new/d.md", *row) for row in expected]
+
+
+_OUTSIDE_OLD = f"## N\n\nKept one two [-> @A (supports)].\n\n## M\n\n{_NODE}"
+
+
+@pytest.mark.parametrize(
+    "new",
+    [
+        pytest.param(f"{_NODE}\n## Z\n\nKept one two.\n", id="moved"),
+        pytest.param(f"## N\n\nKept one\ntwo.\n\n## M\n\n{_NODE}", id="rewrapped"),
+        pytest.param(f"## N\n\n- Kept one two.\n\n## M\n\n{_NODE}", id="list-marker"),
+        pytest.param(
+            f"## N\n\nKept one two [ref: @A].\n\n## M\n\n{_NODE}", id="citation-added"
+        ),
+        pytest.param(f"## N\n\n## M\n\n{_NODE}", id="removed"),
+        pytest.param(
+            f"---\nnew: front matter\n---\n\n{_OUTSIDE_OLD}\n## A new heading\n\n"
+            "```\nnew code\n```\n\n    indented code\n\n<!-- new comment -->\n\n"
+            "> [edge: supports] -> @A\n\n> [meta: owner] someone\n\n[id]: http://x.org\n\n"
+            "[ref: @A]\n\n---\n",
+            id="what-does-not-count",
+        ),
+        pytest.param(
+            f"## N\n\nKept one two.\n\n## M\n\n{_NODE}\nKept one two.\n", id="copied"
+        ),
+        pytest.param("## N\n\nKept one two.\n\n## M\n\na.\n", id="header-removed"),
+    ],
+)
+def test_text_that_old_has_is_not_listed(tmp_path: Path, new: str) -> None:
+    entries, text = _outside(tmp_path, {"d.md": _OUTSIDE_OLD}, {"d.md": new})
+    assert entries == []
+    assert "Text outside" not in text
+
+
+def test_text_outside_nodes_over_a_workspace(tmp_path: Path) -> None:
+    old = {"a.md": _NODE, "plain.md": "Same plain text.\n", "moved.md": "Moves.\n"}
+    new = {
+        "a.md": f"{_NODE}\n## N\n\n{_VISITORS}\n",
+        "plain.md": "Same plain text.\n",
+        "sub/renamed.md": "Moves.\n",
+        "sub/z.md": f"{_VISITORS}\n",  # the same new paragraph in two files
+        "empty.md": "",
+    }
+    entries, _ = _outside(tmp_path, old, new)
+    assert entries == [
+        ("new/a.md", 5, "N", 1, _VISITORS),
+        ("new/sub/z.md", 1, None, 1, _VISITORS),
+    ]
+
+
+def test_a_run_does_not_go_on_into_the_next_file(tmp_path: Path) -> None:
+    entries, _ = _outside(tmp_path, {}, {"a.md": "One.\n", "b.md": "Two.\n"})
+    assert entries == [("new/a.md", 1, None, 1, "One."), ("new/b.md", 1, None, 1, "Two.")]
+
+
+@pytest.mark.parametrize("length, cut", [(72, False), (73, True)])
+def test_a_line_of_more_than_72_characters_is_cut(
+    tmp_path: Path, length: int, cut: bool
+) -> None:
+    line = "x" * length
+    _, text = _outside(tmp_path, {"d.md": ""}, {"d.md": f"{line}\n"})
+    shown = f"{line[:69]}..." if cut else line
+    assert text.splitlines()[1:] == [f"  new/d.md:1  {shown}"]
+
+
+def test_two_single_files_and_an_odd_long_line(tmp_path: Path) -> None:
+    long = "Line\u2028separator " + "word " * 30
+    _write(tmp_path, "v 1.md", _NODE)
+    _write(tmp_path, "v\u00e9 2.md", f"{_NODE}\n## N\n\n{long}\n")
+    result = _run_package_inproc("diff", "v 1.md", "v\u00e9 2.md", cwd=tmp_path)
+    assert result.stdout.splitlines() == [
+        "Text outside every node that is not in OLD (1):",
+        f"  v\u00e9 2.md:5  {long[:69].replace(chr(0x2028), '&#8232;')}...",
+    ], result.stderr
+    report = _run_package_inproc("diff", "v 1.md", "v\u00e9 2.md", "--json", cwd=tmp_path)
+    (entry,) = json.loads(report.stdout)["text_outside_nodes"]
+    assert entry["text"] == long.strip()
+
+
+def test_text_outside_nodes_is_the_same_under_every_hash_seed(tmp_path: Path) -> None:
+    for number in range(8):
+        _write(tmp_path, f"old/{number}.md", _NODE.replace("A", f"A{number}"))
+        _write(tmp_path, f"new/{number}.md", f"{_NODE.replace('A', f'A{number}')}\n## N\n\nx\n")
+    env = {"PYTHONPATH": str(Path(__file__).parents[1])}
+    outputs = {
+        _run_package(
+            "diff", "old", "new", "--json", cwd=tmp_path, env={**env, "PYTHONHASHSEED": seed}
+        ).stdout
+        for seed in ("0", "1", "2", "3")
+    }
+    assert len(outputs) == 1
+    assert len(json.loads(outputs.pop())["text_outside_nodes"]) == 8
+
+
+def test_a_parser_module_records_no_text_outside_nodes(tmp_path: Path) -> None:
+    _write(tmp_path, "plug.py", _PLUGIN)
+    _write(tmp_path, "old.txt", "b")
+    env = {"PYTHONPATH": os.pathsep.join([str(Path(__file__).parents[1]), str(tmp_path)])}
+    args = ["diff", "old.txt", "old.txt", "--parser", "plug"]
+    result = _run_package(*args, "--json", cwd=tmp_path, env=env)
+    assert json.loads(result.stdout)["text_outside_nodes"] is None, result.stderr
+    lines = _run_package(*args, cwd=tmp_path, env=env).stdout.splitlines()
+    assert lines[0] == "No changes."
+    assert lines[-1] == "Text outside every node not compared: the --parser records none."
+
+
+def _generated_document(rng: random.Random) -> tuple[str, list[str]]:
+    """A document of random blocks, and the word that marks each prose block."""
+    words: list[str] = []
+
+    def word() -> str:
+        words.append(f"w{len(words)}x")
+        return words[-1]
+
+    def declaration() -> str:
+        name = word()
+        return f"**Claim ({name}):** {name}."
+
+    blocks = [
+        lambda: f"{word()}.",
+        declaration,
+        lambda: "## Notes",
+        lambda: f"## {declaration()}",
+        lambda: f"### {declaration()}",
+        lambda: f"- {word()}.",
+        lambda: f"- {declaration()}",
+        lambda: f"- {word()}.\n\n  {declaration()}\n\n  {word()}.",
+        lambda: f"- {declaration()}\n\n  {word()}.\n\n  - {word()}.\n\n  - {declaration()}",
+        lambda: f"- {word()}.\n  - {declaration()}\n- {word()}.",
+        lambda: f"> {word()}.\n>\n> {declaration()}",
+        lambda: f"> [meta: owner] x\n> {word()}.",
+        lambda: f"| {word()} |\n| - |",
+        lambda: f"<div>{word()}</div>",
+        lambda: "```\ncode\n```",
+        lambda: "<!-- comment -->",
+        lambda: "---",
+    ]
+    text = "\n\n".join(rng.choice(blocks)() for _ in range(rng.randint(0, 12)))
+    if text.startswith("---"):  # not front matter
+        text = f"\n{text}"
+    return f"{text}\n", words
+
+
+def test_each_prose_block_is_in_a_node_or_can_be_listed() -> None:
+    rng = random.Random(239)
+    config = load_config(None)
+    seen = {True: 0, False: 0}
+    for _ in range(400):
+        text, words = _generated_document(rng)
+        blocks: list[TextBlock] = []
+        _parse_text(text, "d.md", config, blocks)
+        shown = "\n".join(
+            lines for spans in node_lines(text, config).values() for _, _, lines in spans
+        )
+        headings = "\n".join(line for line in text.split("\n") if line.startswith("#"))
+        for word in words:
+            if word in headings:
+                continue
+            pattern = re.compile(rf"\b{word}\b")
+            outside = any(b.outside and pattern.search(b.parts.replace(":", " ")) for b in blocks)
+            assert bool(pattern.search(shown)) != outside, f"{word} in:\n{text}"
+            seen[outside] += 1
+    assert min(seen.values()) > 100, seen

@@ -115,7 +115,7 @@ prosedag doc.md export --format "my_pkg.d2:format_d2"
 
 ### Comparing two versions
 
-`diff OLD NEW` compiles each version on its own, as every command does, and passes the two bound `GraphIR` values to `compare()` in `diff.py`, which reads no Markdown. A `GraphIR` does not hold the text of a node, only a digest of it (`text_digest`, S15 [data-model]), which the parser makes on its walk. So a changed text is reported, but not shown.
+`diff OLD NEW` compiles each version on its own, as every command does, and passes the two bound `GraphIR` values to `compare()` in `diff.py`, which reads no Markdown. A `GraphIR` does not hold the text of a node, only a digest of it (`text_digest`, S15 [data-model]), which the parser makes on its walk. So a changed text is reported, but not shown. Text outside every node is in no `GraphIR`: the same walk also gives `diff` each block of a document (`TextBlock`), and `text_outside_nodes()` in `diff.py` compares them as plain data.
 
 ---
 
