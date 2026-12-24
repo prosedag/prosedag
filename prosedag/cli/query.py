@@ -1634,7 +1634,17 @@ def _query_node(args: argparse.Namespace, ws: _Workspace) -> str:
     """The declared node the argument names, through the workspace resolver."""
     canonical_id = resolve_target(ws.ir, args.node_id, root_paths=ws.root_paths)
     if canonical_id is None:
-        sys.exit(f"Error: node '{_one_line(args.node_id)}' not found in graph")
+        message = f"Error: node '{args.node_id}' not found in graph"
+        # The hint: the name with its '@', before the whole or after the file part.
+        file_spec, name = _split_target(args.node_id)
+        hints = [f"@{args.node_id.strip()}"]
+        if file_spec is not None:
+            hints.append(f"{file_spec}#@{name}")
+        for hint in hints:
+            if resolve_target(ws.ir, hint, root_paths=ws.root_paths) is not None:
+                message += f"; did you mean '{hint}'?"
+                break
+        sys.exit(_one_line(message))
     return canonical_id
 
 

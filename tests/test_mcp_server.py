@@ -999,6 +999,11 @@ def test_more_bytes_than_the_limit_are_an_error(
         ),
         (
             "ancestors",
+            {"node_id": "BASE"},
+            "Error: node 'BASE' not found in graph; did you mean '@BASE'?",
+        ),
+        (
+            "ancestors",
             {"node_id": "@claim:base", "relation": ["zz"]},
             "Error: no edge has the relation 'zz' (relations in the graph: refines, supports)",
         ),

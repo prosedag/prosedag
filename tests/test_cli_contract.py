@@ -1039,6 +1039,105 @@ def test_line_break_in_a_node_argument_stays_on_one_line(
 
 
 @pytest.mark.parametrize("run", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
+@pytest.mark.parametrize("command", ["show", "ancestors", "descendants"])
+@pytest.mark.parametrize(
+    ("argument", "shown", "hint"),
+    [
+        ("BK-NIGHT", "BK-NIGHT", "@BK-NIGHT"),
+        ("decision:nightly-backup", "decision:nightly-backup", "@decision:nightly-backup"),
+        ("a.md#BK-NIGHT", "a.md#BK-NIGHT", "a.md#@BK-NIGHT"),
+        ("#BK-NIGHT", "#BK-NIGHT", "#@BK-NIGHT"),
+        (" BK-NIGHT\n", " BK-NIGHT&#10;", "@BK-NIGHT"),
+        (" a.md # BK-NIGHT ", " a.md # BK-NIGHT ", "a.md#@BK-NIGHT"),
+        ("@NIGHT", "@NIGHT", None),
+        ("a.md#@NIGHT", "a.md#@NIGHT", None),
+        ("NIGHT", "NIGHT", None),
+        ("BK-TWICE", "BK-TWICE", None),
+        ("b.md#BK-NIGHT", "b.md#BK-NIGHT", None),
+        ("a.md#x#BK-NIGHT", "a.md#x#BK-NIGHT", None),
+        ("a.md#", "a.md#", None),
+        ("", "", None),
+        ("x\ny", "x&#10;y", None),
+    ],
+)
+def test_a_name_without_its_at_sign_gets_a_hint(
+    run: Callable[..., subprocess.CompletedProcess[str]],
+    command: str,
+    argument: str,
+    shown: str,
+    hint: str | None,
+    tmp_path: Path,
+) -> None:
+    """The 'not found' line names the '@' spelling only when that resolves, and the
+    suggested name works as written."""
+    (tmp_path / "a.md").write_text(
+        "**Decision (Nightly Backup) [@BK-NIGHT]:** Copied at 02:00.\n\n"
+        "**Claim (One) [@BK-TWICE]:** one.\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "b.md").write_text("**Claim (Two) [@BK-TWICE]:** two.\n", encoding="utf-8")
+    line = f"Error: node '{shown}' not found in graph"
+    if hint is not None:
+        line += f"; did you mean '{hint}'?"
+    _one_error_line(run(str(tmp_path), command, argument), line)
+    if hint is not None:
+        found = run(str(tmp_path), command, hint)
+        assert found.returncode == 0, found.stderr
+
+
+def test_no_hint_with_a_file_part_that_starts_above_the_workspace(tmp_path: Path) -> None:
+    """The hint is checked as the argument is: a file part counts from the workspace."""
+    folder = tmp_path / "docs"
+    folder.mkdir()
+    (folder / "a.md").write_text("**Claim (One) [@ONE]:** one.\n", encoding="utf-8")
+    for name in ("docs/a.md#ONE", "docs/a.md#@ONE"):
+        _one_error_line(
+            _run_package_inproc(str(folder), "show", name),
+            f"Error: node '{name}' not found in graph",
+        )
+
+
+_HASH_ALIAS_PARSER = '''\
+from prosedag.ir import GraphIR, NodeAttr
+
+def parse(doc_path, config=None):
+    attrs = {
+        "@claim:a": NodeAttr(aliases=["@spec#intro#two", "@a.md#both"], source_file="a.md"),
+        "@claim:b": NodeAttr(aliases=["@both"], source_file="a.md"),
+    }
+    return GraphIR(set(attrs), [], attrs, {}, [])
+'''
+
+
+@pytest.mark.parametrize("run", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
+@pytest.mark.parametrize(
+    ("argument", "hint"),
+    [
+        ("spec#intro#two", "@spec#intro#two"),
+        ("a.md#spec#intro#two", "a.md#@spec#intro#two"),
+        ("a.md#both", "@a.md#both"),
+    ],
+    ids=["whole", "file-part", "whole-before-file-part"],
+)
+def test_the_at_sign_hint_of_a_plugin_name_that_holds_a_hash(
+    run: Callable[..., subprocess.CompletedProcess[str]],
+    argument: str,
+    hint: str,
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "hashalias.py").write_text(_HASH_ALIAS_PARSER, encoding="utf-8")
+    (tmp_path / "a.md").write_text("x\n", encoding="utf-8")
+    env = {"PYTHONPATH": os.pathsep.join([str(tmp_path), str(ROOT)])}
+    argv = ["a.md", "--parser", "hashalias", "ancestors"]
+    _one_error_line(
+        run(*argv, argument, cwd=tmp_path, env=env),
+        f"Error: node '{argument}' not found in graph; did you mean '{hint}'?",
+    )
+    found = run(*argv, hint, cwd=tmp_path, env=env)
+    assert found.returncode == 0, found.stderr
+
+
+@pytest.mark.parametrize("run", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
 @pytest.mark.parametrize(
     ("doc", "message"),
     [
