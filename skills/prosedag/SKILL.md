@@ -1,6 +1,6 @@
 ---
 name: prosedag
-version: 0.4.0
+version: 0.4.1
 description: Annotate, audit, lint, and query structured Markdown dependency graphs with proseDAG. Use when converting plain prose (ADRs, specs, postmortems, safety cases, plans) into proseDAG Markdown, validating documents or multi-file workspaces for causal cycles, orphans, or dangling references, or querying ancestors, descendants, reasoning chains, and citation indexes.
 ---
 
@@ -55,7 +55,7 @@ Discover the exact CLI contract at runtime with `prosedag --schema`.
    - Non-edge reference ("see also"): `[ref: @target]` (never write an untyped arrow `[-> @target]`).
    - Node metadata: `> [meta: key] value` (adds no edge or ref).
    - Exception to a rule: its own node with `[-> @rule (qualifies)]`, so `ancestors @rule` lists it. This also holds when the rule names the exception ("except as..."): the rule never cites it with an edge. Leave it where the source has it. If that is nested under the rule, an exception to an exception beside it also cites the rule: `[-> @exception (qualifies); @rule (depends_on)]` (else `E_CYCLE`).
-   - Rule for a whole section ("every payment under part 1..."): the rule cites the node of the section's heading, `[-> @section (constrains)]`. If the heading is plain, make it a node and keep its words after the colon: `## 1. Payment` becomes `## **Scope (Payment Handling):** 1. Payment` (`Goal` if it states one). Each rule nested under the heading is then covered: that counts as a dependency (step 2), and it does not cite the heading. One exception: a nested node whose own text relies on the section's rule cites that rule and the node that directly holds it, `[-> @rule, @section (depends_on)]` (else `E_CYCLE`). The rule does not cite it back, and `ancestors @rule` lists it. `ancestors @section` omits a node that cites only a child, so also run `ancestors` on each node written inside the section.
+   - Rule for a whole section ("every payment under part 1..."): the rule cites the node of the section's heading, `[-> @section (constrains)]`. If the heading is plain, make it a node and keep its words after the colon: `## 1. Payment` becomes `## **Scope (Payment Handling):** 1. Payment` (`Goal` if it states one). These are names of the packaged config: with another one, use the type and the relation of it that fit best. Each rule nested under the heading is then covered: that counts as a dependency (step 2), and it does not cite the heading. One exception: a nested node whose own text relies on the section's rule cites that rule and the node that directly holds it, `[-> @rule, @section (depends_on)]` (else `E_CYCLE`). The rule does not cite it back, and `ancestors @rule` lists it. `ancestors @section` omits a node that cites only a child, so also run `ancestors` on each node written inside the section.
 5. **Run the deterministic validation loop.** Execute `check --json` and `lint --strict-lint` after every edit:
    - Exit `0`: graph is structurally sound and acyclic.
    - Exit `1`: read `findings` (`E_CYCLE`, `E_ORPHAN_NODE`, `E_ORPHAN_EDGE`, `E_TARGET_NOT_FOUND`, etc.) and `lint` warnings (`W_*`) or hints (`H_UNTYPED_ARROW`), fix the Markdown, and re-run until exit `0`.
