@@ -188,12 +188,12 @@ _KIND_RES = {
     "date": re.compile(r"([0-9]{4})-([0-9]{2})-([0-9]{2})"),
 }
 
-# The source of a 'Type [Q](topic)' span, alias tags after it, whose '[Q](topic)' is a
-# link. A '/', '.', '#', '<' or quote in the parentheses makes it a real link (a URL, a
-# file, an anchor, a title), not a topic.
+# A span's 'Type [Q](topic)' whose '[Q](topic)', as written, is a link. A '/', '.',
+# '#', '<' or quote in the parentheses makes it a real link (a URL, a file, an anchor,
+# a title), not a topic.
 _LINKED_QUALIFIER_RE = re.compile(
     r"[A-Z][a-zA-Z0-9_-]*[ \t]+\[[^\[\]]+\]"
-    r"\((?:[^/.#<\"'()\[\]]|\([^/.#<\"'()\[\]]*\))+\)(?:[ \t]*\[[^\[\]]*\])*"
+    r"\((?:[^/.#<\"'()\[\]]|\([^/.#<\"'()\[\]]*\))+\)"
 )
 # A header topic's ')' and then, past spaces or tabs, a '[': where the topic ends
 # when the brackets after it are no run of alias tags.
@@ -1059,15 +1059,16 @@ def _topic_is_groups(topic: str) -> bool:
     return depth == 0 and low == -1
 
 
-def _linked_qualifier_source(tok: Token, md_env: dict, open_idx: int) -> str | None:
+def _linked_qualifier_source(tok: Token, md_env: dict, open_idx: int) -> tuple[str, int] | None:
     """The span opened at tok's children[open_idx], colon dropped, if it is
     '**Type [Q](topic):**': CommonMark reads '[Q](topic)' as a link, so the token text
     loses the brackets. None for a link that stands elsewhere or leads somewhere
     (_LINKED_QUALIFIER_RE).
 
-    Up to the link it is the text as the parser reads it (S4 [header-grammar]), so
-    white space written as a character reference counts; from the link's '[' on, the
-    source.
+    Only '[Q](topic)' is the source. Before and after it is the text as the parser reads
+    it (S4 [header-grammar]), so a character reference counts and a tag drops out. With
+    the span comes the number of characters it has over that text, to find an alias
+    tag's source (_written_tag).
     """
     children = tok.children or []
     close_idx = span_close_index(children, open_idx)
@@ -1076,13 +1077,23 @@ def _linked_qualifier_source(tok: Token, md_env: dict, open_idx: int) -> str | N
     # Most bold labels hold no link: do not parse those a second time.
     if close_idx >= len(children) or link is None:
         return None
-    lead = "".join(piece for _, piece in span_pieces(children, open_idx, link))
+    link_end = next(i for i in range(link, close_idx) if children[i].type == "link_close")
+    lead, label, tail = (
+        "".join(piece for _, piece in span_pieces(children, a, b))
+        for a, b in ((open_idx, link), (link, link_end), (link_end, close_idx))
+    )
     # Only blank text precedes the span, so its first link is the inline's first.
-    start = next(t.meta["pos"] for t in offset_tokens(tok, md_env) if t.type == "link_open") - 1
-    end = children[close_idx].meta["pos"]
-    rest = _BREAK_RE.sub(_break_as_space, tok.content[start:end])
-    source = (lead + rest).strip().removesuffix(":").strip()
-    return source if _LINKED_QUALIFIER_RE.fullmatch(source) else None
+    opener = next(t for t in offset_tokens(tok, md_env) if t.type == "link_open")
+    written = _BREAK_RE.sub(_break_as_space, opener.meta["source"])
+    head = (lead + written).lstrip()
+    tail = tail.rstrip().removesuffix(":").rstrip()
+    # What follows the topic is nothing, or brackets, whose rule the caller names.
+    brackets = tail.strip()
+    if brackets and not (brackets[0] == "[" and brackets[-1] == "]"):
+        return None
+    if not _LINKED_QUALIFIER_RE.fullmatch(head):
+        return None
+    return head + tail, len(written) - len(label)
 
 
 def _stray_punctuation_message(
@@ -1790,10 +1801,12 @@ def _strong_header_warnings(
     # punctuation mark where the colon belongs.
     unspaced, stray = False, ""
     if not header and has_colon:
-        source = _linked_qualifier_source(tok, md_env, first_idx)
-        # A linked qualifier's tags come from the source, so they are as written.
+        linked = _linked_qualifier_source(tok, md_env, first_idx)
+        source, extra = linked or (raw_span, 0)
         header, alias_rule, _ = _header_and_alias_rule(
-            source or raw_span, unspaced=True, written_tag=None if source else written_tag
+            source,
+            unspaced=True,
+            written_tag=lambda start, end: written_tag(start - extra, end - extra),
         )
         unspaced = header is not None
     elif not header and raw_span.endswith(_STRAY_PUNCTUATION):
