@@ -28,7 +28,7 @@ from typing import Any, NamedTuple
 
 import pytest
 from _cli_helpers import _run_amalgam_inproc, _run_package_inproc
-from test_parser_contract import _BOM, _BOM_CASES, _cpu_time_per_call
+from test_parser_contract import _BOM, _BOM_CASES, _cpu_time_ratio
 
 from prosedag import linter
 from prosedag.linter import LintWarning, lint, lint_text
@@ -264,8 +264,8 @@ def test_header_with_long_alias_tag_run_lints_in_linear_time(
     """
     small, big = (opening + tag * n + closing for n in (150, 2400))
     assert lint_text(small, _CONFIG, file_path="test.md") == []
-    ratio = _cpu_time_per_call(lambda: lint_text(big, _CONFIG)) / _cpu_time_per_call(
-        lambda: lint_text(small, _CONFIG)
+    ratio = _cpu_time_ratio(
+        lambda: lint_text(big, _CONFIG), lambda: lint_text(small, _CONFIG), 40
     )
     assert ratio < 40
 
@@ -2792,8 +2792,8 @@ def test_guards_lint_a_large_document_in_linear_time() -> None:
         "W_MISALIGNED_INDENT": 800,
         "W_INDENTED_CODE_HEADER": 1200,
     }
-    ratio = _cpu_time_per_call(lambda: lint_text(big, _CONFIG)) / _cpu_time_per_call(
-        lambda: lint_text(small, _CONFIG)
+    ratio = _cpu_time_ratio(
+        lambda: lint_text(big, _CONFIG), lambda: lint_text(small, _CONFIG), 40
     )
     assert ratio < 40
 
@@ -4045,8 +4045,8 @@ def test_header_not_first_is_linear(sep: str) -> None:
         for n in (100, 1600)
     )
     assert len(_not_first(small)) == 100
-    ratio = _cpu_time_per_call(lambda: lint_text(big, _CONFIG)) / _cpu_time_per_call(
-        lambda: lint_text(small, _CONFIG)
+    ratio = _cpu_time_ratio(
+        lambda: lint_text(big, _CONFIG), lambda: lint_text(small, _CONFIG), 40
     )
     assert ratio < 40
 
@@ -4183,8 +4183,8 @@ def test_duplicate_alias_is_linear() -> None:
         "\n\n".join(f"**Claim (A{i}) [@X]:** x." for i in range(n)) for n in (100, 1600)
     )
     assert len(_duplicates(lint_text(big, _CONFIG))) == 1599
-    ratio = _cpu_time_per_call(lambda: lint_text(big, _CONFIG)) / _cpu_time_per_call(
-        lambda: lint_text(small, _CONFIG)
+    ratio = _cpu_time_ratio(
+        lambda: lint_text(big, _CONFIG), lambda: lint_text(small, _CONFIG), 40
     )
     assert ratio < 40
 

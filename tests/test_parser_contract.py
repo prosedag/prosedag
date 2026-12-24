@@ -153,6 +153,57 @@ def test_cpu_time_per_call_reads_a_fast_call_on_a_coarse_clock(
     assert 0.0015 < _cpu_time_per_call(call) < 0.003
 
 
+def _cpu_time_ratio(
+    big: Callable[[], object], small: Callable[[], object], limit: float
+) -> float:
+    """CPU time of one call of big over one call of small.
+
+    While the ratio is limit or more, both are read again, up to three times in all,
+    and each keeps its best reading, so that one slow reading does not fail a test.
+    """
+    best_big = best_small = float("inf")
+    for _ in range(3):
+        best_big = min(best_big, _cpu_time_per_call(big))
+        best_small = min(best_small, _cpu_time_per_call(small))
+        if best_big / best_small < limit:
+            break
+    return best_big / best_small
+
+
+@pytest.mark.parametrize(
+    ("big_seconds", "small_seconds", "expected"),
+    [
+        ([4.0], [0.5], 8),
+        ([16.0, 4.0], [0.5, 0.5], 8),
+        ([8.0, 4.0], [0.5, 1.0], 8),
+        ([128.0, 256.0, 256.0], [0.5, 0.5, 0.5], 256),
+    ],
+    ids=["under-the-limit", "one-slow-reading", "best-of-each", "quadratic"],
+)
+def test_cpu_time_ratio_reads_again_only_over_the_limit(
+    monkeypatch: pytest.MonkeyPatch,
+    big_seconds: list[float],
+    small_seconds: list[float],
+    expected: float,
+) -> None:
+    """Regression: one slow reading of the large input failed a test of running time.
+
+    Each call here takes half a second or more, so it is one reading.
+    """
+    spent = 0.0
+
+    def taking(seconds: list[float]) -> Callable[[], object]:
+        def call() -> None:
+            nonlocal spent
+            spent += seconds.pop(0)
+
+        return call
+
+    monkeypatch.setattr(time, "process_time", lambda: spent)
+    assert _cpu_time_ratio(taking(big_seconds), taking(small_seconds), 10) == expected
+    assert (big_seconds, small_seconds) == ([], [])
+
+
 def test_header_with_long_alias_tag_run_parses_in_linear_time(tmp_path: Path) -> None:
     """A run of alias tags not at the header's end is scanned once, not from every start.
 
@@ -163,8 +214,8 @@ def test_header_with_long_alias_tag_run_parses_in_linear_time(tmp_path: Path) ->
     for path, n in ((small, 150), (big, 2400)):
         path.write_text("**Decision (" + " [@a]" * n + " x:** y.\n", encoding="utf-8")
     assert parse(str(small), _TEST_CONFIG).nodes == set()
-    ratio = _cpu_time_per_call(lambda: parse(str(big), _TEST_CONFIG)) / _cpu_time_per_call(
-        lambda: parse(str(small), _TEST_CONFIG)
+    ratio = _cpu_time_ratio(
+        lambda: parse(str(big), _TEST_CONFIG), lambda: parse(str(small), _TEST_CONFIG), 40
     )
     assert ratio < 40
 
@@ -1626,11 +1677,11 @@ def test_header_shape_reads_past_one_final_newline(any_alias: bool) -> None:
 
 def _unclosed_openers_ratio(scan: Callable[[str], object], text: str) -> float:
     """CPU time of scan on 16 times text over 16 times its time on text: about 1 when
-    scan is linear in its input, about 16 when it is quadratic."""
+    scan is linear in its input, about 16 when it is quadratic.
+
+    Its callers require less than 4, so it is read again while it is 4 or more."""
     big = text * 16
-    return _cpu_time_per_call(lambda: scan(big)) / (
-        16 * _cpu_time_per_call(lambda: scan(text))
-    )
+    return _cpu_time_ratio(lambda: scan(big), lambda: scan(text), 16 * 4) / 16
 
 
 def test_lead_sentence_split_is_linear_in_unclosed_citation_openers() -> None:
