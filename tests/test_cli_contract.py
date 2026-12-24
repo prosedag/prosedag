@@ -535,6 +535,23 @@ def test_check_root_sources_with_hash_are_two_orphan_edges(
     assert report["dangling_edges"] == [["@claim:s", "f.md#@claim:gone", "supports"]]
 
 
+@pytest.mark.parametrize("run", [_run_package_inproc, _run_amalgam_inproc], ids=["package", "amalgam"])
+def test_check_locates_the_same_orphan_edge_in_each_file(
+    run: Callable[..., subprocess.CompletedProcess[str]], tmp_path: Path
+) -> None:
+    """One orphan edge in two files is two findings, each at its own file and line
+    (S15 [data-model], S22 [finding-units])."""
+    (tmp_path / "ws").mkdir()
+    (tmp_path / "ws" / "a.md").write_text("Intro.\n\n[-> @claim:e (supports)]\n", encoding="utf-8")
+    (tmp_path / "ws" / "b.md").write_text("> [edge: supports] -> @claim:e\n", encoding="utf-8")
+    (tmp_path / "ws" / "c.md").write_text("**Claim (E):** e.\n", encoding="utf-8")
+    report = json.loads(run("ws", "check", "--json", cwd=tmp_path).stdout)
+    assert [(f["code"], f["file"], f["line"]) for f in report["findings"]] == [
+        ("E_ORPHAN_EDGE", "ws/a.md", 3),
+        ("E_ORPHAN_EDGE", "ws/b.md", 1),
+    ]
+
+
 def test_default_grammar_hash_only_in_root_source(tmp_path: Path) -> None:
     """Regression: docs/extension_guide.md on '#' in default-grammar IDs.
 
