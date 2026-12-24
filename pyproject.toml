@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "prosedag"
-version = "0.3.1"
+version = "0.4.0"
 description = "Parse structured markdown into a DAG and query its dependency structure"
 readme = "README.md"
 license = "MIT"
