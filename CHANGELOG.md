@@ -2,11 +2,35 @@
 
 ## Unreleased
 
-- The skill explains how to annotate only a part of a workspace: what to declare in the other files, how to keep `check` passing, and when to search the text because the graph cannot know the answer. The annotation guide links to it ([#242](https://github.com/prosedag/prosedag/issues/242)).
-- `check` on a folder names the files that have no node, at most 10 of them, under `Files without nodes: [INFO] N`. In `--json` the new key `files_without_nodes` lists all. It is information: a plain file is allowed, and the exit code does not change ([#241](https://github.com/prosedag/prosedag/issues/241)).
-- `check` suggests the closest declared name for a mistyped citation target: `; did you mean '@CACHE'?` at the end of the line, `suggestion` in the finding of `--json`, and the same words in the SARIF message. It does so only when one name is clearly the closest, and never when only the digits differ, as with `@REQ-12` and `@REQ-13`. The citation stays broken and the exit code stays 1 ([#240](https://github.com/prosedag/prosedag/issues/240)).
+## 0.4.0 - 2026-12-24
+
+This version shows more of what the graph does not hold. `diff` lists new text outside every node, `check` names the files without a node and suggests a name for a mistyped citation target, and the guides cover partly annotated folders and documents that you cannot edit. The language did not change: a document gives the same nodes and edges as in 0.3.1.
+
+### Checks and queries
+
 - `diff` lists the text outside every node that the new version has and the old one does not, new or reworded, with its file and line. In `--json` it is the new key `text_outside_nodes`. The exit code and `changed` do not count it. With such text the report no longer says `No changes.` ([#239](https://github.com/prosedag/prosedag/issues/239)).
+- `check` suggests the closest declared name for a mistyped citation target: `; did you mean '@CACHE'?` at the end of the line, `suggestion` in the finding of `--json`, and the same words in the SARIF message. It does so only when one name is clearly the closest, and never when only the digits differ, as with `@REQ-12` and `@REQ-13`. The citation stays broken and the exit code stays 1 ([#240](https://github.com/prosedag/prosedag/issues/240)).
+- `check` on a folder names the files that have no node, at most 10 of them, under `Files without nodes: [INFO] N`. In `--json` the new key `files_without_nodes` lists all. It is information: a plain file is allowed, and the exit code does not change ([#241](https://github.com/prosedag/prosedag/issues/241)).
+
+### Skill and guides
+
+- The skill explains how to annotate only a part of a workspace: what to declare in the other files, how to keep `check` passing, and when to search the text because the graph cannot know the answer. The annotation guide links to it ([#242](https://github.com/prosedag/prosedag/issues/242)).
 - The extension guide shows how to use proseDAG with documents that you cannot edit: an annotated copy, or a sidecar file with a small `--parser` module, with a tested example ([#244](https://github.com/prosedag/prosedag/issues/244)).
+
+### What changes for existing use
+
+- `diff` can print a section where it printed `No changes.` before, and with a `--parser` other than the default one more line, which says that text outside every node was not compared ([#239](https://github.com/prosedag/prosedag/issues/239)).
+- The text output of `check` on a folder has more lines when a file has no node, and the line of a broken citation can end with a suggestion. The message of such a finding in SARIF can too ([#240](https://github.com/prosedag/prosedag/issues/240), [#241](https://github.com/prosedag/prosedag/issues/241)).
+- `--json` has new keys: `text_outside_nodes` in `diff`, `files_without_nodes` in `check`, and `suggestion` in some findings of `check`. The old keys keep their meaning.
+- The specification no longer reserves the code `E_UNRESOLVED_TARGET`, which no version reported. A target that is not found stays `E_TARGET_NOT_FOUND` ([#240](https://github.com/prosedag/prosedag/issues/240)).
+
+### Known limits
+
+- `diff` does not report text outside every node that was removed, or a change of `[ref: ...]` citations only.
+- `check` names files without a node, not plain sections in a file that has nodes.
+- `export --format markdown` works with the default parser only, and refuses some rare layouts. It then writes nothing and names the line.
+- The MCP server is tested on Linux only. A call has no time limit.
+- No measurement yet shows how much the graph helps an agent or a reader.
 
 ## 0.3.1 - 2026-12-24
 
