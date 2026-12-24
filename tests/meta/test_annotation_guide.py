@@ -13,6 +13,7 @@ what a count does not show, in docs/agent_annotation_guide.md:
 
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 import sys
@@ -102,3 +103,34 @@ def test_every_connected_example_passes(command: list[str], tmp_path: Path) -> N
         doc.write_text(example.body, encoding="utf-8")
         result = _run(str(doc), *command)
         assert result.returncode == 0, f"{example.case_id}:{example.line}\n{result.stdout}{result.stderr}"
+
+
+def _ancestors(topics: list[str], node: str, workdir: Path) -> list[str]:
+    """`ancestors` of *node* in the one example that declares exactly *topics*, sorted."""
+    bodies = [e.body for e in _examples() if re.findall(r"\*\*\w+ \((.+?)\)", e.body) == topics]
+    assert len(bodies) == 1, f"{len(bodies)} examples declare {topics}"
+    doc = workdir / "example.md"
+    doc.write_text(bodies[0], encoding="utf-8")
+    result = _run(str(doc), "ancestors", node, "--json")
+    assert result.returncode == 0, result.stderr
+    return sorted(n["id"] for n in json.loads(result.stdout)["nodes"])
+
+
+_SECTION_RULE = ["Payment Handling", "Card Storage", "Refund Log", "Audit Log", "Token Vault"]
+
+
+@pytest.mark.parametrize(
+    ("topics", "node", "expected"),
+    [
+        # 3.4: a nested node that relies on the section's rule cites it and its parent
+        (_SECTION_RULE, "@constraint:audit-log", ["@requirement:refund-log"]),
+        (_SECTION_RULE, "@requirement:refund-log", []),
+        (
+            _SECTION_RULE,
+            "@requirement:card-storage",
+            ["@claim:token-vault", "@constraint:audit-log", "@goal:payment-handling", "@requirement:refund-log"],
+        ),
+    ],
+)
+def test_examples_answer_as_the_text_says(topics: list[str], node: str, expected: list[str], tmp_path: Path) -> None:
+    assert _ancestors(topics, node, tmp_path) == expected

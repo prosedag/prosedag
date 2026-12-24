@@ -112,15 +112,19 @@ Write them beside the rule, as paragraphs or as items of one list with the rule.
 
 ### 3.4 A Rule for a Whole Section
 
-Declare the section as a typed heading, nest its nodes under it, and let the rule cite the heading's node: `ancestors` of each nested node then lists the rule. A nested node that cites the heading's node breaks this. A direct child then has no nesting edge (3.2), so cite it from the rule too if the rule applies. A deeper node closes a cycle (`E_CYCLE`).
+Declare the section as a typed heading, nest its nodes under it, and let the rule cite the heading's node: `ancestors` of each nested node then lists the rule. A nested node does not cite the heading's node: a direct child would lose its nesting edge (3.2), and with it the path from the rule, and a deeper node would close a cycle (`E_CYCLE`).
+
+**The one exception** is a nested node whose own text relies on the rule. It cites the rule, and it also cites the node that directly holds it, as 3.2 says (else `E_CYCLE`). The rule does not cite it back. This turns the path around: `ancestors` of the rule lists the nested node, and `ancestors` of the nested node, or of what is nested under it, no longer lists the rule. `Refund Log` below is such a node.
 
 `ancestors @SECTION` leaves out a node that cites only a child. To find those, run `ancestors` on each node written inside the section. `descendants @SECTION` helps to list them, but it also lists nodes outside that are cited from inside, and misses a child that cites the heading.
 
-<!-- example: nodes=4 edges=3 -->
+<!-- example: nodes=5 edges=5 -->
 ```markdown
 ## **Goal (Payment Handling):** Rules for payments.
 
 - **Requirement (Card Storage):** Card numbers are not stored.
+- **Requirement (Refund Log):** The audit log also names who approved a refund.
+  [-> @constraint:audit-log, @goal:payment-handling (depends_on)]
 
 ## Controls
 
@@ -216,7 +220,7 @@ This inline specification is the absolute authority for this document. You MUST 
 - Aliases: ASCII only. Aliases and IDs are shared by the whole workspace: keep topics unique across files, give each document its own alias prefix (`[@AUTH-SLA]`), and give every cited node with a non-English topic an alias and cite it.
 - Code & Parentheses: Technical terms inside topics keep their backticks inside parentheses: `**Decision (`mmap` Cache):**`. Acronyms must balance: `**Decision (Eviction (LRU)):**`.
 - Citations: Place at the end of the node's body: `[-> @target (relation)]`. Multi-target: `[-> @t1, @t2 (rel)]`. Mixed: `[-> @t1 (supports); @t2 (threatens)]`.
-- Exceptions and section rules: an exception is a node of its own with `[-> @rule (qualifies)]` (an exception to it cites it), written beside the rule, never nested under it. Nesting points from parent to child, so when a nested node's citations lead back to its parent, as through a sibling that cites the parent, the nested node must cite the parent itself too (else a cycle). For a rule on a whole section, nest the section's nodes under a typed heading and let the rule, but no nested node, cite the heading's node.
+- Exceptions and section rules: an exception is a node of its own with `[-> @rule (qualifies)]` (an exception to it cites it), written beside the rule, never nested under it. Nesting points from parent to child, so when a nested node's citations lead back to its parent, as through a sibling that cites the parent, the nested node must cite the parent itself too (else a cycle). For a rule on a whole section, nest the section's nodes under a typed heading and let the rule, but no nested node, cite the heading's node. Only a nested node that itself relies on that rule cites it, together with the node that directly holds it (else a cycle); the rule does not cite it back.
 - References: A citation with an edge is for a real dependency. An arrow ALWAYS states an edge, so it MUST carry a relation from the allowed list. To point at a node without an edge (a "see also", a background or provenance pointer), write `[ref: @target]` or `[ref: @t1, @t2]`: lowercase `ref:`, no relation, no `;`. NEVER write an arrow with no relation (`[-> @target]`), and NEVER put a relation inside `[ref: ...]` (`[ref: @a (supports)]` is malformed and gives nothing).
 
 ### 4. MANDATORY CHAIN-OF-THOUGHT EXECUTION

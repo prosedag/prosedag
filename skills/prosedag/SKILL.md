@@ -55,7 +55,7 @@ Discover the exact CLI contract at runtime with `prosedag --schema`.
    - Non-edge reference ("see also"): `[ref: @target]` (never write an untyped arrow `[-> @target]`).
    - Node metadata: `> [meta: key] value` (adds no edge or ref).
    - Exception to a rule: its own node with `[-> @rule (qualifies)]`, so `ancestors @rule` lists it. Write it beside the rule, never nested under it (`E_CYCLE` with an exception to an exception).
-   - Rule for a whole section: cite the typed heading's node, and let no nested node cite it. `ancestors @section` omits a node that cites only a child, so also run `ancestors` on each node written inside the section.
+   - Rule for a whole section: cite the typed heading's node, and let no nested node cite it. Only a nested node that itself relies on the rule cites the rule, together with the node that directly holds it (else `E_CYCLE`); the rule does not cite it back, and `ancestors` of the rule lists it. `ancestors @section` omits a node that cites only a child, so also run `ancestors` on each node written inside the section.
 5. **Run the deterministic validation loop.** Execute `check --json` and `lint --strict-lint` after every edit:
    - Exit `0`: graph is structurally sound and acyclic.
    - Exit `1`: read `findings` (`E_CYCLE`, `E_ORPHAN_NODE`, `E_ORPHAN_EDGE`, `E_TARGET_NOT_FOUND`, etc.) and `lint` warnings (`W_*`) or hints (`H_UNTYPED_ARROW`), fix the Markdown, and re-run until exit `0`.
