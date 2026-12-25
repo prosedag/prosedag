@@ -2376,6 +2376,10 @@ def _diff_json(
             for u, v, a, b in diff.edges_relation_changed
         ],
         "dependents": dependents,
+        "dependents_over_flow": [
+            {**(old(n) if in_old else new(n)), "graph": "old" if in_old else "new"}
+            for n, in_old in diff.dependents_over_flow
+        ],
         "new_cycles": diff.new_cycles,
         "detached": [new(n) for n in diff.detached],
         "text_changed_edges_not": [new(n) for n in diff.text_only],
@@ -2512,6 +2516,11 @@ def _diff_text(report: dict[str, Any]) -> list[str]:
     section("Edges removed", "edges_removed", edge)
     section("Edges with a new relation", "edges_relation_changed", relabelled)
     lines += _diff_dependents(report["dependents"])
+    section(
+        "Nodes that lead to a removed or changed node only over a flow edge",
+        "dependents_over_flow",
+        lambda n: [f"  {_diff_node(n)}, path in {n['graph'].upper()}"],
+    )
     section(
         "New cycles",
         "new_cycles",

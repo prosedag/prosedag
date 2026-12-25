@@ -77,6 +77,7 @@ _EMPTY = (
     "edges_removed",
     "edges_relation_changed",
     "dependents",
+    "dependents_over_flow",
     "new_cycles",
     "detached",
     "text_changed_edges_not",
@@ -272,6 +273,64 @@ def test_an_indirect_node_is_listed_once_and_a_flow_edge_is_not_followed() -> No
     assert [(name, steps) for name, steps, _ in t.indirect] == [("p", 2), ("q", 3)]
     assert [name for name, _ in u.direct] == ["n"]
     assert u.indirect == []
+
+
+_FLOW_CONFIG = {
+    "types": ["State", "Rule"],
+    "relations": ["reads", "changed_by", "depends_on"],
+    "relation_classes": {"reads": "flow", "changed_by": "flow"},
+}
+_FLOW = """**State (Exit) [@exit]:** When a builder leaves. [-> @leave (changed_by)]
+
+**Rule (Leaving) [@leave]:** An active builder can leave. [-> @exit (reads)]
+
+**Rule (Bid check) [@bid]:** The builder of a bid is active. [-> @exit (reads)]
+"""
+
+
+@_RUNNERS
+def test_a_node_that_only_a_flow_edge_leads_from_is_named(run: _Run, tmp_path: Path) -> None:
+    config = _write(tmp_path, "flow.json", json.dumps(_FLOW_CONFIG))
+    new = _FLOW.replace("An active builder", "Any builder")
+    report = _diff(tmp_path, _FLOW, new, run, "--config", config)
+    assert report["dependents"] == []
+    found = report["dependents_over_flow"]
+    assert [(n["id"], n["graph"], n["line"]) for n in found] == [
+        ("@rule:bid-check", "new", 5), ("@state:exit", "new", 1),
+    ]
+    text = run("diff", "old", "new", "--config", config, cwd=tmp_path).stdout
+    assert (
+        "Nodes that lead to a removed or changed node only over a flow edge (2):\n"
+        "  @rule:bid-check  (new/d.md:5), path in NEW\n"
+        "  @state:exit  (new/d.md:1), path in NEW\n"
+    ) in text
+
+
+@pytest.mark.parametrize(
+    "edges, gone, expected",
+    [
+        # a causal edge into a node that a flow edge leads from
+        ([("f", "t", "next"), ("g", "f", "r")], "", [("f", False), ("g", False)]),
+        # listed as a dependent already, by another path
+        ([("m", "t", "r"), ("m", "t", "next")], "", []),
+        # the changed node itself, on a loop
+        ([("f", "t", "next"), ("t", "f", "next")], "", [("f", False)]),
+        # away from the changed node
+        ([("t", "f", "next")], "", []),
+        # a removed node: the path is in OLD
+        ([("f", "u", "next"), ("f", "g", "r")], "u", [("f", True)]),
+    ],
+    ids=["causal_after_flow", "also_causal", "loop", "other_way", "removed"],
+)
+def test_who_is_a_dependent_over_flow(
+    edges: list[tuple[str, str, str]], gone: str, expected: list[tuple[str, bool]]
+) -> None:
+    old = _graph("f g m t u", edges, next="flow")
+    kept = " ".join(sorted(old.nodes - {gone}))
+    new = _graph(kept, [e for e in edges if gone not in e[:2]], next="flow")
+    if not gone:
+        new.attrs["t"].topic = "changed"
+    assert _compare(old, new).dependents_over_flow == expected
 
 
 @_RUNNERS

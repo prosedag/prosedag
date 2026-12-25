@@ -782,6 +782,15 @@ COMMANDS: list[dict[str, Any]] = [
                             "all of one node."
                         ),
                     },
+                    "dependents_over_flow": {
+                        "type": "array",
+                        "description": (
+                            "Nodes with graph ('old' or 'new'), as for dependents, that "
+                            "have a path to a removed or changed node of that graph, but "
+                            "none over causal edges only, so dependents leaves them out. "
+                            "Use ancestors of the removed or changed node for the paths."
+                        ),
+                    },
                     "new_cycles": {
                         "type": "array",
                         "description": (
