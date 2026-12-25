@@ -70,6 +70,7 @@ class GraphDiff:
     edges_relation_changed: list[tuple[str, str, str, str]]  # (source, target, old, new)
     citers: dict[str, list[Citer]]  # old ID of a removed or renamed node -> its citers
     dependents: list[Dependents]
+    dependents_over_flow: list[tuple[str, bool]]  # (node, True for a path in OLD), not in dependents
     new_cycles: list[list[tuple[str, str]]]
     detached: list[str]  # new IDs of the nodes that had an edge and have none
     text_only: list[str]  # new IDs: the text changed, no edge from or to the node did
@@ -459,6 +460,17 @@ def _dependents(graph: Graph, targets: set[str], old_graph: bool) -> list[Depend
     ]
 
 
+def _over_flow(graph: Graph, targets: set[str], old_graph: bool) -> list[tuple[str, bool]]:
+    """The nodes that have a path to one of targets, but none of causal edges only:
+    those that _dependents leaves out."""
+    causal = {f"{rel}" for _, _, rel in graph.edges if not is_flow(graph.classes, rel)}
+    if all(f"{rel}" in causal for _, _, rel in graph.edges):
+        return []
+    listed = {r.node_id for r in graph.reach(targets, upstream=True, relations=causal)}
+    found = {r.node_id for r in graph.reach(targets, upstream=True)}
+    return [(n, old_graph) for n in sorted(found - listed)]
+
+
 def compare(
     old: GraphIR,
     new: GraphIR,
@@ -485,6 +497,7 @@ def compare(
     edges_added, edges_removed, relabelled = _edge_changes(carried, new.edges)
 
     old_graph, new_graph = build(old), build(new)
+    gone, altered = set(removed), {c.new_id for c in changed}
     old_classes = _relation_classes(old)
     known = {
         (mapping.get(u, u), mapping.get(v, v))
@@ -516,8 +529,9 @@ def compare(
             set(old_files.values()),
             set(new_files.values()),
         ),
-        dependents=_dependents(old_graph, set(removed), True)
-        + _dependents(new_graph, {c.new_id for c in changed}, False),
+        dependents=_dependents(old_graph, gone, True) + _dependents(new_graph, altered, False),
+        dependents_over_flow=_over_flow(old_graph, gone, True)
+        + _over_flow(new_graph, altered, False),
         new_cycles=new_graph.cycles_outside(known),
         detached=detached,
         text_only=[

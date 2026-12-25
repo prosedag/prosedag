@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `diff` names the nodes that lead to a removed or changed node only over a flow edge (a relation that the config classes `flow`). Before, it left them out without saying so, and an empty list could be read as "nothing depends on this". In `--json` they are the new key `dependents_over_flow`; `dependents` and the exit code stay as they are. A document without flow relations gives the same report, with an empty new list ([#265](https://github.com/prosedag/prosedag/issues/265)).
+
 ## 0.4.1 - 2026-12-24
 
 This version corrects the skill and the annotation guide, which contradicted themselves in several places. The tool and the language did not change: a document gives the same nodes, edges and findings as in 0.4.0.
