@@ -167,6 +167,14 @@ A changed text is a changed field `text`, without the words. `text_changed_edges
 
 `search` and `ancestors` do not find text outside every node, and `check` reads it only for its citations. `text_outside_nodes` lists the text outside every node in the edited version that the copy does not have, new or reworded: each entry has `file`, `line`, `heading`, `blocks` (how many blocks the run holds) and `text`. `line` and `text` give the first line that counts. The unit is a block (a paragraph, table or HTML block), so a paragraph that a blank line splits in two is listed. A rule in such an entry needs an annotation; other text can stay as it is. Text that the copy has anywhere, in a node or not, is not listed, so moved or rewrapped text is not, and removed text is never listed. Headings, front matter, code blocks, HTML comments, `[edge: ]` and `[meta: ]` lines and link definitions do not count. `changed` is about the graph and the text of its nodes, so it can be `false` while this list has entries. With a `--parser` other than the default, it is `null`: this text is not compared.
 
+### Ask for the other places
+
+An edit can make a rule in another section or file wrong while the graph stays sound. `check` does not see that, because it reads the structure and not the meaning. `diff` names dependents only as far as somebody wrote the edges. An agent often does not mention such a rule unless it is asked. So add a sentence like this one to a request for an edit, with the name of the folder:
+
+> *"Check whether other places in `docs/` need to change too, because of this change."*
+
+In a [small trial](https://github.com/prosedag/prosedag-experiments/blob/main/graph-usefulness/trial-unasked-edit/PLAN.md) with five real changes to plain documents, without proseDAG, an agent noticed 2 of 5 such rules without this sentence, and 4 of 5 with it. There was one session for each case, so the numbers are rough. With the sentence, the agent also made more edits that nobody had asked for, so read the diff.
+
 ---
 
 ## MCP server
