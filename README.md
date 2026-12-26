@@ -15,6 +15,9 @@
   <a href="LICENSE">License</a>
 </p>
 
+> [!NOTE]
+> **Maintenance mode.** proseDAG gets bug fixes, but no new features for now. The [experiments](https://github.com/prosedag/prosedag-experiments) have not shown that the graphs help. See [open problems](https://github.com/prosedag/prosedag-experiments/blob/main/OPEN_PROBLEMS.md).
+
 Turns structured markdown documents into a directed acyclic graph (DAG) and runs graph analysis against their dependency structure: cycles, orphans, longest chain, ancestor/descendant blast radius, typed edge list, and citation index.
 
 ## Syntax at a glance
