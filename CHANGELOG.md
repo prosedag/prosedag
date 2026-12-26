@@ -3,6 +3,7 @@
 ## Unreleased
 
 - `diff` names the nodes that lead to a removed or changed node only over a flow edge (a relation that the config classes `flow`). Before, it left them out without saying so, and an empty list could be read as "nothing depends on this". In `--json` they are the new key `dependents_over_flow`; `dependents` and the exit code stay as they are. A document without flow relations gives the same report, with an empty new list ([#265](https://github.com/prosedag/prosedag/issues/265)).
+- The guide for AI agents has a sentence to add to a request for an edit, so that the agent looks for other places that the edit makes wrong ([Ask for the other places](docs/agentic_use.md#ask-for-the-other-places)).
 
 ## 0.4.1 - 2026-12-24
 
