@@ -37,7 +37,7 @@ An arrow always means an edge. A reference that adds no edge, only a record in t
 
 ```bash
 # Option A: The tagged release, to use the tool (CLI command `prosedag`)
-pip install git+https://github.com/prosedag/prosedag@v0.4.1
+pip install git+https://github.com/prosedag/prosedag@v0.4.2
 
 # Option B: Editable install from a checkout, to change the code
 pip install -e .
